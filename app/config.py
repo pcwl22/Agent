@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     report_store_dir: str = "data/reports"
     database_url: str = ""
     span_extraction_default_enabled: bool = True
+    span_extraction_provider: str = "local"
+    span_extraction_local_model: str = "akdeniz27/roberta-base-cuad"
+    span_extraction_local_files_only: bool = True
+    span_extraction_device: str = "auto"
+    span_extraction_no_answer_margin: float = -100.0
+    span_extraction_min_confidence: float = 0.35
 
 
 settings = Settings()

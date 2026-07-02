@@ -111,6 +111,10 @@ class Finding(BaseModel):
         None, description="关联条款 id;缺失条款类发现可为空"
     )
     evidence: Evidence = Field(..., description="依据来源,保证可审计")
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        description="机器可读附加信息,如 Span 置信度、模型名、阈值判断等。",
+    )
 
     review_status: ReviewStatus = Field(
         default=ReviewStatus.PENDING, description="人工复核状态"

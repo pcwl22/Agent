@@ -74,3 +74,23 @@ rules:
     keywords: ["不可抗力", "自然灾害", "免责"]
     reference: "《民法典》第590条:因不可抗力不能履行合同的,可部分或全部免责。"
     suggestion: "增加不可抗力条款,约定不可抗力情形、通知义务及后果处理。"
+
+  - id: R-PRESENCE-INSURANCE
+    name: 缺少保险要求条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: low
+    contract_types: ["technical_service", "construction", "logistics", "data_processing", "outsourcing"]
+    keywords: ["保险", "投保", "保单", "保险凭证", "保险金额"]
+    reference: "高风险服务、施工、物流、数据处理等合同通常应明确保险种类、保额和凭证提交要求。"
+    suggestion: "根据业务风险补充商业责任险、雇主责任险、网络安全险等保险要求,并约定保额和凭证提交。"
+
+  - id: R-PRESENCE-AUDIT
+    name: 缺少审计/检查权条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: low
+    contract_types: ["technical_service", "data_processing", "outsourcing", "settlement", "channel"]
+    keywords: ["审计", "检查", "查验", "账簿", "记录", "配合审查"]
+    reference: "涉及费用结算、数据处理、合规义务或分成结算的合同,通常需要保留审计或检查权。"
+    suggestion: "补充审计/检查权条款,明确审计范围、频率、提前通知、费用承担和保密义务。"

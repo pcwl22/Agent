@@ -19,7 +19,8 @@ import uuid
 from pathlib import Path
 
 from app import parser
-from app.cuad_span_extractor import CUADSpanExtraction, CUADSpanExtractor
+from app.config import settings
+from app.cuad_span_extractor import CUADSpanExtraction, build_span_extractor
 from app.llm_reviewer import LLMReviewer
 from app.logger import get_logger
 from app.models import (
@@ -70,7 +71,7 @@ class ContractReviewAgent:
     def __init__(self, rules_path: str | Path = _RULES_PATH):
         self.rule_engine = RuleEngine(rules_path)
         self.llm_reviewer = LLMReviewer()
-        self.span_extractor = CUADSpanExtractor()
+        self.span_extractor = build_span_extractor()
 
     # ------------------------------------------------------------------ #
     # 对外主入口
@@ -112,8 +113,20 @@ class ContractReviewAgent:
         )
 
         # 3) 规则引擎(确定性护栏) ------------------------------------- #
+        contract_type_code, contract_type_label = _infer_contract_type(filename, full_text)
+        trace.append(TraceStep(
+            step="contract_type",
+            detail=f"识别合同类型: {contract_type_label} ({contract_type_code})",
+        ))
+
         rule_findings: list[Finding] = self._step(
-            trace, "rule_engine", lambda: self.rule_engine.run(full_text, clauses),
+            trace,
+            "rule_engine",
+            lambda: self.rule_engine.run(
+                full_text,
+                clauses,
+                contract_type=contract_type_code,
+            ),
             summary=lambda r: f"规则命中 {len(r)} 项",
             default=[],
         )
@@ -168,6 +181,7 @@ class ContractReviewAgent:
         report = ReviewReport(
             report_id=report_id,
             contract_name=filename,
+            contract_type=contract_type_label,
             full_text=full_text,
             clauses=clauses,
             findings=merged,
@@ -199,16 +213,34 @@ class ContractReviewAgent:
 
         findings: list[Finding] = []
         span_count = 0
+        suppressed_low_confidence = 0
+        no_answer_count = 0
+        confidence_values: list[float] = []
         for spec in SPAN_EXTRACTION_CATEGORIES:
             extraction = self.span_extractor.extract(
                 context=full_text,
                 category=spec["category"],
                 question=spec["question"],
             )
+            if not extraction.has_answer:
+                no_answer_count += 1
             span_count += len(extraction.spans)
+            confidence_values.extend(span.confidence for span in extraction.spans)
+            accepted_spans = [
+                span
+                for span in extraction.spans
+                if span.confidence >= settings.span_extraction_min_confidence
+            ]
+            suppressed_low_confidence += len(extraction.spans) - len(accepted_spans)
+            visible_extraction = extraction.model_copy(
+                update={
+                    "spans": accepted_spans,
+                    "has_answer": bool(accepted_spans),
+                }
+            )
             findings.extend(
                 _span_extraction_to_findings(
-                    extraction=extraction,
+                    extraction=visible_extraction,
                     label=spec["label"],
                     clauses=clauses,
                     start_index=len(findings) + 1,
@@ -220,6 +252,13 @@ class ContractReviewAgent:
             "categories": len(SPAN_EXTRACTION_CATEGORIES),
             "spans": span_count,
             "findings": len(findings),
+            "no_answer_categories": no_answer_count,
+            "min_confidence": settings.span_extraction_min_confidence,
+            "suppressed_low_confidence": suppressed_low_confidence,
+            "average_confidence": (
+                sum(confidence_values) / len(confidence_values)
+                if confidence_values else 0.0
+            ),
         }
 
     # ------------------------------------------------------------------ #
@@ -239,6 +278,29 @@ class ContractReviewAgent:
 
         重新分配连续 id,保证报告内 id 唯一有序。
         """
+        merged: list[Finding] = []
+        for finding in [*rule_findings, *span_findings, *llm_findings]:
+            _attach_rewrite_suggestion(finding)
+            target = _aggregation_target(finding, merged)
+            if target is not None:
+                target.metadata.setdefault("aggregated_findings", []).append(
+                    _related_finding_payload(finding)
+                )
+                continue
+            merged.append(finding)
+
+        merged.sort(
+            key=lambda x: (
+                x.risk_level.weight,
+                1 if x.evidence.source_type == SourceType.RULE else 0,
+            ),
+            reverse=True,
+        )
+
+        for i, f in enumerate(merged, start=1):
+            f.id = f"f-{i:03d}"
+        return merged
+
         merged: list[Finding] = list(rule_findings) + list(span_findings)
 
         # 已被规则覆盖的 (clause_id, finding_type) 组合
@@ -325,10 +387,106 @@ def _span_extraction_to_findings(
                     reference=f"Span 抽取模型 / CUAD: {extraction.category}",
                     quote=span.text,
                 ),
+                metadata={
+                    "span_category": extraction.category,
+                    "answer_start": span.answer_start,
+                    "answer_end": span.answer_end,
+                    "confidence": span.confidence,
+                    "has_answer": extraction.has_answer,
+                    "rationale": span.rationale,
+                },
                 review_status=ReviewStatus.PENDING,
             )
         )
     return findings
+
+
+def _infer_contract_type(filename: str, full_text: str) -> tuple[str, str]:
+    text = f"{filename}\n{full_text[:3000]}"
+    checks = [
+        ("lease", "租赁合同", ["租赁", "出租", "承租", "租金", "租期", "押金", "房屋租赁", "设备租赁"]),
+        ("labor", "劳动合同", ["劳动合同", "用人单位", "劳动者", "试用期", "工资", "社保", "劳动报酬", "竞业限制"]),
+        ("sales", "买卖合同", ["买卖合同", "出卖人", "买受人", "标的物", "交付货物", "货物所有权"]),
+        ("purchase", "采购合同", ["采购", "供应商", "采购订单", "验收入库", "供货", "交货期"]),
+        ("loan", "借款合同", ["借款", "贷款", "借款人", "出借人", "本金", "利息", "还款"]),
+        ("guarantee", "担保合同", ["担保", "保证人", "抵押", "质押", "保证责任", "担保范围"]),
+        ("nda", "保密协议", ["保密协议", "保密信息", "商业秘密", "披露方", "接收方"]),
+        ("license", "许可合同", ["许可", "授权使用", "被许可方", "许可方", "许可范围", "知识产权许可"]),
+        ("property_service", "物业服务合同", ["物业服务", "物业费", "业主", "物业管理", "公共区域"]),
+        ("technical_service", "技术服务合同", ["技术服务", "软件开发", "系统开发", "上线", "部署", "维护"]),
+        ("data_processing", "数据处理合同", ["数据处理", "个人信息", "数据安全", "数据服务"]),
+        ("logistics", "物流运输合同", ["物流", "运输", "仓储", "配送"]),
+        ("construction", "施工建设合同", ["施工", "工程", "建设", "竣工"]),
+        ("channel", "渠道合作合同", ["渠道", "代理", "推广", "分销"]),
+        ("settlement", "结算分成合同", ["分成", "结算", "对账", "账簿"]),
+        ("outsourcing", "外包服务合同", ["外包", "驻场", "派遣", "服务人员"]),
+    ]
+    for code, label, keywords in checks:
+        if any(keyword in text for keyword in keywords):
+            return code, label
+    return "general_commercial", "通用商务合同"
+
+
+def _attach_rewrite_suggestion(finding: Finding) -> None:
+    if finding.metadata.get("rewrite_suggestion"):
+        return
+    finding.metadata["rewrite_suggestion"] = _rewrite_template(finding)
+
+
+def _rewrite_template(finding: Finding) -> str:
+    rule_id = finding.evidence.rule_id or ""
+    title = finding.title
+    if rule_id == "R-PATTERN-UNILATERAL-CHANGE":
+        return "建议条款：任何一方解除、变更或调整本合同项下权利义务，应提前书面通知对方，并经双方协商一致；法律规定或本合同明确约定的解除情形除外。"
+    if rule_id == "R-PATTERN-IP-ASSIGNMENT":
+        return "建议条款：双方各自保留其背景知识产权。项目成果知识产权归属应按双方贡献和付款范围约定；乙方至少保留为履行、维护和复用通用技术所需的非排他使用权。"
+    if rule_id == "R-PATTERN-EXCLUSIVE":
+        return "建议条款：如需排他合作，应明确排他地域、业务范围、期限和最低采购/业绩条件；未满足条件时，受限方有权恢复与第三方合作。"
+    if rule_id == "R-PRESENCE-INSURANCE":
+        return "建议条款：乙方应根据服务风险维持商业责任保险或双方约定的其他保险，并在甲方合理要求时提供有效保单或保险凭证。"
+    if rule_id == "R-PRESENCE-AUDIT":
+        return "建议条款：甲方可在合理提前通知后，对与本合同履行、费用结算或合规义务相关的记录进行检查；双方应对审计中获悉的信息承担保密义务。"
+    if "验收" in title:
+        return "建议条款：验收标准、验收流程、整改期限和复验方式以附件《验收标准》为准；甲方应在收到交付物后约定期限内出具书面验收意见，逾期未反馈视为通过验收。"
+    if "缺陷" in title:
+        return "建议条款：重大缺陷是指导致核心功能不可用、系统无法正常运行、重大数据错误或安全事件的缺陷；一般缺陷不影响上线或付款节点，但乙方应在约定期限内修复。"
+    if "管辖" in title or "争议" in title:
+        return "建议条款：因本合同产生的争议，双方应先友好协商；协商不成的，提交被告所在地或合同履行地有管辖权的人民法院处理，或提交双方约定仲裁机构仲裁。"
+    if finding.finding_type == FindingType.MISSING_CLAUSE:
+        return f"建议条款：请补充“{finding.title.replace('缺少', '')}”相关条款，明确适用范围、触发条件、双方义务、违约后果和例外情形。"
+    return f"建议条款：{finding.suggestion}"
+
+
+def _aggregation_target(finding: Finding, merged: list[Finding]) -> Finding | None:
+    if finding.evidence.source_type == SourceType.SPAN or finding.clause_id is None:
+        return None
+    for target in merged:
+        if target.evidence.source_type == SourceType.SPAN:
+            continue
+        if target.clause_id != finding.clause_id:
+            continue
+        if target.finding_type == finding.finding_type or _same_topic(target, finding):
+            return target
+    return None
+
+
+def _same_topic(a: Finding, b: Finding) -> bool:
+    topics = ["知识产权", "验收", "缺陷", "解除", "终止", "管辖", "争议", "违约", "保密", "付款", "许可"]
+    a_text = f"{a.title} {a.detail}"
+    b_text = f"{b.title} {b.detail}"
+    return any(topic in a_text and topic in b_text for topic in topics)
+
+
+def _related_finding_payload(finding: Finding) -> dict:
+    return {
+        "title": finding.title,
+        "risk_level": finding.risk_level.value,
+        "source_type": finding.evidence.source_type.value,
+        "detail": finding.detail,
+        "suggestion": finding.suggestion,
+        "quote": finding.evidence.quote,
+        "rewrite_suggestion": finding.metadata.get("rewrite_suggestion", ""),
+    }
 
 
 def _clause_id_for_span(clauses: list[Clause], answer_start: int) -> str | None:

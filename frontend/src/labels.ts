@@ -16,7 +16,7 @@ export const statusLabel: Record<ReviewStatus, string> = {
   pending: "待复核",
   confirmed: "已确认",
   dismissed: "已忽略",
-  resolved: "已处理",
+  resolved: "已修改",
 };
 
 export const riskOptions: Array<{ label: string; value: RiskLevel | "all" }> = [

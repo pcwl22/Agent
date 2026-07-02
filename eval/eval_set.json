@@ -5,9 +5,11 @@
       "file": "sample_contract.txt",
       "note": "技术服务合同,故意埋入多类问题",
       "expected_rule_ids": [
+        "R-PRESENCE-AUDIT",
         "R-PRESENCE-CONFIDENTIAL",
         "R-PRESENCE-DISPUTE",
         "R-PRESENCE-FORCE-MAJEURE",
+        "R-PRESENCE-INSURANCE",
         "R-PATTERN-UNLIMITED-LIABILITY",
         "R-PATTERN-IP-ASSIGNMENT",
         "R-PATTERN-UNILATERAL-CHANGE",
@@ -54,6 +56,7 @@
       "file": "restrictive_contract.txt",
       "note": "渠道合作协议,覆盖解除限制、排他合作、高违约金等原评估未覆盖规则",
       "expected_rule_ids": [
+        "R-PRESENCE-AUDIT",
         "R-PATTERN-NO-TERMINATION",
         "R-PATTERN-PENALTY-RATE",
         "R-PATTERN-EXCLUSIVE"
@@ -78,6 +81,7 @@
       "file": "missing_core_contract.txt",
       "note": "故意缺少多数商务合同核心条款,验证 presence 规则的缺失检测能力",
       "expected_rule_ids": [
+        "R-PRESENCE-AUDIT",
         "R-PRESENCE-PARTIES",
         "R-PRESENCE-SUBJECT",
         "R-PRESENCE-PRICE",
@@ -99,6 +103,8 @@
       "file": "payment_penalty_contract.txt",
       "note": "覆盖长账期与高违约金比例,同时包含核心必备条款避免 presence 误报",
       "expected_rule_ids": [
+        "R-PRESENCE-AUDIT",
+        "R-PRESENCE-INSURANCE",
         "R-PATTERN-PAYMENT-CYCLE",
         "R-PATTERN-PENALTY-RATE"
       ],

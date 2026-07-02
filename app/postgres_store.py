@@ -123,6 +123,18 @@ class PostgresStore:
                 rows = cur.fetchall()
         return [ReviewReport.model_validate(_maybe_json(row[0])) for row in rows]
 
+    def delete_report(self, report_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM reports WHERE report_id = %s", (report_id,))
+                return bool(cur.rowcount)
+
+    def delete_jobs_for_report(self, report_id: str) -> int:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM review_jobs WHERE report_id = %s", (report_id,))
+                return int(cur.rowcount)
+
     def save_job(self, job: ReviewJob) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:

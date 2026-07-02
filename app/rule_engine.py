@@ -15,7 +15,10 @@
 """
 from __future__ import annotations
 
+import json
 import re
+import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -62,14 +65,8 @@ class RuleEngine:
         for data in docs:
             self.rules.extend(data.get("rules", []) or [])
 
-        # 预编译 pattern 规则的正则,避免每次匹配重复编译
         for rule in self.rules:
-            if rule.get("type") == "pattern":
-                rule["_compiled"] = [
-                    re.compile(p) for p in rule.get("any_of", [])
-                ]
-            if rule.get("capture_hint"):
-                rule["_capture"] = re.compile(rule["capture_hint"])
+            self._compile_rule(rule)
 
         logger.info(
             "规则库加载完成: %s v%s, 共 %d 条规则",
@@ -97,12 +94,22 @@ class RuleEngine:
     # ------------------------------------------------------------------ #
     # 执行入口
     # ------------------------------------------------------------------ #
-    def run(self, full_text: str, clauses: list[Clause]) -> list[Finding]:
+    def run(
+        self,
+        full_text: str,
+        clauses: list[Clause],
+        *,
+        contract_type: str = "general_commercial",
+    ) -> list[Finding]:
         """对全文 + 条款执行全部规则,返回 Finding 列表。"""
         findings: list[Finding] = []
         seq = _Counter()
 
         for rule in self.rules:
+            if rule.get("enabled") is False:
+                continue
+            if not _rule_applies_to_contract(rule, contract_type):
+                continue
             rtype = rule.get("type")
             if rtype == "presence":
                 f = self._check_presence(rule, full_text, seq)
@@ -115,6 +122,159 @@ class RuleEngine:
 
         logger.info("规则引擎命中 %d 条", len(findings))
         return findings
+
+    def list_rules(self) -> list[dict]:
+        """返回可供管理界面展示的规则元数据。"""
+        out = []
+        for rule in self.rules:
+            out.append(
+                {
+                    "id": rule.get("id", ""),
+                    "name": rule.get("name", ""),
+                    "type": rule.get("type", ""),
+                    "finding_type": rule.get("finding_type", ""),
+                    "risk_level": rule.get("risk_level", ""),
+                    "enabled": rule.get("enabled", True) is not False,
+                    "reference": rule.get("reference", ""),
+                    "suggestion": rule.get("suggestion", ""),
+                    "keywords": list(rule.get("keywords", []) or []),
+                    "any_of": list(rule.get("any_of", []) or []),
+                    "capture_hint": rule.get("capture_hint", ""),
+                    "threshold": rule.get("threshold"),
+                    "compare": rule.get("compare", ""),
+                    "contract_types": list(rule.get("contract_types", []) or []),
+                }
+            )
+        return out
+
+    def update_rule(self, rule_id: str, updates: dict) -> dict | None:
+        """更新运行时规则配置。调用 save_version 后可持久化为规则版本。"""
+        editable_keys = {
+            "enabled",
+            "name",
+            "risk_level",
+            "reference",
+            "suggestion",
+            "keywords",
+            "any_of",
+            "capture_hint",
+            "threshold",
+            "compare",
+            "contract_types",
+        }
+        for rule in self.rules:
+            if rule.get("id") != rule_id:
+                continue
+            for key, value in updates.items():
+                if key in editable_keys and value is not None:
+                    rule[key] = value
+            self._compile_rule(rule)
+            return next(item for item in self.list_rules() if item["id"] == rule_id)
+        return None
+
+    def save_version(self, message: str = "") -> dict:
+        """将当前运行时规则保存为一个可回滚版本。"""
+        version_dir = self._versions_dir()
+        version_dir.mkdir(parents=True, exist_ok=True)
+        version_id = datetime.now(timezone.utc).strftime("rules-%Y%m%d-%H%M%S")
+        snapshot_dir = version_dir / version_id
+        snapshot_dir.mkdir()
+
+        manifest = {
+            "version_id": version_id,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "message": message or "保存运行时规则配置",
+            "rule_count": len(self.rules),
+            "rules_path": str(self.rules_path),
+        }
+
+        if self.rules_path.is_dir():
+            for source in sorted(self.rules_path.glob("*.yaml")):
+                if source.is_file():
+                    shutil.copy2(source, snapshot_dir / source.name)
+            target = snapshot_dir / "runtime_rules.yaml"
+        else:
+            shutil.copy2(self.rules_path, snapshot_dir / self.rules_path.name)
+            target = snapshot_dir / self.rules_path.name
+
+        target.write_text(
+            yaml.safe_dump(
+                {
+                    "version": version_id,
+                    "contract_type": self.contract_type or "general_commercial",
+                    "rules": [self._serializable_rule(rule) for rule in self.rules],
+                },
+                allow_unicode=True,
+                sort_keys=False,
+            ),
+            encoding="utf-8",
+        )
+        (snapshot_dir / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return manifest
+
+    def list_versions(self) -> list[dict]:
+        """列出已保存的规则版本。"""
+        version_dir = self._versions_dir()
+        if not version_dir.exists():
+            return []
+        versions = []
+        for path in sorted(version_dir.iterdir(), reverse=True):
+            manifest_path = path / "manifest.json"
+            if not manifest_path.exists():
+                continue
+            versions.append(json.loads(manifest_path.read_text(encoding="utf-8")))
+        return versions
+
+    def rollback_version(self, version_id: str) -> dict | None:
+        """把运行时规则回滚到某个已保存版本。"""
+        snapshot = self._versions_dir() / version_id / "runtime_rules.yaml"
+        if not snapshot.exists():
+            return None
+        data = yaml.safe_load(snapshot.read_text(encoding="utf-8")) or {}
+        self.version = str(data.get("version", version_id))
+        self.contract_type = str(data.get("contract_type", self.contract_type))
+        self.rules = data.get("rules", []) or []
+        for rule in self.rules:
+            self._compile_rule(rule)
+        return {
+            "version_id": version_id,
+            "rule_count": len(self.rules),
+            "message": "已回滚到指定规则版本",
+        }
+
+    def test_text(
+        self,
+        text: str,
+        *,
+        contract_type: str = "general_commercial",
+    ) -> list[Finding]:
+        """用当前规则配置测试一段文本。"""
+        from app.parser import split_clauses
+
+        return self.run(text, split_clauses(text), contract_type=contract_type)
+
+    @staticmethod
+    def _compile_rule(rule: dict) -> None:
+        rule.pop("_compiled", None)
+        rule.pop("_capture", None)
+        if rule.get("type") == "pattern":
+            rule["_compiled"] = [re.compile(p) for p in rule.get("any_of", [])]
+        if rule.get("capture_hint"):
+            rule["_capture"] = re.compile(rule["capture_hint"])
+
+    def _versions_dir(self) -> Path:
+        return self.rules_path.resolve().parent.parent / "data" / "rule_versions"
+
+    @staticmethod
+    def _serializable_rule(rule: dict) -> dict:
+        return {
+            key: value
+            for key, value in rule.items()
+            if not key.startswith("_")
+        }
 
     # ------------------------------------------------------------------ #
     # presence:必备条款检测
@@ -250,6 +410,13 @@ def _threshold_hit(value: float, threshold: float, compare: Optional[str]) -> bo
 
 def _compare_desc(compare: Optional[str]) -> str:
     return {"gt": "超过", "lt": "低于"}.get(compare or "", "达到")
+
+
+def _rule_applies_to_contract(rule: dict, contract_type: str) -> bool:
+    scopes = [str(item) for item in (rule.get("contract_types") or [])]
+    if not scopes:
+        return True
+    return contract_type in scopes or "all" in scopes
 
 
 def _snippet(text: str, limit: int = 80) -> str:

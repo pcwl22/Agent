@@ -6,9 +6,9 @@ from app.parser import split_clauses
 from app.rule_engine import RuleEngine
 
 
-def _hit_rule_ids(text: str) -> set[str]:
+def _hit_rule_ids(text: str, contract_type: str = "general_commercial") -> set[str]:
     engine = RuleEngine("rules/general_commercial")
-    findings = engine.run(text, split_clauses(text))
+    findings = engine.run(text, split_clauses(text), contract_type=contract_type)
     return {finding.evidence.rule_id for finding in findings if finding.evidence.rule_id}
 
 
@@ -87,7 +87,7 @@ def test_cuad_label_rules_hit_representative_english_contract_text():
     Either party may terminate for convenience.
     """
 
-    hits = _hit_rule_ids(text)
+    hits = _hit_rule_ids(text, contract_type="technical_service")
 
     expected = {
         "R-CUAD-DOCUMENT-NAME",
@@ -150,7 +150,7 @@ def test_cuad_rules_cover_sampled_corpus_phrasings():
     Customer is granted an unlimited number of client access licenses and unlimited technical support calls.
     """
 
-    hits = _hit_rule_ids(text)
+    hits = _hit_rule_ids(text, contract_type="technical_service")
 
     expected = {
         "R-CUAD-AFFILIATE-LICENSE-LICENSEE",
@@ -167,3 +167,46 @@ def test_cuad_rules_cover_sampled_corpus_phrasings():
     }
 
     assert expected <= hits
+
+
+def test_chinese_rule_enhancements_cover_matrix_gaps():
+    text = """
+    未经甲方事先书面同意,乙方不得转让本合同项下任何权利义务。
+    如乙方发生控制权变更、股权转让、合并或重组,甲方有权解除合同。
+    乙方应维持商业责任保险并按要求提交保险凭证。
+    甲方有权审计乙方与本项目相关的账簿和记录。
+    关联方和最终用户可作为第三方受益人直接向乙方主张权利。
+    甲方取得全球、永久、不可撤销、可转许可的知识产权许可。
+    乙方对所有改进成果向甲方提供免费反向许可。
+    开源组件应遵守开源许可证,不得触发源代码披露义务。
+    """
+
+    hits = _hit_rule_ids(text, contract_type="technical_service")
+
+    expected = {
+        "R-PATTERN-ASSIGNMENT-CONSENT",
+        "R-PATTERN-CHANGE-OF-CONTROL",
+        "R-PATTERN-THIRD-PARTY-BENEFICIARY",
+        "R-PATTERN-IP-LICENSE-SCOPE",
+        "R-PATTERN-REVERSE-LICENSE",
+    }
+
+    assert expected <= hits
+
+
+def test_chinese_presence_rules_cover_insurance_and_audit_absence():
+    text = "甲方与乙方签订服务合同。合同价款为人民币十万元。双方约定保密、争议解决、违约责任和不可抗力。"
+
+    hits = _hit_rule_ids(text, contract_type="technical_service")
+
+    assert "R-PRESENCE-INSURANCE" in hits
+    assert "R-PRESENCE-AUDIT" in hits
+
+
+def test_conditional_presence_rules_skip_non_applicable_contract_types():
+    text = "甲方与乙方签订标准采购合同。合同价款为人民币十万元。双方约定保密、争议解决、违约责任和不可抗力。"
+
+    hits = _hit_rule_ids(text, contract_type="general_commercial")
+
+    assert "R-PRESENCE-INSURANCE" not in hits
+    assert "R-PRESENCE-AUDIT" not in hits

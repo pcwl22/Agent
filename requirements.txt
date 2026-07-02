@@ -6,6 +6,13 @@ python-dotenv>=1.0
 # === LLM ===
 openai>=1.30          # DeepSeek 兼容 OpenAI SDK
 
+# === Local Span Extraction ===
+# Install GPU PyTorch from the CUDA wheel index when GPU inference is needed:
+#   python -m pip install --upgrade torch --index-url https://download.pytorch.org/whl/cu126
+transformers>=5.0
+huggingface_hub>=1.0
+safetensors>=0.4
+
 # === Parsing ===
 pdfplumber>=0.11,<0.11.10
 Pillow<12

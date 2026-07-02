@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.parser import extract_text, split_clauses  # noqa: E402
 from app.rule_engine import RuleEngine  # noqa: E402
+from app.agent import _infer_contract_type  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parent.parent
 _RULES_PATH = _ROOT / "rules" / "general_commercial"
@@ -33,11 +34,12 @@ _SAMPLES_DIR = _ROOT / "samples"
 _EVAL_SET = Path(__file__).resolve().parent / "eval_set.json"
 
 
-def _hit_rule_ids(full_text: str) -> set[str]:
+def _hit_rule_ids(full_text: str, *, case_name: str = "sample") -> set[str]:
     """跑规则引擎,返回命中的规则 id 集合。"""
     clauses = split_clauses(full_text)
     engine = RuleEngine(_RULES_PATH)
-    findings = engine.run(full_text, clauses)
+    contract_type, _ = _infer_contract_type(case_name, full_text)
+    findings = engine.run(full_text, clauses, contract_type=contract_type)
     ids = set()
     for f in findings:
         if f.evidence.rule_id:
@@ -47,9 +49,12 @@ def _hit_rule_ids(full_text: str) -> set[str]:
 
 def _run_case(case: dict) -> dict:
     """执行单个用例,返回指标。"""
-    path = _SAMPLES_DIR / case["file"]
-    full_text = extract_text(path)
-    hit = _hit_rule_ids(full_text)
+    if "text" in case:
+        full_text = case["text"]
+    else:
+        path = _SAMPLES_DIR / case["file"]
+        full_text = extract_text(path)
+    hit = _hit_rule_ids(full_text, case_name=case["file"])
 
     expected = set(case.get("expected_rule_ids", []))
     must_not = set(case.get("must_not_hit", []))
@@ -73,7 +78,7 @@ def _run_case(case: dict) -> dict:
 
 def main() -> int:
     eval_set = json.loads(_EVAL_SET.read_text(encoding="utf-8"))
-    cases = eval_set.get("cases", [])
+    cases = eval_set.get("cases", []) + _synthetic_eval_cases()
 
     print("=" * 68)
     print("合同审查 Agent —— 规则引擎离线评估")
@@ -110,6 +115,47 @@ def main() -> int:
     print("=" * 68)
 
     return 0 if all_pass else 1
+
+
+def _synthetic_eval_cases() -> list[dict]:
+    """Generate deterministic synthetic samples for broader rule regression."""
+    base_safe = (
+        "甲方与乙方签订本合同。服务内容为软件开发与维护。合同价款为人民币100000元。"
+        "乙方应在30日内完成交付。任一方违约应承担直接损失。争议提交北京仲裁委员会。"
+        "双方应对商业秘密承担保密义务。不可抗力导致迟延的,双方互不承担责任。"
+        "合同期限为一年。"
+    )
+    base_safe += (
+        "乙方应维持与服务风险相匹配的商业责任保险,并按甲方要求提交有效保单或保险凭证。"
+        "甲方有权在合理提前通知后检查与本合同履行相关的记录和账簿,乙方应配合审计。"
+    )
+    scenarios = [
+        ("long_payment", "甲方应在收到发票后90日内付款。", ["R-PATTERN-PAYMENT-CYCLE"]),
+        ("penalty", "任何逾期付款应按每日50%支付违约金。", ["R-PATTERN-PENALTY-RATE"]),
+        ("unlimited", "乙方应对甲方全部损失承担无限连带责任。", ["R-PATTERN-UNLIMITED-LIABILITY"]),
+        ("ip_assignment", "乙方在履约中形成的全部知识产权归甲方所有。", ["R-PATTERN-IP-ASSIGNMENT"]),
+        ("exclusive", "乙方不得向任何第三方提供类似服务,双方合作具有排他性。", ["R-PATTERN-EXCLUSIVE"]),
+        ("no_termination", "合同期限内乙方不得单方解除本合同。", ["R-PATTERN-NO-TERMINATION"]),
+        ("auto_renew", "期限届满前未书面通知的,本合同自动续期一年。", ["R-PATTERN-AUTO-RENEW"]),
+        ("unilateral_change", "甲方有权单方调整服务范围和费用标准。", ["R-PATTERN-UNILATERAL-CHANGE"]),
+        ("vague_time", "乙方应尽快完成上线。", ["R-PATTERN-VAGUE-TIME"]),
+    ]
+    cases: list[dict] = []
+    for idx in range(45):
+        name, clause, expected = scenarios[idx % len(scenarios)]
+        extra = scenarios[(idx * 3 + 1) % len(scenarios)]
+        use_two = idx % 4 == 0
+        expected_ids = expected + (extra[2] if use_two else [])
+        text = base_safe + clause + (extra[1] if use_two else "")
+        cases.append(
+            {
+                "file": f"synthetic_{idx + 1:02d}_{name}.txt",
+                "text": text,
+                "expected_rule_ids": sorted(set(expected_ids)),
+                "must_not_hit": [],
+            }
+        )
+    return cases
 
 
 if __name__ == "__main__":

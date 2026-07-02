@@ -65,6 +65,14 @@ class JsonReportStore:
                 logger.exception("跳过损坏报告文件: %s", path)
         return sorted(reports, key=lambda r: r.created_at, reverse=True)
 
+    def delete(self, report_id: str) -> bool:
+        path = self._path(report_id)
+        if not path.exists():
+            return False
+        path.unlink()
+        logger.info("报告已删除: %s", path)
+        return True
+
     def _path(self, report_id: str) -> Path:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", report_id).strip("._")
         if not safe:

@@ -12,14 +12,14 @@
 
     <div class="action-grid">
       <label class="file-drop large">
-        <input type="file" accept=".pdf,.docx,.doc,.txt" @change="onFile" />
+        <input type="file" accept=".pdf,.docx,.doc,.txt" @click="resetInput" @change="onFile" />
         <strong>{{ selectedFileName }}</strong>
         <span>支持 PDF、DOCX、DOC、TXT</span>
       </label>
 
       <div class="review-start-actions">
-        <button class="primary-button" :disabled="!canReview || busy" @click="$emit('runReview')">同步审查</button>
-        <button class="ghost-button" :disabled="!canReview || busy" @click="$emit('submitJob')">后台任务</button>
+        <button class="primary-button" type="button" :disabled="!canReview || busy" @click="$emit('runReview')">同步审查</button>
+        <button class="ghost-button" type="button" :disabled="!canReview || busy" @click="$emit('submitJob')">后台任务</button>
       </div>
       <p class="model-note">当前模型：{{ modelLabel }}</p>
 
@@ -60,5 +60,9 @@ const emit = defineEmits<{
 function onFile(event: Event) {
   const input = event.target as HTMLInputElement;
   emit("fileSelected", input.files?.[0] ?? null);
+}
+
+function resetInput(event: Event) {
+  (event.target as HTMLInputElement).value = "";
 }
 </script>

@@ -51,6 +51,22 @@
     <section class="subsection-panel">
       <div class="panel-head compact">
         <div>
+          <h4>企业试点策略</h4>
+          <p>权限、隔离、脱敏、留存和审计的当前落地状态。</p>
+        </div>
+      </div>
+
+      <div class="settings-checklist">
+        <div v-for="item in policyItems" :key="item.label">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="subsection-panel">
+      <div class="panel-head compact">
+        <div>
           <h4>运行约束</h4>
           <p>这些限制影响上传、审查任务、持久化和安全策略。</p>
         </div>
@@ -68,12 +84,13 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import type { HealthResponse } from "../types";
+import type { HealthResponse, SecurityPolicy } from "../types";
 
 const props = defineProps<{
   apiBase: string;
   apiKey: string;
   health: HealthResponse | null;
+  securityPolicy: SecurityPolicy | null;
 }>();
 
 const emit = defineEmits<{
@@ -113,6 +130,40 @@ const statusItems = computed(() => [
     label: "AI 能力",
     value: props.health?.llm_enabled ? "已启用" : "未启用",
     note: props.health?.llm_enabled ? "可调用 LLM 初审" : "仅规则与本地能力",
+  },
+  {
+    label: "Span 抽取",
+    value: props.health?.span_extraction_available
+      ? props.health.span_extraction_provider === "local"
+        ? "本地模型"
+        : "API 模型"
+      : "未启用",
+    note: props.health?.span_extraction_provider === "local"
+      ? props.health.span_extraction_local_model
+      : "连接后显示 provider",
+  },
+]);
+
+const policyItems = computed(() => [
+  {
+    label: "鉴权",
+    value: props.securityPolicy?.auth_enabled ? "API Key 已启用" : "本地调试",
+  },
+  {
+    label: "租户隔离",
+    value: props.securityPolicy?.tenant_isolation ?? "未检测",
+  },
+  {
+    label: "数据脱敏",
+    value: props.securityPolicy?.data_redaction ?? "未检测",
+  },
+  {
+    label: "留存策略",
+    value: props.securityPolicy?.retention_policy ?? "未检测",
+  },
+  {
+    label: "审计",
+    value: props.securityPolicy?.audit_logging ?? "未检测",
   },
 ]);
 

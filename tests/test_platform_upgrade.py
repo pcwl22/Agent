@@ -57,6 +57,9 @@ class _MemoryStore:
     def list_reports(self):
         return list(self.reports.values())
 
+    def delete_report(self, report_id):
+        return self.reports.pop(report_id, None) is not None
+
     def save_job(self, job):
         self.jobs[job.job_id] = job
 
@@ -134,6 +137,116 @@ def test_api_uses_store_for_report_recovery(monkeypatch):
 
     assert resp.status_code == 200
     assert resp.json()["report_id"] == "rpt-from-postgres"
+
+
+def test_api_deletes_archived_report(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-delete")
+    store.save_report(report)
+    monkeypatch.setattr(api, "_STORE", store)
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    api._REPORTS[report.report_id] = report
+
+    client = TestClient(api.app)
+    resp = client.delete("/report/rpt-delete")
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "deleted"
+    assert client.get("/report/rpt-delete").status_code == 404
+    assert "rpt-delete" not in api._REPORTS
+    assert store.logs[-1].action == "report.delete"
+
+
+def test_api_deletes_cached_report_without_store_record(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-cache-delete")
+    monkeypatch.setattr(api, "_STORE", store)
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    api._REPORTS[report.report_id] = report
+    api._DELETED_REPORT_IDS.discard(report.report_id)
+
+    client = TestClient(api.app)
+    resp = client.delete("/report/rpt-cache-delete")
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "deleted"
+    assert "rpt-cache-delete" not in api._REPORTS
+    assert all(item["report_id"] != "rpt-cache-delete" for item in client.get("/reports").json())
+
+
+def test_api_updates_clause_text_and_marks_finding_resolved(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-clause-edit")
+    report.full_text = "第一条 原条款内容。"
+    report.clauses = [
+        Clause(
+            id="c-001",
+            index=1,
+            heading="第一条",
+            text="第一条 原条款内容。",
+            char_start=0,
+            char_end=len("第一条 原条款内容。"),
+        )
+    ]
+    report.findings[0].clause_id = "c-001"
+    store.save_report(report)
+    monkeypatch.setattr(api, "_STORE", store)
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    api._REPORTS.clear()
+
+    client = TestClient(api.app)
+    resp = client.patch(
+        "/report/rpt-clause-edit/clause/c-001",
+        json={"text": "第一条 已修改条款内容。", "finding_id": "f-001"},
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "已修改条款内容" in data["full_text"]
+    assert data["findings"][0]["review_status"] == "resolved"
+    assert data["findings"][0]["metadata"]["modified_clause"]["old_text"] == "第一条 原条款内容。"
+
+
+def test_api_appends_clause_for_missing_clause_finding(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-clause-append")
+    report.full_text = "第一条 原合同内容。"
+    report.clauses = [
+        Clause(
+            id="c-001",
+            index=1,
+            heading="第一条",
+            text="第一条 原合同内容。",
+            char_start=0,
+            char_end=len("第一条 原合同内容。"),
+        )
+    ]
+    report.findings[0].finding_type = FindingType.MISSING_CLAUSE
+    report.findings[0].clause_id = None
+    store.save_report(report)
+    monkeypatch.setattr(api, "_STORE", store)
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    api._REPORTS.clear()
+
+    client = TestClient(api.app)
+    resp = client.patch(
+        "/report/rpt-clause-append/clause/__append__",
+        json={"text": "第二条 新增保密条款。", "finding_id": "f-001"},
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "第二条 新增保密条款。" in data["full_text"]
+    assert data["findings"][0]["review_status"] == "resolved"
+    assert data["findings"][0]["metadata"]["modified_clause"]["clause_id"] == "__append__"
 
 
 def test_review_job_success(monkeypatch):
@@ -264,6 +377,154 @@ def test_agent_converts_span_extraction_to_findings():
     assert findings[0].evidence.source_type == SourceType.SPAN
     assert findings[0].clause_id == "c-001"
     assert findings[0].evidence.quote == "prices may not be increased"
+
+
+def test_agent_infers_dedicated_contract_types():
+    from app.agent import _infer_contract_type
+
+    assert _infer_contract_type("房屋租赁合同.txt", "承租人应按月支付租金。") == ("lease", "租赁合同")
+    assert _infer_contract_type("劳动合同.txt", "用人单位与劳动者约定试用期和工资。") == ("labor", "劳动合同")
+
+
+def test_agent_suppresses_low_confidence_span_findings(monkeypatch):
+    from app.agent import ContractReviewAgent
+    from app.cuad_span_extractor import CUADSpan, CUADSpanExtraction
+    import app.agent as agent_module
+
+    class FakeSpanExtractor:
+        enabled = True
+
+        def extract(self, *, context, category, question, max_context_chars=24000):
+            quote = "prices may not be increased"
+            return CUADSpanExtraction(
+                category=category,
+                has_answer=True,
+                spans=[
+                    CUADSpan(
+                        text=quote,
+                        answer_start=context.index(quote),
+                        answer_end=context.index(quote) + len(quote),
+                        confidence=0.1,
+                        rationale="Low confidence.",
+                    )
+                ],
+            )
+
+    monkeypatch.setattr(agent_module.settings, "span_extraction_min_confidence", 0.35)
+    text = "The service prices may not be increased during the first year."
+    agent = ContractReviewAgent()
+    agent.span_extractor = FakeSpanExtractor()
+    clauses = [Clause(id="c-001", index=1, text=text, char_start=0, char_end=len(text))]
+
+    findings, meta = agent._run_span_extraction(text, clauses)
+
+    assert findings == []
+    assert meta["suppressed_low_confidence"] == 4
+
+
+def test_agent_aggregates_related_findings_and_adds_rewrite_text():
+    from app.agent import ContractReviewAgent
+
+    rule = Finding(
+        id="f-rule",
+        finding_type=FindingType.UNFAVORABLE,
+        risk_level=RiskLevel.HIGH,
+        title="知识产权归属不利",
+        detail="知识产权归甲方所有。",
+        suggestion="保留使用许可权。",
+        clause_id="c-001",
+        evidence=Evidence(source_type=SourceType.RULE, rule_id="R-PATTERN-IP-ASSIGNMENT"),
+    )
+    llm = Finding(
+        id="f-llm",
+        finding_type=FindingType.RISKY_CLAUSE,
+        risk_level=RiskLevel.MEDIUM,
+        title="知识产权保证责任过重",
+        detail="知识产权保证缺少例外。",
+        suggestion="增加甲方资料导致侵权的免责。",
+        clause_id="c-001",
+        evidence=Evidence(source_type=SourceType.LLM, quote="保证不侵犯任何第三方知识产权"),
+    )
+
+    merged = ContractReviewAgent._merge_findings([rule], [], [llm])
+
+    assert len(merged) == 1
+    assert merged[0].metadata["rewrite_suggestion"]
+    assert merged[0].metadata["aggregated_findings"][0]["title"] == "知识产权保证责任过重"
+
+
+def test_rule_management_endpoints(monkeypatch):
+    import app.api as api
+
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    client = TestClient(api.app)
+
+    rules = client.get("/rules")
+    assert rules.status_code == 200
+    first_rule = rules.json()[0]
+
+    disabled = client.patch(f"/rules/{first_rule['id']}", json={"enabled": False})
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+
+    enabled = client.patch(f"/rules/{first_rule['id']}", json={"enabled": True})
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
+
+    test_resp = client.post("/rules/test", json={"text": "应在三十日内付款，逾期每日支付违约金。"})
+    assert test_resp.status_code == 200
+    assert isinstance(test_resp.json(), list)
+
+
+def test_evaluation_summary_endpoint(monkeypatch):
+    import app.api as api
+
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    client = TestClient(api.app)
+
+    resp = client.get("/evaluation/summary")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["cases"] >= 1
+    assert 0 <= data["average_recall"] <= 1
+    assert "results" in data
+
+
+def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-feedback")
+    report.findings[0].review_status = ReviewStatus.CONFIRMED
+    store.save_report(report)
+    monkeypatch.setattr(api, "_STORE", store)
+    monkeypatch.setattr(api.settings, "app_api_key", "")
+    monkeypatch.setattr(api, "_real_samples_path", lambda: tmp_path / "real_samples.json")
+
+    client = TestClient(api.app)
+    created = client.post(
+        "/evaluation/real-samples",
+        json={
+            "name": "真实样本",
+            "text": "联系人13812345678，甲方应在收到发票后90日内付款。",
+            "expected_rule_ids": ["R-PATTERN-PAYMENT-CYCLE"],
+            "must_not_hit": [],
+            "source_label": "pilot",
+        },
+    )
+    assert created.status_code == 200
+    assert "[手机号]" in created.json()["redacted_text"]
+
+    summary = client.get("/evaluation/real-samples/summary")
+    assert summary.status_code == 200
+    assert summary.json()["cases"] == 1
+    assert summary.json()["missed"] == 0
+
+    feedback = client.get("/feedback/summary")
+    assert feedback.status_code == 200
+    assert feedback.json()["reports"] == 1
+    assert feedback.json()["confirmed"] == 1
 
 
 def test_rule_engine_loads_rule_directory(tmp_path: Path):
