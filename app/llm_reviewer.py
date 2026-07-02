@@ -1,0 +1,280 @@
+"""
+LLM 审查器 (DeepSeek)
+
+职责:对规则引擎无法覆盖的"语义级"风险做判断 —— 表述是否模糊、
+是否对我方不利、逻辑是否自洽等。这是规则引擎的补充,不是替代。
+
+产品化的关键在于"把不可信的生成变成可信的结构":
+  1. 强制模型输出 JSON,并用 pydantic (LLMReviewOutput) 校验
+  2. 校验失败 -> 把错误回喂给模型重试 (self-correct),带次数上限
+  3. 无 API key / 调用失败 -> 优雅降级,返回空结果而非崩溃
+     (规则引擎的确定性结果始终可用,系统不因 LLM 不可用而瘫痪)
+
+刻意让 LLM 只输出"判断内容"(见 models.LLMFinding),
+system 字段(id / evidence 组装)由编排器补齐,不交给模型自由发挥。
+"""
+from __future__ import annotations
+
+import json
+import hashlib
+import time
+from typing import Optional
+
+from pydantic import ValidationError
+
+from .config import settings
+from .logger import get_logger
+from .models import (
+    Clause,
+    Evidence,
+    Finding,
+    LLMReviewOutput,
+    ReviewStatus,
+    SourceType,
+)
+
+logger = get_logger(__name__)
+
+
+# --------------------------------------------------------------------------- #
+# 提示词
+# --------------------------------------------------------------------------- #
+SYSTEM_PROMPT = """你是一名资深企业法务,专门审查通用商务合同。
+你的任务是审查单个合同条款,找出其中的**语义级风险**,包括:
+- 表述模糊、有歧义、缺乏可执行性 (ambiguous)
+- 对我方(合同一方)明显不利的约定 (unfavorable)
+- 存在潜在风险的条款安排 (risky_clause)
+- 合规性问题 (compliance)
+
+审查原则:
+1. 只针对"确有问题"的条款报告发现;条款正常则返回空列表,不要为凑数而报告。
+2. 不做机械的关键词匹配(那由规则引擎负责),要做语义理解。
+3. 每条发现必须给出:问题说明 (detail) 与可操作的修改建议 (suggestion)。
+4. quote 字段填写支撑你判断的原文片段(从条款中截取,不要改写)。
+5. 保持客观、专业,不夸大风险。
+
+你必须严格按照以下 JSON 格式输出,不要输出任何额外文字、解释或 markdown 代码块标记:
+{
+  "findings": [
+    {
+      "finding_type": "ambiguous | unfavorable | risky_clause | compliance",
+      "risk_level": "high | medium | low | info",
+      "title": "一句话概括问题",
+      "detail": "问题的具体说明",
+      "suggestion": "可操作的修改建议",
+      "quote": "支撑判断的原文片段"
+    }
+  ]
+}
+若该条款无问题,输出:{"findings": []}"""
+
+USER_PROMPT_TEMPLATE = """请审查以下合同条款:
+
+【条款标题】{heading}
+【条款正文】
+{text}
+
+请按要求的 JSON 格式输出审查发现。"""
+
+RETRY_PROMPT_TEMPLATE = """你上一次的输出无法被解析为要求的 JSON 格式。
+错误信息:{error}
+
+请重新输出,严格遵守 JSON 格式要求,不要包含任何额外文字或 markdown 标记。"""
+
+
+class LLMReviewer:
+    """DeepSeek 语义审查器,带结构化输出校验与自我修正。"""
+
+    def __init__(self) -> None:
+        self._client = None
+        self._enabled = bool(settings.deepseek_api_key)
+        self._cache: dict[str, LLMReviewOutput] = {}
+        if not self._enabled:
+            logger.warning(
+                "未配置 DEEPSEEK_API_KEY,LLM 审查将跳过(规则引擎结果仍可用)。"
+            )
+
+    def _get_client(self):
+        """惰性初始化 OpenAI 兼容客户端。"""
+        if self._client is None:
+            from openai import OpenAI
+
+            self._client = OpenAI(
+                api_key=settings.deepseek_api_key,
+                base_url=settings.deepseek_base_url,
+                timeout=settings.llm_timeout,
+            )
+        return self._client
+
+    # ------------------------------------------------------------------ #
+    # 单条款审查(含自我修正循环)
+    # ------------------------------------------------------------------ #
+    def _call_and_parse(
+        self, messages: list[dict]
+    ) -> tuple[Optional[LLMReviewOutput], Optional[str]]:
+        """调用一次模型并尝试解析。返回 (结果, 错误信息)。"""
+        client = self._get_client()
+        resp = client.chat.completions.create(
+            model=settings.deepseek_model,
+            messages=messages,
+            temperature=0.1,
+            response_format={"type": "json_object"},
+        )
+        raw = resp.choices[0].message.content or ""
+        try:
+            data = json.loads(raw)
+            output = LLMReviewOutput.model_validate(data)
+            return output, None
+        except (json.JSONDecodeError, ValidationError) as e:
+            # 把原始输出附在 assistant 消息里,供重试上下文
+            messages.append({"role": "assistant", "content": raw})
+            return None, str(e)
+
+    def review_clause(self, clause: Clause) -> list[Finding]:
+        """审查单个条款,返回组装好的 Finding 列表(公开签名保持不变)。"""
+        findings, _ = self._review_clause_with_stats(clause)
+        return findings
+
+    def _review_clause_with_stats(
+        self, clause: Clause
+    ) -> tuple[list[Finding], dict]:
+        """
+        审查单个条款,同时返回可观测统计:
+          retries   本条款触发的重试次数(输出校验失败后的额外调用)
+          degraded  是否经重试后仍无有效输出 / 调用异常而被跳过
+        """
+        stats = {"retries": 0, "degraded": False}
+        if not self._enabled:
+            return [], stats
+
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": USER_PROMPT_TEMPLATE.format(
+                    heading=clause.heading or "(无标题)", text=clause.text
+                ),
+            },
+        ]
+
+        cache_key = self._cache_key(clause)
+        if cache_key in self._cache:
+            return self._assemble_findings(clause, self._cache[cache_key]), stats
+
+        output: Optional[LLMReviewOutput] = None
+        for attempt in range(settings.llm_max_retries + 1):
+            try:
+                output, error = self._call_and_parse(messages)
+            except Exception as e:  # 网络/超时/鉴权等
+                logger.error("LLM 调用失败 (条款 %s): %s", clause.id, e)
+                stats["degraded"] = True
+                return [], stats  # 降级:该条款跳过 LLM 审查
+
+            if output is not None:
+                break
+
+            stats["retries"] += 1
+            logger.warning(
+                "LLM 输出校验失败 (条款 %s, 第 %d 次): %s",
+                clause.id,
+                attempt + 1,
+                error,
+            )
+            if attempt < settings.llm_max_retries:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": RETRY_PROMPT_TEMPLATE.format(error=error),
+                    }
+                )
+
+        if output is None:
+            logger.error("条款 %s 经重试仍无法获得有效输出,跳过。", clause.id)
+            stats["degraded"] = True
+            return [], stats
+
+        self._cache[cache_key] = output
+        return self._assemble_findings(clause, output), stats
+
+    @staticmethod
+    def _cache_key(clause: Clause) -> str:
+        payload = json.dumps(
+            {
+                "model": settings.deepseek_model,
+                "heading": clause.heading or "",
+                "text": clause.text,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _assemble_findings(
+        self, clause: Clause, output: LLMReviewOutput
+    ) -> list[Finding]:
+        """把 LLM 的判断组装成系统 Finding,补齐 id / evidence 等系统字段。"""
+        findings: list[Finding] = []
+        for i, lf in enumerate(output.findings):
+            findings.append(
+                Finding(
+                    id=f"{clause.id}-llm-{i + 1}",
+                    finding_type=lf.finding_type,
+                    risk_level=lf.risk_level,
+                    title=lf.title,
+                    detail=lf.detail,
+                    suggestion=lf.suggestion,
+                    clause_id=clause.id,
+                    evidence=Evidence(
+                        source_type=SourceType.LLM,
+                        rule_id=None,
+                        reference="由 AI 语义审查判断,建议人工复核确认。",
+                        quote=lf.quote,
+                    ),
+                    review_status=ReviewStatus.PENDING,
+                )
+            )
+        return findings
+
+    # ------------------------------------------------------------------ #
+    # 批量审查
+    # ------------------------------------------------------------------ #
+    def review_clauses(self, clauses: list[Clause]) -> tuple[list[Finding], dict]:
+        """
+        审查多个条款。返回 (findings, 统计信息)。
+        统计信息用于 trace,记录调用了多少条款、耗时等。
+        """
+        all_findings: list[Finding] = []
+        start = time.time()
+
+        if not self._enabled:
+            return all_findings, {
+                "enabled": False,
+                "reviewed": 0,
+                "retries": 0,
+                "degraded": False,
+                "findings": 0,
+                "duration_ms": 0.0,
+            }
+
+        reviewed = 0
+        total_retries = 0
+        degraded_clauses = 0
+
+        for clause in clauses:
+            findings, stats = self._review_clause_with_stats(clause)
+            all_findings.extend(findings)
+            reviewed += 1
+            total_retries += stats["retries"]
+            if stats["degraded"]:
+                degraded_clauses += 1
+
+        return all_findings, {
+            "enabled": True,
+            "reviewed": reviewed,
+            "retries": total_retries,
+            # 有任一条款经重试仍失败即视为发生降级;同时给出降级条款数便于排查
+            "degraded": degraded_clauses > 0,
+            "degraded_clauses": degraded_clauses,
+            "findings": len(all_findings),
+            "duration_ms": round((time.time() - start) * 1000, 1),
+        }

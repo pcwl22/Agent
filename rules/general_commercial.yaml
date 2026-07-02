@@ -1,0 +1,224 @@
+# =============================================================================
+# 通用商务合同 —— 审查规则库
+#
+# 设计原则:
+#   1. 规则库与代码分离,业务人员可直接编辑本文件扩展规则(无需改代码)
+#   2. 每条规则命中即产生一条 Finding,附带 reference(依据),保证可审计
+#   3. 两类规则:
+#        - presence   必备条款检测:该有却没有 -> 缺失风险
+#        - pattern    风险模式检测:出现了不该有的表述/数值 -> 风险条款
+#   4. 规则匹配是确定性的(正则/关键词),结果可复现,与 LLM 判断互补
+#
+# 字段说明:
+#   id            规则唯一标识
+#   name          规则名称(展示用)
+#   type          presence | pattern
+#   finding_type  对应 models.FindingType
+#   risk_level    命中后的风险等级 high|medium|low|info
+#   reference     依据来源(法规条文/内部规则),写入 Finding.evidence.reference
+#   suggestion    修改建议
+#
+#   presence 规则专属:
+#     keywords      任一关键词命中 -> 视为"该条款存在";全部缺失 -> 命中(缺失)
+#   pattern 规则专属:
+#     any_of        列表中任一正则命中 -> 规则命中
+#     capture_hint  (可选)用于从命中处提取数值做阈值判断
+#     threshold     (可选)数值阈值,配合 capture_hint 使用
+#     compare       (可选)gt|lt,命中值与 threshold 的比较方向
+# =============================================================================
+
+version: "1.0"
+contract_type: "通用商务合同"
+
+rules:
+  # ------------------------------------------------------------------ #
+  # 一、必备条款检测 (presence) —— 该有却没有
+  # ------------------------------------------------------------------ #
+  - id: R-PRESENCE-PARTIES
+    name: 缺少当事人条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["甲方", "乙方", "当事人", "签约方"]
+    reference: "《民法典》第470条:合同一般包括当事人的姓名或者名称和住所。"
+    suggestion: "补充明确的合同当事人信息(名称、住所、联系方式、法定代表人)。"
+
+  - id: R-PRESENCE-SUBJECT
+    name: 缺少标的/服务内容条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["标的", "服务内容", "产品", "货物", "服务范围", "工作内容"]
+    reference: "《民法典》第470条:合同一般包括标的、数量、质量等条款。"
+    suggestion: "明确约定合同标的物/服务的具体内容、范围与规格。"
+
+  - id: R-PRESENCE-PRICE
+    name: 缺少价款与支付条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["价款", "金额", "费用", "付款", "支付", "报酬", "价格"]
+    reference: "《民法典》第470条:合同一般包括价款或者报酬条款。"
+    suggestion: "明确约定合同总价、支付方式、支付时间与开票要求。"
+
+  - id: R-PRESENCE-BREACH
+    name: 缺少违约责任条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["违约", "违约金", "赔偿", "违约责任"]
+    reference: "《民法典》第577条:当事人一方不履行合同义务应当承担违约责任。缺少约定将增加维权难度。"
+    suggestion: "增加违约责任条款,明确违约情形、违约金计算方式或损失赔偿范围。"
+
+  - id: R-PRESENCE-DISPUTE
+    name: 缺少争议解决条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["争议", "仲裁", "诉讼", "管辖", "争议解决"]
+    reference: "《民事诉讼法》第35条:合同可约定管辖法院。缺少约定可能导致管辖不利。"
+    suggestion: "约定争议解决方式(诉讼/仲裁)及管辖法院或仲裁机构。"
+
+  - id: R-PRESENCE-CONFIDENTIAL
+    name: 缺少保密条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["保密", "商业秘密", "机密信息", "保密义务"]
+    reference: "内部合规要求:涉及商业信息交换的合同应包含保密条款。"
+    suggestion: "增加保密条款,明确保密信息范围、保密期限及违约责任。"
+
+  - id: R-PRESENCE-TERM
+    name: 缺少合同期限/生效条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["生效", "期限", "有效期", "合同期", "起止", "终止"]
+    reference: "《民法典》第470条:合同一般包括履行期限条款。"
+    suggestion: "明确合同生效条件、有效期限及终止/解除情形。"
+
+  - id: R-PRESENCE-FORCE-MAJEURE
+    name: 缺少不可抗力条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: low
+    keywords: ["不可抗力", "自然灾害", "免责"]
+    reference: "《民法典》第590条:因不可抗力不能履行合同的,可部分或全部免责。"
+    suggestion: "增加不可抗力条款,约定不可抗力情形、通知义务及后果处理。"
+
+  # ------------------------------------------------------------------ #
+  # 二、风险模式检测 (pattern) —— 出现了不该有的表述
+  # ------------------------------------------------------------------ #
+  - id: R-PATTERN-UNLIMITED-LIABILITY
+    name: 无限/连带责任表述
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "承担.{0,6}(全部|所有|一切).{0,4}(责任|损失|赔偿)"
+      - "连带责任"
+      - "无限.{0,2}责任"
+    reference: "无限或连带责任可能导致我方承担超出合理范围的赔偿,建议限定责任上限。"
+    suggestion: "将责任限定在合同金额范围内,或约定明确的赔偿上限。"
+
+  - id: R-PATTERN-AUTO-RENEW
+    name: 自动续约条款
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    any_of:
+      - "自动续[约签期展延]"
+      - "自动延[长续期]"
+      - "到期.{0,6}自动"
+    reference: "自动续约若无便捷退出机制,可能造成被动续期与费用支出。"
+    suggestion: "确认自动续约前是否有提前通知机制,并保留单方终止权利。"
+
+  - id: R-PATTERN-UNILATERAL-CHANGE
+    name: 单方变更/解释权条款
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "有权.{0,10}(单方|随时).{0,6}(变更|修改|调整|解除|终止)"
+      - "最终解释权"
+      - "(甲方|乙方).{0,6}保留.{0,10}(变更|修改|解释)"
+    reference: "赋予对方单方变更权或最终解释权,使我方处于不确定地位。"
+    suggestion: "变更应经双方书面协商一致;删除单方最终解释权表述。"
+
+  - id: R-PATTERN-NO-TERMINATION
+    name: 限制我方解除权
+    type: pattern
+    finding_type: unfavorable
+    risk_level: medium
+    any_of:
+      - "不得.{0,6}(解除|终止|退出)"
+      - "无权.{0,6}(解除|终止)"
+      - "不可撤销.{0,4}不可解除"
+    reference: "过度限制解除权可能使我方在对方违约时仍无法及时退出。"
+    suggestion: "保留在对方根本违约、破产等情形下的合同解除权。"
+
+  - id: R-PATTERN-VAGUE-TIME
+    name: 模糊的时间表述
+    type: pattern
+    finding_type: ambiguous
+    risk_level: low
+    any_of:
+      - "尽快"
+      - "适当时候"
+      - "另行(通知|约定|商定)"
+      - "合理(期限|时间)内"
+    reference: "模糊的时间表述缺乏可执行性,易引发履约争议。"
+    suggestion: "将模糊时间表述替换为明确的日期或天数(如'收到后15个工作日内')。"
+
+  - id: R-PATTERN-PAYMENT-CYCLE
+    name: 付款周期过长
+    type: pattern
+    finding_type: unfavorable
+    risk_level: medium
+    any_of:
+      - "(收到|开具).{0,20}(发票|对账).{0,10}(\\d+).{0,2}(天|日|个工作日).{0,6}(内)?.{0,6}(付|支付)"
+      - "付款.{0,6}(期限|周期).{0,10}(\\d+).{0,2}(天|日)"
+      - "(\\d+).{0,2}(天|日).{0,6}账期"
+    capture_hint: "(\\d+)"
+    threshold: 60
+    compare: gt
+    reference: "内部资金管理要求:回款/付款账期一般不宜超过60天,过长将占用现金流。"
+    suggestion: "将付款周期缩短至60天以内,或就长账期争取相应价格补偿。"
+
+  - id: R-PATTERN-PENALTY-RATE
+    name: 违约金比例过高
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    any_of:
+      - "违约金.{0,20}(\\d+(?:\\.\\d+)?)\\s*%"
+      - "按.{0,10}(\\d+(?:\\.\\d+)?)\\s*%.{0,10}违约金"
+      - "每(日|天).{0,6}(\\d+(?:\\.\\d+)?)\\s*%"
+    capture_hint: "(\\d+(?:\\.\\d+)?)\\s*%"
+    threshold: 30
+    compare: gt
+    reference: "《民法典》第585条:约定违约金过分高于造成的损失的,可请求法院或仲裁机构予以适当减少(司法实践中一般以损失的30%为参考上限)。"
+    suggestion: "复核违约金比例的合理性,过高部分可能不被支持,建议与实际损失挂钩。"
+
+  - id: R-PATTERN-IP-ASSIGNMENT
+    name: 知识产权归属不利
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "知识产权.{0,10}(全部|均|归).{0,6}(甲方|乙方|对方)所有"
+      - "成果.{0,10}(归|属于).{0,6}(甲方|乙方)"
+    reference: "知识产权归属条款需与实际贡献匹配,单方全部归属可能损害我方权益。"
+    suggestion: "根据实际研发/创作贡献约定知识产权归属,或保留使用许可权。"
+
+  - id: R-PATTERN-EXCLUSIVE
+    name: 排他/独家限制
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of:
+      - "独家"
+      - "排他"
+      - "不得.{0,10}(与|向).{0,10}(第三方|竞争对手)"
+    reference: "排他性条款可能限制我方业务自由度,需评估商业必要性。"
+    suggestion: "评估排他范围与期限的合理性,争取地域或业务范围的限定。"

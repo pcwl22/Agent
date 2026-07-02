@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: contract-agent-postgres
+    environment:
+      POSTGRES_DB: contract_agent
+      POSTGRES_USER: contract_agent
+      POSTGRES_PASSWORD: contract_agent
+    ports:
+      - "5432:5432"
+    volumes:
+      - contract_agent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U contract_agent -d contract_agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  contract_agent_pgdata:

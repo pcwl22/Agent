@@ -1,0 +1,76 @@
+# 通用商务合同 —— 必备条款检测
+version: "1.0"
+contract_type: "通用商务合同"
+
+rules:
+  - id: R-PRESENCE-PARTIES
+    name: 缺少当事人条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["甲方", "乙方", "当事人", "签约方"]
+    reference: "《民法典》第470条:合同一般包括当事人的姓名或者名称和住所。"
+    suggestion: "补充明确的合同当事人信息(名称、住所、联系方式、法定代表人)。"
+
+  - id: R-PRESENCE-SUBJECT
+    name: 缺少标的/服务内容条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["标的", "服务内容", "产品", "货物", "服务范围", "工作内容"]
+    reference: "《民法典》第470条:合同一般包括标的、数量、质量等条款。"
+    suggestion: "明确约定合同标的物/服务的具体内容、范围与规格。"
+
+  - id: R-PRESENCE-PRICE
+    name: 缺少价款与支付条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["价款", "金额", "费用", "付款", "支付", "报酬", "价格"]
+    reference: "《民法典》第470条:合同一般包括价款或者报酬条款。"
+    suggestion: "明确约定合同总价、支付方式、支付时间与开票要求。"
+
+  - id: R-PRESENCE-BREACH
+    name: 缺少违约责任条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["违约", "违约金", "赔偿", "违约责任"]
+    reference: "《民法典》第577条:当事人一方不履行合同义务应当承担违约责任。缺少约定将增加维权难度。"
+    suggestion: "增加违约责任条款,明确违约情形、违约金计算方式或损失赔偿范围。"
+
+  - id: R-PRESENCE-DISPUTE
+    name: 缺少争议解决条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["争议", "仲裁", "诉讼", "管辖", "争议解决"]
+    reference: "《民事诉讼法》第35条:合同可约定管辖法院。缺少约定可能导致管辖不利。"
+    suggestion: "约定争议解决方式(诉讼/仲裁)及管辖法院或仲裁机构。"
+
+  - id: R-PRESENCE-CONFIDENTIAL
+    name: 缺少保密条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["保密", "商业秘密", "机密信息", "保密义务"]
+    reference: "内部合规要求:涉及商业信息交换的合同应包含保密条款。"
+    suggestion: "增加保密条款,明确保密信息范围、保密期限及违约责任。"
+
+  - id: R-PRESENCE-TERM
+    name: 缺少合同期限/生效条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["生效", "期限", "有效期", "合同期", "起止", "终止"]
+    reference: "《民法典》第470条:合同一般包括履行期限条款。"
+    suggestion: "明确合同生效条件、有效期限及终止/解除情形。"
+
+  - id: R-PRESENCE-FORCE-MAJEURE
+    name: 缺少不可抗力条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: low
+    keywords: ["不可抗力", "自然灾害", "免责"]
+    reference: "《民法典》第590条:因不可抗力不能履行合同的,可部分或全部免责。"
+    suggestion: "增加不可抗力条款,约定不可抗力情形、通知义务及后果处理。"

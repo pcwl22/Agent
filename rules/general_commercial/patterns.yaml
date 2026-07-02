@@ -1,0 +1,118 @@
+# 通用商务合同 —— 风险模式检测
+version: "1.0"
+contract_type: "通用商务合同"
+
+rules:
+  - id: R-PATTERN-UNLIMITED-LIABILITY
+    name: 无限/连带责任表述
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "承担.{0,6}(全部|所有|一切).{0,4}(责任|损失|赔偿)"
+      - "连带责任"
+      - "无限.{0,2}责任"
+    reference: "无限或连带责任可能导致我方承担超出合理范围的赔偿,建议限定责任上限。"
+    suggestion: "将责任限定在合同金额范围内,或约定明确的赔偿上限。"
+
+  - id: R-PATTERN-AUTO-RENEW
+    name: 自动续约条款
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    any_of:
+      - "自动续[约签期展延]"
+      - "自动延[长续期]"
+      - "到期.{0,6}自动"
+    reference: "自动续约若无便捷退出机制,可能造成被动续期与费用支出。"
+    suggestion: "确认自动续约前是否有提前通知机制,并保留单方终止权利。"
+
+  - id: R-PATTERN-UNILATERAL-CHANGE
+    name: 单方变更/解释权条款
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "有权.{0,10}(单方|随时).{0,6}(变更|修改|调整|解除|终止)"
+      - "最终解释权"
+      - "(甲方|乙方).{0,6}保留.{0,10}(变更|修改|解释)"
+    reference: "赋予对方单方变更权或最终解释权,使我方处于不确定地位。"
+    suggestion: "变更应经双方书面协商一致;删除单方最终解释权表述。"
+
+  - id: R-PATTERN-NO-TERMINATION
+    name: 限制我方解除权
+    type: pattern
+    finding_type: unfavorable
+    risk_level: medium
+    any_of:
+      - "不得.{0,6}(解除|终止|退出)"
+      - "无权.{0,6}(解除|终止)"
+      - "不可撤销.{0,4}不可解除"
+    reference: "过度限制解除权可能使我方在对方违约时仍无法及时退出。"
+    suggestion: "保留在对方根本违约、破产等情形下的合同解除权。"
+
+  - id: R-PATTERN-VAGUE-TIME
+    name: 模糊的时间表述
+    type: pattern
+    finding_type: ambiguous
+    risk_level: low
+    any_of:
+      - "尽快"
+      - "适当时候"
+      - "另行(通知|约定|商定)"
+      - "合理(期限|时间)内"
+    reference: "模糊的时间表述缺乏可执行性,易引发履约争议。"
+    suggestion: "将模糊时间表述替换为明确的日期或天数(如'收到后15个工作日内')。"
+
+  - id: R-PATTERN-PAYMENT-CYCLE
+    name: 付款周期过长
+    type: pattern
+    finding_type: unfavorable
+    risk_level: medium
+    any_of:
+      - "(收到|开具).{0,20}(发票|对账).{0,10}(\\d+).{0,2}(天|日|个工作日).{0,6}(内)?.{0,6}(付|支付)"
+      - "付款.{0,6}(期限|周期).{0,10}(\\d+).{0,2}(天|日)"
+      - "(\\d+).{0,2}(天|日).{0,6}账期"
+    capture_hint: "(\\d+)"
+    threshold: 60
+    compare: gt
+    reference: "内部资金管理要求:回款/付款账期一般不宜超过60天,过长将占用现金流。"
+    suggestion: "将付款周期缩短至60天以内,或就长账期争取相应价格补偿。"
+
+  - id: R-PATTERN-PENALTY-RATE
+    name: 违约金比例过高
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    any_of:
+      - "违约金.{0,20}(\\d+(?:\\.\\d+)?)\\s*%"
+      - "按.{0,10}(\\d+(?:\\.\\d+)?)\\s*%.{0,10}违约金"
+      - "每(日|天).{0,6}(\\d+(?:\\.\\d+)?)\\s*%"
+    capture_hint: "(\\d+(?:\\.\\d+)?)\\s*%"
+    threshold: 30
+    compare: gt
+    reference: "《民法典》第585条:约定违约金过分高于造成的损失的,可请求法院或仲裁机构予以适当减少(司法实践中一般以损失的30%为参考上限)。"
+    suggestion: "复核违约金比例的合理性,过高部分可能不被支持,建议与实际损失挂钩。"
+
+  - id: R-PATTERN-IP-ASSIGNMENT
+    name: 知识产权归属不利
+    type: pattern
+    finding_type: unfavorable
+    risk_level: high
+    any_of:
+      - "知识产权.{0,10}(全部|均|归).{0,6}(甲方|乙方|对方)所有"
+      - "成果.{0,10}(归|属于).{0,6}(甲方|乙方)"
+    reference: "知识产权归属条款需与实际贡献匹配,单方全部归属可能损害我方权益。"
+    suggestion: "根据实际研发/创作贡献约定知识产权归属,或保留使用许可权。"
+
+  - id: R-PATTERN-EXCLUSIVE
+    name: 排他/独家限制
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of:
+      - "独家"
+      - "排他"
+      - "不得.{0,10}(与|向).{0,10}(第三方|竞争对手)"
+    reference: "排他性条款可能限制我方业务自由度,需评估商业必要性。"
+    suggestion: "评估排他范围与期限的合理性,争取地域或业务范围的限定。"

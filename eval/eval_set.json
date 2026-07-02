@@ -1,0 +1,122 @@
+{
+  "description": "离线评估集。每个用例标注期望命中的规则 id。规则引擎是确定性的,可无 API key 回归。",
+  "cases": [
+    {
+      "file": "sample_contract.txt",
+      "note": "技术服务合同,故意埋入多类问题",
+      "expected_rule_ids": [
+        "R-PRESENCE-CONFIDENTIAL",
+        "R-PRESENCE-DISPUTE",
+        "R-PRESENCE-FORCE-MAJEURE",
+        "R-PATTERN-UNLIMITED-LIABILITY",
+        "R-PATTERN-IP-ASSIGNMENT",
+        "R-PATTERN-UNILATERAL-CHANGE",
+        "R-PATTERN-AUTO-RENEW",
+        "R-PATTERN-VAGUE-TIME",
+        "R-PATTERN-PAYMENT-CYCLE"
+      ],
+      "must_not_hit": [
+        "R-PRESENCE-PARTIES",
+        "R-PRESENCE-SUBJECT",
+        "R-PRESENCE-PRICE",
+        "R-PRESENCE-BREACH",
+        "R-PRESENCE-TERM",
+        "R-PATTERN-PENALTY-RATE"
+      ],
+      "note_must_not_hit": "R-PATTERN-PENALTY-RATE: 合同含'每日0.5%'可匹配正则,但 0.5 < 30 阈值,不应命中 —— 验证阈值逻辑"
+    },
+    {
+      "file": "safe_contract.txt",
+      "note": "相对完整、低风险采购合同,用于验证必备条款不误报与长账期/高违约金阈值不误报",
+      "expected_rule_ids": [
+        "R-PATTERN-VAGUE-TIME"
+      ],
+      "must_not_hit": [
+        "R-PRESENCE-PARTIES",
+        "R-PRESENCE-SUBJECT",
+        "R-PRESENCE-PRICE",
+        "R-PRESENCE-BREACH",
+        "R-PRESENCE-DISPUTE",
+        "R-PRESENCE-CONFIDENTIAL",
+        "R-PRESENCE-TERM",
+        "R-PRESENCE-FORCE-MAJEURE",
+        "R-PATTERN-UNLIMITED-LIABILITY",
+        "R-PATTERN-AUTO-RENEW",
+        "R-PATTERN-UNILATERAL-CHANGE",
+        "R-PATTERN-NO-TERMINATION",
+        "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-IP-ASSIGNMENT",
+        "R-PATTERN-EXCLUSIVE"
+      ]
+    },
+    {
+      "file": "restrictive_contract.txt",
+      "note": "渠道合作协议,覆盖解除限制、排他合作、高违约金等原评估未覆盖规则",
+      "expected_rule_ids": [
+        "R-PATTERN-NO-TERMINATION",
+        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-EXCLUSIVE"
+      ],
+      "must_not_hit": [
+        "R-PRESENCE-PARTIES",
+        "R-PRESENCE-SUBJECT",
+        "R-PRESENCE-BREACH",
+        "R-PRESENCE-DISPUTE",
+        "R-PRESENCE-CONFIDENTIAL",
+        "R-PRESENCE-TERM",
+        "R-PRESENCE-FORCE-MAJEURE",
+        "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-AUTO-RENEW",
+        "R-PATTERN-IP-ASSIGNMENT",
+        "R-PATTERN-UNILATERAL-CHANGE",
+        "R-PATTERN-UNLIMITED-LIABILITY",
+        "R-PATTERN-VAGUE-TIME"
+      ]
+    },
+    {
+      "file": "missing_core_contract.txt",
+      "note": "故意缺少多数商务合同核心条款,验证 presence 规则的缺失检测能力",
+      "expected_rule_ids": [
+        "R-PRESENCE-PARTIES",
+        "R-PRESENCE-SUBJECT",
+        "R-PRESENCE-PRICE",
+        "R-PRESENCE-BREACH",
+        "R-PRESENCE-DISPUTE",
+        "R-PRESENCE-CONFIDENTIAL",
+        "R-PRESENCE-FORCE-MAJEURE"
+      ],
+      "must_not_hit": [
+        "R-PRESENCE-TERM",
+        "R-PATTERN-VAGUE-TIME",
+        "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-AUTO-RENEW",
+        "R-PATTERN-EXCLUSIVE"
+      ]
+    },
+    {
+      "file": "payment_penalty_contract.txt",
+      "note": "覆盖长账期与高违约金比例,同时包含核心必备条款避免 presence 误报",
+      "expected_rule_ids": [
+        "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-PENALTY-RATE"
+      ],
+      "must_not_hit": [
+        "R-PRESENCE-PARTIES",
+        "R-PRESENCE-SUBJECT",
+        "R-PRESENCE-PRICE",
+        "R-PRESENCE-BREACH",
+        "R-PRESENCE-DISPUTE",
+        "R-PRESENCE-CONFIDENTIAL",
+        "R-PRESENCE-TERM",
+        "R-PRESENCE-FORCE-MAJEURE",
+        "R-PATTERN-AUTO-RENEW",
+        "R-PATTERN-UNILATERAL-CHANGE",
+        "R-PATTERN-UNLIMITED-LIABILITY",
+        "R-PATTERN-IP-ASSIGNMENT",
+        "R-PATTERN-EXCLUSIVE"
+      ]
+    }
+  ]
+}

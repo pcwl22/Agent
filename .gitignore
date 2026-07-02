@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Env
+.env
+.venv/
+venv/
+
+# Data (keep samples & eval, ignore uploads/outputs)
+data/uploads/
+data/outputs/
+data/reports/
+data/external/
+*.log
+logs/
+
+# IDE
+.claude/
+.idea/
+.vscode/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/artifacts/
+
+# OS
+Thumbs.db
+.DS_Store
