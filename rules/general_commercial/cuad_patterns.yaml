@@ -1,5 +1,8 @@
 version: "cuad-coverage-1.0"
 contract_type: "CUAD clause coverage"
+# 整份为 CUAD 英文标签覆盖规则,仅在 CUAD 评估(contract_type="cuad")时挂载,
+# 避免在中文合同上空转与误报。
+apply_contract_types: ["cuad"]
 
 rules:
   - id: R-CUAD-DOCUMENT-NAME

@@ -131,7 +131,7 @@ def _synthetic_eval_cases() -> list[dict]:
     )
     scenarios = [
         ("long_payment", "甲方应在收到发票后90日内付款。", ["R-PATTERN-PAYMENT-CYCLE"]),
-        ("penalty", "任何逾期付款应按每日50%支付违约金。", ["R-PATTERN-PENALTY-RATE"]),
+        ("penalty", "任何逾期付款应按每日50%支付违约金。", ["R-PATTERN-PENALTY-RATE-DAILY"]),
         ("unlimited", "乙方应对甲方全部损失承担无限连带责任。", ["R-PATTERN-UNLIMITED-LIABILITY"]),
         ("ip_assignment", "乙方在履约中形成的全部知识产权归甲方所有。", ["R-PATTERN-IP-ASSIGNMENT"]),
         ("exclusive", "乙方不得向任何第三方提供类似服务,双方合作具有排他性。", ["R-PATTERN-EXCLUSIVE"]),

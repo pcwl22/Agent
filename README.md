@@ -8,6 +8,10 @@
 
 - **文档解析**：PDF / DOCX → 条款切分
 - **规则引擎**：YAML 可配置规则库，逐条命中并定位到具体条款
+  - 匹配前统一规范化（全角→半角、中文数字/分数解析），识别「万分之五」「百分之八」「２０％」「九十日」等真实合同写法
+  - 别名宏 `${PARTY}` 覆盖甲乙方/出租承租/委托受托等称谓，避免写死漏检
+  - `contract_types` / `exclude_contract_types` / `none_of` 按合同类型路由与排除，压制上下文盲区误报
+- **合同类型识别**：加权评分（文件名点题词加权），26 类合同专属识别
 - **LLM 审查**：DeepSeek 逐条判风险等级 + 依据 + 修改建议（结构化输出 + 校验重试）
 - **缺失条款检测**：通用商务合同必备条款清单，该有却没有 → 标记缺失
 - **风险分级**：高 / 中 / 低，可标记人工复核状态
@@ -71,7 +75,6 @@ uvicorn app.api:app --host 127.0.0.1 --port 18080
 
 # 5. 启动 Vue 前端 (另开终端)
 cd frontend
-npm install
 npm run dev
 ```
 
@@ -102,6 +105,9 @@ python -m pytest -q
 
 # 离线规则评估(不依赖 API key)
 python -m eval.run_eval
+
+# 规则匹配诊断(把规则引擎跑在真实合同上,量化命中/漏检/误报)
+python -m eval.diagnose_rules
 
 # CUAD 原生格式评估
 python -m eval.cuad_eval data/external/cuad/CUAD_v1.json

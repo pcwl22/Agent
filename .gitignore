@@ -18,6 +18,8 @@ data/reports/
 data/external/
 data/evaluation_runs.json
 data/real_eval_samples.json
+data/diagnose_*.json
+data/rule_versions/
 *.log
 logs/
 

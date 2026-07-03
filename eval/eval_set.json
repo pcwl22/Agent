@@ -3,7 +3,7 @@
   "cases": [
     {
       "file": "sample_contract.txt",
-      "note": "技术服务合同,故意埋入多类问题",
+      "note": "技术服务合同,故意埋入多类问题。含'每日0.5%'违约金 —— 折年化约182%,应命中日费率规则(修正前因 0.5<30 被漏判)。",
       "expected_rule_ids": [
         "R-PRESENCE-AUDIT",
         "R-PRESENCE-CONFIDENTIAL",
@@ -15,7 +15,8 @@
         "R-PATTERN-UNILATERAL-CHANGE",
         "R-PATTERN-AUTO-RENEW",
         "R-PATTERN-VAGUE-TIME",
-        "R-PATTERN-PAYMENT-CYCLE"
+        "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-PENALTY-RATE-DAILY"
       ],
       "must_not_hit": [
         "R-PRESENCE-PARTIES",
@@ -23,9 +24,9 @@
         "R-PRESENCE-PRICE",
         "R-PRESENCE-BREACH",
         "R-PRESENCE-TERM",
-        "R-PATTERN-PENALTY-RATE"
+        "R-PATTERN-PENALTY-RATE-TOTAL"
       ],
-      "note_must_not_hit": "R-PATTERN-PENALTY-RATE: 合同含'每日0.5%'可匹配正则,但 0.5 < 30 阈值,不应命中 —— 验证阈值逻辑"
+      "note_must_not_hit": "R-PATTERN-PENALTY-RATE-TOTAL: 合同违约金为日费率(每日0.5%),不含>30%的总额比例,故总额规则不应命中 —— 验证日/总额阈值分离。"
     },
     {
       "file": "safe_contract.txt",
@@ -47,18 +48,19 @@
         "R-PATTERN-UNILATERAL-CHANGE",
         "R-PATTERN-NO-TERMINATION",
         "R-PATTERN-PAYMENT-CYCLE",
-        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-PENALTY-RATE-DAILY",
+        "R-PATTERN-PENALTY-RATE-TOTAL",
         "R-PATTERN-IP-ASSIGNMENT",
         "R-PATTERN-EXCLUSIVE"
       ]
     },
     {
       "file": "restrictive_contract.txt",
-      "note": "渠道合作协议,覆盖解除限制、排他合作、高违约金等原评估未覆盖规则",
+      "note": "渠道合作协议(distribution),覆盖解除限制、排他合作、高违约金总额比例、渠道方审计权",
       "expected_rule_ids": [
         "R-PRESENCE-AUDIT",
         "R-PATTERN-NO-TERMINATION",
-        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-PENALTY-RATE-TOTAL",
         "R-PATTERN-EXCLUSIVE"
       ],
       "must_not_hit": [
@@ -70,6 +72,7 @@
         "R-PRESENCE-TERM",
         "R-PRESENCE-FORCE-MAJEURE",
         "R-PATTERN-PAYMENT-CYCLE",
+        "R-PATTERN-PENALTY-RATE-DAILY",
         "R-PATTERN-AUTO-RENEW",
         "R-PATTERN-IP-ASSIGNMENT",
         "R-PATTERN-UNILATERAL-CHANGE",
@@ -94,19 +97,20 @@
         "R-PRESENCE-TERM",
         "R-PATTERN-VAGUE-TIME",
         "R-PATTERN-PAYMENT-CYCLE",
-        "R-PATTERN-PENALTY-RATE",
+        "R-PATTERN-PENALTY-RATE-DAILY",
+        "R-PATTERN-PENALTY-RATE-TOTAL",
         "R-PATTERN-AUTO-RENEW",
         "R-PATTERN-EXCLUSIVE"
       ]
     },
     {
       "file": "payment_penalty_contract.txt",
-      "note": "覆盖长账期与高违约金比例,同时包含核心必备条款避免 presence 误报",
+      "note": "软件订阅服务合同(technical_service),覆盖长账期(120日)与高违约金总额比例(35%),同时含核心必备条款避免 presence 误报",
       "expected_rule_ids": [
         "R-PRESENCE-AUDIT",
         "R-PRESENCE-INSURANCE",
         "R-PATTERN-PAYMENT-CYCLE",
-        "R-PATTERN-PENALTY-RATE"
+        "R-PATTERN-PENALTY-RATE-TOTAL"
       ],
       "must_not_hit": [
         "R-PRESENCE-PARTIES",
@@ -117,6 +121,7 @@
         "R-PRESENCE-CONFIDENTIAL",
         "R-PRESENCE-TERM",
         "R-PRESENCE-FORCE-MAJEURE",
+        "R-PATTERN-PENALTY-RATE-DAILY",
         "R-PATTERN-AUTO-RENEW",
         "R-PATTERN-UNILATERAL-CHANGE",
         "R-PATTERN-UNLIMITED-LIABILITY",

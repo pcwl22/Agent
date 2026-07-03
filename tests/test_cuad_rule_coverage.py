@@ -87,7 +87,7 @@ def test_cuad_label_rules_hit_representative_english_contract_text():
     Either party may terminate for convenience.
     """
 
-    hits = _hit_rule_ids(text, contract_type="technical_service")
+    hits = _hit_rule_ids(text, contract_type="cuad")
 
     expected = {
         "R-CUAD-DOCUMENT-NAME",
@@ -150,7 +150,7 @@ def test_cuad_rules_cover_sampled_corpus_phrasings():
     Customer is granted an unlimited number of client access licenses and unlimited technical support calls.
     """
 
-    hits = _hit_rule_ids(text, contract_type="technical_service")
+    hits = _hit_rule_ids(text, contract_type="cuad")
 
     expected = {
         "R-CUAD-AFFILIATE-LICENSE-LICENSEE",

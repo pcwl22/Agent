@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
 
     hits_by_title: dict[str, set[str]] = {}
     for title, context in contexts.items():
-        findings = engine.run(context, split_clauses(context))
+        findings = engine.run(context, split_clauses(context), contract_type="cuad")
         hits_by_title[title] = {
             finding.evidence.rule_id
             for finding in findings

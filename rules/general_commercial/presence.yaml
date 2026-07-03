@@ -17,7 +17,25 @@ rules:
     type: presence
     finding_type: missing_clause
     risk_level: high
-    keywords: ["标的", "服务内容", "产品", "货物", "服务范围", "工作内容"]
+    # 各类合同的"标的"叫法差异极大:租赁叫房屋/租赁物、借款叫借款金额、
+    # 施工叫工程、赠与叫赠与财产……只认"标的"会对绝大多数专门合同误报缺失。
+    keywords: [
+      "标的", "服务内容", "服务范围", "服务事项", "服务项目", "工作内容", "产品", "货物",
+      "房屋", "租赁物", "租赁标的", "租赁房屋",
+      "借款金额", "贷款金额", "本金",
+      "合伙事务", "合伙目的", "出资",
+      "开发内容", "技术成果", "研究开发", "开发工作", "开发成果",
+      "委托事项", "委托事务", "委托事宜", "代理事项", "代理事务", "委托物",
+      "工程", "施工范围", "工程内容",
+      "投资", "标的股权", "股权",
+      "抵押物", "质押物", "担保物", "抵押财产", "担保范围",
+      "赠与财产", "赠与物", "赠与标的",
+      "电力", "用电", "供电", "电量",
+      "保管物", "仓储物", "储存货物", "入库货物",
+      "运输货物", "承运货物",
+      "应收账款", "保理",
+      "定作物", "承揽", "加工"
+    ]
     reference: "《民法典》第470条:合同一般包括标的、数量、质量等条款。"
     suggestion: "明确约定合同标的物/服务的具体内容、范围与规格。"
 
@@ -52,10 +70,16 @@ rules:
     name: 缺少保密条款
     type: presence
     finding_type: missing_clause
-    risk_level: medium
+    risk_level: low
+    # 保密条款的"缺失"只有在交换敏感信息的合同里才算风险;
+    # 赠与/供用电/租赁/运输/物业/仓储/借款等合同本就不必然涉及保密,不再误报。
+    exclude_contract_types: [
+      "gift", "utility", "lease", "logistics", "property_service",
+      "warehousing", "loan"
+    ]
     keywords: ["保密", "商业秘密", "机密信息", "保密义务"]
     reference: "内部合规要求:涉及商业信息交换的合同应包含保密条款。"
-    suggestion: "增加保密条款,明确保密信息范围、保密期限及违约责任。"
+    suggestion: "如涉及商业信息交换,建议增加保密条款,明确保密信息范围、保密期限及违约责任。"
 
   - id: R-PRESENCE-TERM
     name: 缺少合同期限/生效条款
@@ -80,7 +104,7 @@ rules:
     type: presence
     finding_type: missing_clause
     risk_level: low
-    contract_types: ["technical_service", "construction", "logistics", "data_processing", "outsourcing"]
+    contract_types: ["technical_service", "technical_development", "construction", "logistics", "warehousing", "data_processing"]
     keywords: ["保险", "投保", "保单", "保险凭证", "保险金额"]
     reference: "高风险服务、施工、物流、数据处理等合同通常应明确保险种类、保额和凭证提交要求。"
     suggestion: "根据业务风险补充商业责任险、雇主责任险、网络安全险等保险要求,并约定保额和凭证提交。"
@@ -90,7 +114,7 @@ rules:
     type: presence
     finding_type: missing_clause
     risk_level: low
-    contract_types: ["technical_service", "data_processing", "outsourcing", "settlement", "channel"]
+    contract_types: ["technical_service", "technical_development", "data_processing", "distribution", "franchise", "factoring", "logistics", "construction"]
     keywords: ["审计", "检查", "查验", "账簿", "记录", "配合审查"]
     reference: "涉及费用结算、数据处理、合规义务或分成结算的合同,通常需要保留审计或检查权。"
     suggestion: "补充审计/检查权条款,明确审计范围、频率、提前通知、费用承担和保密义务。"

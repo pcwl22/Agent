@@ -33,6 +33,13 @@ from app.models import (
     RiskLevel,
     SourceType,
 )
+from app.text_normalize import (
+    normalize_for_match,
+    parse_daily_rate,
+    parse_duration_days,
+    parse_number,
+    parse_rate_percent,
+)
 
 logger = get_logger(__name__)
 
@@ -44,6 +51,7 @@ class RuleEngine:
         self.rules_path = Path(rules_path)
         self.version: str = ""
         self.contract_type: str = ""
+        self.aliases: dict[str, str] = {}
         self.rules: list[dict] = []
         self._load()
 
@@ -61,9 +69,22 @@ class RuleEngine:
             (d.get("contract_type", "") for d in docs if d.get("contract_type")),
             "",
         )
+        # 别名宏:各 YAML 文档顶部 aliases 合并,供 ${NAME} 在 any_of/none_of 里展开。
+        self.aliases = {}
+        for data in docs:
+            for key, value in (data.get("aliases") or {}).items():
+                self.aliases[str(key)] = str(value)
+
         self.rules = []
         for data in docs:
-            self.rules.extend(data.get("rules", []) or [])
+            # 文档级 apply_contract_types:把作用域下发到本文档所有未单独声明的规则。
+            # 用于让整份 CUAD 英文规则库只在 contract_type="cuad" 时挂载,
+            # 不在中文合同上空转(40+ 条英文正则每次全落空且偶发误报)。
+            scope = data.get("apply_contract_types")
+            for rule in (data.get("rules", []) or []):
+                if scope and not rule.get("contract_types"):
+                    rule["contract_types"] = list(scope)
+                self.rules.append(rule)
 
         for rule in self.rules:
             self._compile_rule(rule)
@@ -139,10 +160,16 @@ class RuleEngine:
                     "suggestion": rule.get("suggestion", ""),
                     "keywords": list(rule.get("keywords", []) or []),
                     "any_of": list(rule.get("any_of", []) or []),
+                    "none_of": list(rule.get("none_of", []) or []),
                     "capture_hint": rule.get("capture_hint", ""),
+                    "value_kind": rule.get("value_kind", ""),
+                    "unit_label": rule.get("unit_label", ""),
                     "threshold": rule.get("threshold"),
                     "compare": rule.get("compare", ""),
                     "contract_types": list(rule.get("contract_types", []) or []),
+                    "exclude_contract_types": list(
+                        rule.get("exclude_contract_types", []) or []
+                    ),
                 }
             )
         return out
@@ -157,10 +184,14 @@ class RuleEngine:
             "suggestion",
             "keywords",
             "any_of",
+            "none_of",
             "capture_hint",
+            "value_kind",
+            "unit_label",
             "threshold",
             "compare",
             "contract_types",
+            "exclude_contract_types",
         }
         for rule in self.rules:
             if rule.get("id") != rule_id:
@@ -202,6 +233,7 @@ class RuleEngine:
                 {
                     "version": version_id,
                     "contract_type": self.contract_type or "general_commercial",
+                    "aliases": self.aliases,
                     "rules": [self._serializable_rule(rule) for rule in self.rules],
                 },
                 allow_unicode=True,
@@ -236,6 +268,8 @@ class RuleEngine:
         data = yaml.safe_load(snapshot.read_text(encoding="utf-8")) or {}
         self.version = str(data.get("version", version_id))
         self.contract_type = str(data.get("contract_type", self.contract_type))
+        if data.get("aliases"):
+            self.aliases = {str(k): str(v) for k, v in data["aliases"].items()}
         self.rules = data.get("rules", []) or []
         for rule in self.rules:
             self._compile_rule(rule)
@@ -256,14 +290,32 @@ class RuleEngine:
 
         return self.run(text, split_clauses(text), contract_type=contract_type)
 
-    @staticmethod
-    def _compile_rule(rule: dict) -> None:
+    def _compile_rule(self, rule: dict) -> None:
         rule.pop("_compiled", None)
         rule.pop("_capture", None)
+        rule.pop("_none_of", None)
         if rule.get("type") == "pattern":
-            rule["_compiled"] = [re.compile(p) for p in rule.get("any_of", [])]
+            rule["_compiled"] = [
+                re.compile(self._expand_aliases(p), re.DOTALL)
+                for p in rule.get("any_of", [])
+            ]
+            rule["_none_of"] = [
+                re.compile(self._expand_aliases(p), re.DOTALL)
+                for p in (rule.get("none_of") or [])
+            ]
         if rule.get("capture_hint"):
             rule["_capture"] = re.compile(rule["capture_hint"])
+
+    def _expand_aliases(self, pattern: str) -> str:
+        """把 ${NAME} 展开为 (?:别名内容)。未知别名原样保留,便于排错。"""
+        def repl(m: "re.Match[str]") -> str:
+            key = m.group(1)
+            if key in self.aliases:
+                return f"(?:{self.aliases[key]})"
+            logger.warning("规则引用了未定义的别名 ${%s}", key)
+            return m.group(0)
+
+        return re.sub(r"\$\{([A-Za-z0-9_]+)\}", repl, pattern)
 
     def _versions_dir(self) -> Path:
         return self.rules_path.resolve().parent.parent / "data" / "rule_versions"
@@ -314,30 +366,36 @@ class RuleEngine:
         threshold = rule.get("threshold")
         compare = rule.get("compare")
         capture: Optional[re.Pattern] = rule.get("_capture")
+        value_kind = rule.get("value_kind")
 
         for clause in clauses:
-            matched_text = self._match_clause(rule, clause.text)
-            if matched_text is None:
+            matched = self._match_clause(rule, clause.text)
+            if matched is None:
                 continue
+            # matched = (原文命中片段, 规范化命中片段)。数值判断用规范化片段,
+            # 展示/引用用原文片段,保证报告忠实于合同原文。
+            orig_text, norm_text = matched
 
             # 若配置了数值阈值,做进一步判断(如付款周期 > 60 天才算风险)
-            if threshold is not None and capture is not None:
-                value = self._extract_number(capture, matched_text)
+            if threshold is not None:
+                value = self._extract_value(rule, capture, value_kind, norm_text)
                 if value is None:
                     # 命中模式但取不到数值 -> 保守起见仍报,但降一级并说明
                     detail = (
                         f"命中风险表述,但未能自动提取数值做阈值判断,建议人工确认。"
-                        f"命中内容:{_snippet(matched_text)}"
+                        f"命中内容:{_snippet(orig_text)}"
                     )
                 elif not _threshold_hit(value, threshold, compare):
                     continue  # 未超阈值,不算风险
                 else:
+                    unit = rule.get("unit_label", "")
                     detail = (
-                        f"检测到数值 {value},{_compare_desc(compare)}阈值 {threshold},"
-                        f"存在风险。命中内容:{_snippet(matched_text)}"
+                        f"检测到数值 {_fmt_num(value)}{unit},{_compare_desc(compare)}"
+                        f"阈值 {_fmt_num(threshold)}{unit},存在风险。"
+                        f"命中内容:{_snippet(orig_text)}"
                     )
             else:
-                detail = f"命中风险表述:{_snippet(matched_text)}"
+                detail = f"命中风险表述:{_snippet(orig_text)}"
 
             out.append(
                 Finding(
@@ -352,7 +410,7 @@ class RuleEngine:
                         source_type=SourceType.RULE,
                         rule_id=rule.get("id"),
                         reference=rule.get("reference"),
-                        quote=_snippet(matched_text, limit=120),
+                        quote=_snippet(orig_text, limit=120),
                     ),
                 )
             )
@@ -362,28 +420,59 @@ class RuleEngine:
     # 匹配辅助
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _match_clause(rule: dict, text: str) -> Optional[str]:
-        """任一正则命中即返回**精确命中片段** m.group(0),否则 None。
+    def _match_clause(rule: dict, text: str) -> Optional[tuple[str, str]]:
+        """在**规范化文本**上匹配,返回 (原文命中片段, 规范化命中片段) 或 None。
 
-        注意:这里刻意返回精确命中,而非前后 padding 的上下文。
-        padding 会把命中处之前的无关数字(如条款里先出现的金额)带进来,
-        污染后续 _extract_number 的阈值判断(付款周期误取到价款数字)。
+        规范化(全角→半角)是长度守恒的,故规范化文本上的匹配区间 [s, e)
+        可原样切回原文 text[s:e],既让全角数字/％ 可被命中,又保证引用忠实原文。
+
+        none_of:若任一排除正则在该条款命中,则整条规则对该条款不适用
+        (用于压制上下文盲区误报,如担保合同里的"连带责任"、行纪合同里的"独家")。
         """
+        norm = normalize_for_match(text)
+
+        for anti in rule.get("_none_of", []):
+            if anti.search(norm):
+                return None
+
         for pat in rule.get("_compiled", []):
-            m = pat.search(text)
+            m = pat.search(norm)
             if m:
-                return m.group(0)
+                s, e = m.start(), m.end()
+                return text[s:e], m.group(0)
         return None
 
     @staticmethod
-    def _extract_number(capture: re.Pattern, text: str) -> Optional[float]:
-        m = capture.search(text)
-        if not m:
-            return None
-        try:
-            return float(m.group(1))
-        except (ValueError, IndexError):
-            return None
+    def _extract_value(
+        rule: dict,
+        capture: Optional[re.Pattern],
+        value_kind: Optional[str],
+        norm_text: str,
+    ) -> Optional[float]:
+        """按 value_kind 从规范化命中片段提取用于阈值判断的数值。
+
+        rate_percent : 费率百分比(万分之五=0.05,百分之八=8,20%=20)
+        rate_percent_daily : 日费率,锚定"每/按 日/天"标记之后的费率
+        number       : 首个数值(阿拉伯或中文,如 九十日=90)
+        duration_days: 直接挂在天/日单位上的数值,忽略年份/月份
+        其它/未指定   : 回退到 capture_hint 正则(向后兼容既有规则)
+        """
+        if value_kind == "rate_percent_daily":
+            return parse_daily_rate(norm_text)
+        if value_kind == "rate_percent":
+            return parse_rate_percent(norm_text)
+        if value_kind == "duration_days":
+            return parse_duration_days(norm_text)
+        if value_kind == "number":
+            return parse_number(norm_text)
+        if capture is not None:
+            m = capture.search(norm_text)
+            if m:
+                try:
+                    return float(m.group(1))
+                except (ValueError, IndexError):
+                    return None
+        return None
 
 
 # --------------------------------------------------------------------------- #
@@ -413,10 +502,20 @@ def _compare_desc(compare: Optional[str]) -> str:
 
 
 def _rule_applies_to_contract(rule: dict, contract_type: str) -> bool:
+    excludes = [str(item) for item in (rule.get("exclude_contract_types") or [])]
+    if contract_type in excludes:
+        return False
     scopes = [str(item) for item in (rule.get("contract_types") or [])]
     if not scopes:
         return True
     return contract_type in scopes or "all" in scopes
+
+
+def _fmt_num(value: float) -> str:
+    """整数不带小数点(60 而非 60.0),小数最多保留 4 位。"""
+    if value == int(value):
+        return str(int(value))
+    return f"{value:.4f}".rstrip("0").rstrip(".")
 
 
 def _snippet(text: str, limit: int = 80) -> str:
