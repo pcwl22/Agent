@@ -19,6 +19,9 @@ from app.models import (
     RiskSummary,
     SourceType,
 )
+from app import api_state
+from app import dependencies as _deps
+from app.config import settings
 
 
 def _report(report_id: str = "rpt-postgres") -> ReviewReport:
@@ -128,10 +131,8 @@ def test_api_uses_store_for_report_recovery(monkeypatch):
 
     store = _MemoryStore()
     store.save_report(_report("rpt-from-postgres"))
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS.clear()
-
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.get("/report/rpt-from-postgres")
 
@@ -145,9 +146,9 @@ def test_api_deletes_archived_report(monkeypatch):
     store = _MemoryStore()
     report = _report("rpt-delete")
     store.save_report(report)
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS[report.report_id] = report
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    store.save_report(report)
 
     client = TestClient(api.app)
     resp = client.delete("/report/rpt-delete")
@@ -155,26 +156,22 @@ def test_api_deletes_archived_report(monkeypatch):
     assert resp.status_code == 200
     assert resp.json()["status"] == "deleted"
     assert client.get("/report/rpt-delete").status_code == 404
-    assert "rpt-delete" not in api._REPORTS
+    assert store.get_report("rpt-delete") is None
     assert store.logs[-1].action == "report.delete"
 
 
-def test_api_deletes_cached_report_without_store_record(monkeypatch):
+def test_api_ignores_process_cache_without_store_record(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
     report = _report("rpt-cache-delete")
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS[report.report_id] = report
-    api._DELETED_REPORT_IDS.discard(report.report_id)
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
     resp = client.delete("/report/rpt-cache-delete")
 
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "deleted"
-    assert "rpt-cache-delete" not in api._REPORTS
+    assert resp.status_code == 404
     assert all(item["report_id"] != "rpt-cache-delete" for item in client.get("/reports").json())
 
 
@@ -196,10 +193,8 @@ def test_api_updates_clause_text_and_marks_finding_resolved(monkeypatch):
     ]
     report.findings[0].clause_id = "c-001"
     store.save_report(report)
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS.clear()
-
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
         "/report/rpt-clause-edit/clause/c-001",
@@ -232,10 +227,8 @@ def test_api_appends_clause_for_missing_clause_finding(monkeypatch):
     report.findings[0].finding_type = FindingType.MISSING_CLAUSE
     report.findings[0].clause_id = None
     store.save_report(report)
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS.clear()
-
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
         "/report/rpt-clause-append/clause/__append__",
@@ -253,15 +246,14 @@ def test_review_job_success(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS.clear()
-    api._JOBS.clear()
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    api_state.JOBS.clear()
 
     def fake_review(data: bytes, filename: str, *, use_span_extraction: bool = False) -> ReviewReport:
         return _report("rpt-job-ok")
 
-    monkeypatch.setattr(api._agent, "review", fake_review)
+    monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
 
     client = TestClient(api.app)
     resp = client.post(
@@ -282,14 +274,14 @@ def test_review_job_failure(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._JOBS.clear()
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    api_state.JOBS.clear()
 
     def boom(data: bytes, filename: str, *, use_span_extraction: bool = False):
         raise RuntimeError("bad contract")
 
-    monkeypatch.setattr(api._agent, "review", boom)
+    monkeypatch.setattr(_deps.get_agent(), "review", boom)
 
     client = TestClient(api.app)
     resp = client.post(
@@ -305,9 +297,9 @@ def test_review_job_failure(monkeypatch):
 def test_new_endpoints_require_api_key(monkeypatch):
     import app.api as api
 
-    monkeypatch.setattr(api, "_STORE", _MemoryStore())
-    monkeypatch.setattr(api.settings, "app_api_key", "secret")
-    api._JOBS.clear()
+    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    monkeypatch.setattr(settings, "app_api_key", "secret")
+    api_state.JOBS.clear()
 
     client = TestClient(api.app)
     assert client.get("/audit-logs").status_code == 401
@@ -319,15 +311,14 @@ def test_review_endpoint_passes_span_extraction_choice(monkeypatch):
     import app.api as api
 
     captured = {}
-    monkeypatch.setattr(api, "_STORE", _MemoryStore())
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    api._REPORTS.clear()
+    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    monkeypatch.setattr(settings, "app_api_key", "")
 
     def fake_review(data: bytes, filename: str, *, use_span_extraction: bool = False) -> ReviewReport:
         captured["use_span_extraction"] = use_span_extraction
         return _report("rpt-span-choice")
 
-    monkeypatch.setattr(api._agent, "review", fake_review)
+    monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
 
     client = TestClient(api.app)
     resp = client.post(
@@ -456,7 +447,7 @@ def test_agent_aggregates_related_findings_and_adds_rewrite_text():
 def test_rule_management_endpoints(monkeypatch):
     import app.api as api
 
-    monkeypatch.setattr(api.settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
 
     rules = client.get("/rules")
@@ -479,7 +470,7 @@ def test_rule_management_endpoints(monkeypatch):
 def test_evaluation_summary_endpoint(monkeypatch):
     import app.api as api
 
-    monkeypatch.setattr(api.settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
 
     resp = client.get("/evaluation/summary")
@@ -493,14 +484,15 @@ def test_evaluation_summary_endpoint(monkeypatch):
 
 def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     import app.api as api
+    import app.evaluation as eval_module
 
     store = _MemoryStore()
     report = _report("rpt-feedback")
     report.findings[0].review_status = ReviewStatus.CONFIRMED
     store.save_report(report)
-    monkeypatch.setattr(api, "_STORE", store)
-    monkeypatch.setattr(api.settings, "app_api_key", "")
-    monkeypatch.setattr(api, "_real_samples_path", lambda: tmp_path / "real_samples.json")
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
 
     client = TestClient(api.app)
     created = client.post(

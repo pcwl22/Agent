@@ -9,7 +9,7 @@
 
 不依赖 LLM / API key,纯确定性,可反复运行。
 
-    python -m eval.diagnose_rules                # 跑默认目录 测试合同文件/
+    python -m eval.diagnose_rules                # 跑默认真实合同语料
     python -m eval.diagnose_rules --json out.json  # 额外输出机器可读结果
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ from app.rule_engine import RuleEngine
 
 _ROOT = Path(__file__).resolve().parent.parent
 _RULES = _ROOT / "rules" / "general_commercial"
-_DEFAULT_CORPUS = _ROOT / "测试合同文件"
+_DEFAULT_CORPUS = _ROOT / "tests" / "fixtures" / "contracts" / "real"
 
 _SUPPORTED = {".txt", ".md", ".pdf", ".docx", ".doc"}
 

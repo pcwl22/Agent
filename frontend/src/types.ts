@@ -22,6 +22,8 @@ export interface HealthResponse {
   span_extraction_default_enabled: boolean;
   span_extraction_provider: string;
   span_extraction_local_model: string;
+  span_extraction_status: string;
+  span_extraction_error: string;
   auth_enabled: boolean;
   persistent_store: string;
 }

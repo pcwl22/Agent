@@ -28,7 +28,6 @@ python-multipart>=0.0.9
 psycopg[binary]>=3.2
 
 # === Frontend ===
-streamlit>=1.35
 
 # === PDF 报告导出 ===
 reportlab>=4.1        # 生成 PDF;内置 STSong-Light CJK 字体,无需外挂字体文件

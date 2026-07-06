@@ -38,15 +38,9 @@ cd frontend
 npm run dev
 ```
 
-如果端口 `8000/8010` 被 Windows 端口策略拒绝，使用 `18080/18501`。
+如果端口 `8000/8010` 被 Windows 端口策略拒绝，使用 `18080`。
 
-Vue 前端默认运行在 `http://127.0.0.1:5173`。旧版 Streamlit 前端仍可作为备用：
-
-```powershell
-$env:API_BASE="http://127.0.0.1:18080"
-$env:APP_API_KEY="replace-with-a-long-random-secret"
-python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 18501
-```
+Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，Vue 是唯一维护的前端。
 
 ## 4. 权限体系
 
@@ -96,7 +90,7 @@ python -m pytest tests/test_platform_upgrade.py -q
 当前测试覆盖：
 
 - PDF 导出
-- Streamlit 纯逻辑
+- Vue 前端工具函数与构建
 - API key 鉴权
 - PostgreSQL 报告持久化
 - API 从 PostgreSQL 恢复报告

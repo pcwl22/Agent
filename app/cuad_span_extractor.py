@@ -392,6 +392,33 @@ def build_span_extractor():
     return CUADSpanExtractor()
 
 
+def span_extraction_health() -> dict[str, str | bool]:
+    """Return a lightweight readiness signal for the configured span provider."""
+    provider = settings.span_extraction_provider.lower().strip()
+    if provider == "local":
+        try:
+            from transformers import AutoConfig, AutoTokenizer
+
+            AutoConfig.from_pretrained(
+                settings.span_extraction_local_model,
+                local_files_only=settings.span_extraction_local_files_only,
+            )
+            AutoTokenizer.from_pretrained(
+                settings.span_extraction_local_model,
+                local_files_only=settings.span_extraction_local_files_only,
+            )
+            return {"available": True, "status": "ready", "error": ""}
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "available": False,
+                "status": "model_unavailable",
+                "error": str(exc),
+            }
+    if settings.deepseek_api_key:
+        return {"available": True, "status": "api_ready", "error": ""}
+    return {"available": False, "status": "api_key_missing", "error": ""}
+
+
 def _top_indices(values, allowed: list[int], limit: int) -> list[int]:
     ranked = sorted(allowed, key=lambda idx: float(values[idx]), reverse=True)
     return ranked[:limit]

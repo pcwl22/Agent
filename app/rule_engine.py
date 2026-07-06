@@ -15,10 +15,7 @@
 """
 from __future__ import annotations
 
-import json
 import re
-import shutil
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -40,6 +37,7 @@ from app.text_normalize import (
     parse_number,
     parse_rate_percent,
 )
+from app.rule_version_store import RuleVersionStore
 
 logger = get_logger(__name__)
 
@@ -53,6 +51,7 @@ class RuleEngine:
         self.contract_type: str = ""
         self.aliases: dict[str, str] = {}
         self.rules: list[dict] = []
+        self.version_store = RuleVersionStore(self.rules_path)
         self._load()
 
     # ------------------------------------------------------------------ #
@@ -205,67 +204,22 @@ class RuleEngine:
 
     def save_version(self, message: str = "") -> dict:
         """将当前运行时规则保存为一个可回滚版本。"""
-        version_dir = self._versions_dir()
-        version_dir.mkdir(parents=True, exist_ok=True)
-        version_id = datetime.now(timezone.utc).strftime("rules-%Y%m%d-%H%M%S")
-        snapshot_dir = version_dir / version_id
-        snapshot_dir.mkdir()
-
-        manifest = {
-            "version_id": version_id,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "message": message or "保存运行时规则配置",
-            "rule_count": len(self.rules),
-            "rules_path": str(self.rules_path),
-        }
-
-        if self.rules_path.is_dir():
-            for source in sorted(self.rules_path.glob("*.yaml")):
-                if source.is_file():
-                    shutil.copy2(source, snapshot_dir / source.name)
-            target = snapshot_dir / "runtime_rules.yaml"
-        else:
-            shutil.copy2(self.rules_path, snapshot_dir / self.rules_path.name)
-            target = snapshot_dir / self.rules_path.name
-
-        target.write_text(
-            yaml.safe_dump(
-                {
-                    "version": version_id,
-                    "contract_type": self.contract_type or "general_commercial",
-                    "aliases": self.aliases,
-                    "rules": [self._serializable_rule(rule) for rule in self.rules],
-                },
-                allow_unicode=True,
-                sort_keys=False,
-            ),
-            encoding="utf-8",
+        return self.version_store.save(
+            message=message,
+            contract_type=self.contract_type,
+            aliases=self.aliases,
+            rules=self.rules,
         )
-        (snapshot_dir / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        return manifest
 
     def list_versions(self) -> list[dict]:
         """列出已保存的规则版本。"""
-        version_dir = self._versions_dir()
-        if not version_dir.exists():
-            return []
-        versions = []
-        for path in sorted(version_dir.iterdir(), reverse=True):
-            manifest_path = path / "manifest.json"
-            if not manifest_path.exists():
-                continue
-            versions.append(json.loads(manifest_path.read_text(encoding="utf-8")))
-        return versions
+        return self.version_store.list()
 
     def rollback_version(self, version_id: str) -> dict | None:
         """把运行时规则回滚到某个已保存版本。"""
-        snapshot = self._versions_dir() / version_id / "runtime_rules.yaml"
-        if not snapshot.exists():
+        data = self.version_store.load_snapshot(version_id)
+        if data is None:
             return None
-        data = yaml.safe_load(snapshot.read_text(encoding="utf-8")) or {}
         self.version = str(data.get("version", version_id))
         self.contract_type = str(data.get("contract_type", self.contract_type))
         if data.get("aliases"):
@@ -316,17 +270,6 @@ class RuleEngine:
             return m.group(0)
 
         return re.sub(r"\$\{([A-Za-z0-9_]+)\}", repl, pattern)
-
-    def _versions_dir(self) -> Path:
-        return self.rules_path.resolve().parent.parent / "data" / "rule_versions"
-
-    @staticmethod
-    def _serializable_rule(rule: dict) -> dict:
-        return {
-            key: value
-            for key, value in rule.items()
-            if not key.startswith("_")
-        }
 
     # ------------------------------------------------------------------ #
     # presence:必备条款检测

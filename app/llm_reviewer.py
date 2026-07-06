@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import hashlib
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from pydantic import ValidationError
@@ -89,21 +91,26 @@ class LLMReviewer:
         self._client = None
         self._enabled = bool(settings.deepseek_api_key)
         self._cache: dict[str, LLMReviewOutput] = {}
+        # 并发审查下保护缓存与客户端惰性初始化(LLM 调用本身在锁外进行,不串行化)
+        self._cache_lock = threading.Lock()
+        self._client_lock = threading.Lock()
         if not self._enabled:
             logger.warning(
                 "未配置 DEEPSEEK_API_KEY,LLM 审查将跳过(规则引擎结果仍可用)。"
             )
 
     def _get_client(self):
-        """惰性初始化 OpenAI 兼容客户端。"""
+        """惰性初始化 OpenAI 兼容客户端(线程安全,双重检查)。"""
         if self._client is None:
-            from openai import OpenAI
+            with self._client_lock:
+                if self._client is None:
+                    from openai import OpenAI
 
-            self._client = OpenAI(
-                api_key=settings.deepseek_api_key,
-                base_url=settings.deepseek_base_url,
-                timeout=settings.llm_timeout,
-            )
+                    self._client = OpenAI(
+                        api_key=settings.deepseek_api_key,
+                        base_url=settings.deepseek_base_url,
+                        timeout=settings.llm_timeout,
+                    )
         return self._client
 
     # ------------------------------------------------------------------ #
@@ -158,8 +165,10 @@ class LLMReviewer:
         ]
 
         cache_key = self._cache_key(clause)
-        if cache_key in self._cache:
-            return self._assemble_findings(clause, self._cache[cache_key]), stats
+        with self._cache_lock:
+            cached = self._cache.get(cache_key)
+        if cached is not None:
+            return self._assemble_findings(clause, cached), stats
 
         output: Optional[LLMReviewOutput] = None
         for attempt in range(settings.llm_max_retries + 1):
@@ -193,7 +202,8 @@ class LLMReviewer:
             stats["degraded"] = True
             return [], stats
 
-        self._cache[cache_key] = output
+        with self._cache_lock:
+            self._cache[cache_key] = output
         return self._assemble_findings(clause, output), stats
 
     @staticmethod
@@ -242,12 +252,14 @@ class LLMReviewer:
         """
         审查多个条款。返回 (findings, 统计信息)。
         统计信息用于 trace,记录调用了多少条款、耗时等。
+
+        LLM 调用是 I/O 密集,逐条款用线程池并发(上限 settings.llm_max_concurrency),
+        把 N 条款的串行延迟压成约 N/并发数。结果按条款原顺序回填,保证可复现。
         """
-        all_findings: list[Finding] = []
         start = time.time()
 
-        if not self._enabled:
-            return all_findings, {
+        if not self._enabled or not clauses:
+            return [], {
                 "enabled": False,
                 "reviewed": 0,
                 "retries": 0,
@@ -256,25 +268,38 @@ class LLMReviewer:
                 "duration_ms": 0.0,
             }
 
-        reviewed = 0
+        max_workers = max(1, min(settings.llm_max_concurrency, len(clauses)))
+        results: list[tuple[list[Finding], dict]] = [([], {}) for _ in clauses]
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {
+                pool.submit(self._review_clause_with_stats, clause): idx
+                for idx, clause in enumerate(clauses)
+            }
+            for future in futures:
+                idx = futures[future]
+                try:
+                    results[idx] = future.result()  # 按索引回填,保持条款顺序
+                except Exception as e:  # noqa: BLE001
+                    logger.exception("LLM 并发审查 worker 异常 (条款 %s): %s", clauses[idx].id, e)
+                    results[idx] = ([], {"retries": 0, "degraded": True})
+
+        all_findings: list[Finding] = []
         total_retries = 0
         degraded_clauses = 0
-
-        for clause in clauses:
-            findings, stats = self._review_clause_with_stats(clause)
+        for findings, stats in results:
             all_findings.extend(findings)
-            reviewed += 1
-            total_retries += stats["retries"]
-            if stats["degraded"]:
+            total_retries += stats.get("retries", 0)
+            if stats.get("degraded"):
                 degraded_clauses += 1
 
         return all_findings, {
             "enabled": True,
-            "reviewed": reviewed,
+            "reviewed": len(clauses),
             "retries": total_retries,
             # 有任一条款经重试仍失败即视为发生降级;同时给出降级条款数便于排查
             "degraded": degraded_clauses > 0,
             "degraded_clauses": degraded_clauses,
             "findings": len(all_findings),
             "duration_ms": round((time.time() - start) * 1000, 1),
+            "concurrency": max_workers,
         }

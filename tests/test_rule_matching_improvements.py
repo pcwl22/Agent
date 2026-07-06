@@ -1,7 +1,7 @@
 """
 规则匹配改进的回归测试 —— 把每个漏检/误报修复固化下来。
 
-这些用例全部基于 `测试合同文件/` 25 份真实合同暴露的问题(见 eval/diagnose_rules.py):
+这些用例全部基于 `tests/fixtures/contracts/real/` 25 份真实合同暴露的问题(见 eval/diagnose_rules.py):
 中文数字/全角漏检、日费率阈值错误、当事人称谓写死、presence 误报、
 上下文盲区误报、合同类型误判、CUAD 英文规则在中文合同上空转。
 

@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     llm_max_retries: int = 2
     llm_timeout: int = 60
+    llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
     app_api_key: str = ""
     report_store_dir: str = "data/reports"
     database_url: str = ""

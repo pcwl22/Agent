@@ -203,9 +203,10 @@ def test_render_idempotent_font():
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def client():
-    from app.api import app, _REPORTS
-    _REPORTS.clear()
-    _REPORTS["rpt-test01"] = _sample_report()
+    from app.api import app
+    from app import dependencies
+
+    dependencies.get_store().save_report(_sample_report())
     return TestClient(app)
 
 

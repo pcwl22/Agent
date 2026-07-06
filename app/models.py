@@ -202,6 +202,8 @@ class ReviewJob(BaseModel):
     job_id: str
     status: JobStatus
     filename: str
+    payload_path: Optional[str] = None
+    use_span_extraction: bool = False
     report_id: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

@@ -138,8 +138,10 @@ const statusItems = computed(() => [
         ? "本地模型"
         : "API 模型"
       : "未启用",
-    note: props.health?.span_extraction_provider === "local"
-      ? props.health.span_extraction_local_model
+    note: props.health
+      ? `${props.health.span_extraction_status || "unknown"} · ${
+          props.health.span_extraction_error || props.health.span_extraction_local_model
+        }`
       : "连接后显示 provider",
   },
 ]);

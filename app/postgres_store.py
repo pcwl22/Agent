@@ -55,12 +55,20 @@ class PostgresStore:
                         job_id TEXT PRIMARY KEY,
                         status TEXT NOT NULL,
                         filename TEXT NOT NULL,
+                        payload_path TEXT,
+                        use_span_extraction BOOLEAN NOT NULL DEFAULT false,
                         report_id TEXT,
                         error TEXT,
                         created_at TIMESTAMPTZ NOT NULL,
                         updated_at TIMESTAMPTZ NOT NULL
                     )
                     """
+                )
+                cur.execute(
+                    "ALTER TABLE review_jobs ADD COLUMN IF NOT EXISTS payload_path TEXT"
+                )
+                cur.execute(
+                    "ALTER TABLE review_jobs ADD COLUMN IF NOT EXISTS use_span_extraction BOOLEAN NOT NULL DEFAULT false"
                 )
                 cur.execute(
                     """
@@ -141,12 +149,14 @@ class PostgresStore:
                 cur.execute(
                     """
                     INSERT INTO review_jobs (
-                        job_id, status, filename, report_id, error, created_at, updated_at
+                        job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (job_id) DO UPDATE SET
                         status = EXCLUDED.status,
                         filename = EXCLUDED.filename,
+                        payload_path = EXCLUDED.payload_path,
+                        use_span_extraction = EXCLUDED.use_span_extraction,
                         report_id = EXCLUDED.report_id,
                         error = EXCLUDED.error,
                         updated_at = EXCLUDED.updated_at
@@ -155,6 +165,8 @@ class PostgresStore:
                         job.job_id,
                         job.status.value,
                         job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
                         job.report_id,
                         job.error,
                         job.created_at,
@@ -167,7 +179,7 @@ class PostgresStore:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT job_id, status, filename, report_id, error, created_at, updated_at
+                    SELECT job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
                     FROM review_jobs WHERE job_id = %s
                     """,
                     (job_id,),
@@ -179,11 +191,42 @@ class PostgresStore:
             job_id=row[0],
             status=row[1],
             filename=row[2],
-            report_id=row[3],
-            error=row[4],
-            created_at=row[5],
-            updated_at=row[6],
+            payload_path=row[3],
+            use_span_extraction=bool(row[4]),
+            report_id=row[5],
+            error=row[6],
+            created_at=row[7],
+            updated_at=row[8],
         )
+
+    def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
+        sql = """
+            SELECT job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
+            FROM review_jobs
+        """
+        params: tuple = ()
+        if status is not None:
+            sql += " WHERE status = %s"
+            params = (status,)
+        sql += " ORDER BY created_at ASC"
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+        return [
+            ReviewJob(
+                job_id=row[0],
+                status=row[1],
+                filename=row[2],
+                payload_path=row[3],
+                use_span_extraction=bool(row[4]),
+                report_id=row[5],
+                error=row[6],
+                created_at=row[7],
+                updated_at=row[8],
+            )
+            for row in rows
+        ]
 
     def add_audit(
         self,

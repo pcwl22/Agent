@@ -14,7 +14,9 @@ from app.models import (
     RiskSummary,
     SourceType,
 )
+from app.config import settings
 from app.storage import JsonReportStore
+from app import dependencies as _deps
 
 
 def _report(report_id: str = "rpt-prod") -> ReviewReport:
@@ -58,24 +60,23 @@ def test_api_can_read_report_from_persistent_store(monkeypatch, tmp_path: Path):
     report = _report("rpt-from-disk")
     store.save(report)
 
-    monkeypatch.setattr(api, "_STORE", store)
-    api._REPORTS.clear()
-    monkeypatch.setattr(api.settings, "app_api_key", "")
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
     resp = client.get("/report/rpt-from-disk")
 
     assert resp.status_code == 200
     assert resp.json()["report_id"] == "rpt-from-disk"
-    assert "rpt-from-disk" in api._REPORTS
+    assert store.get_report("rpt-from-disk") is not None
 
 
 def test_api_auth_disabled_by_default(monkeypatch):
     import app.api as api
 
-    api._REPORTS.clear()
-    api._REPORTS["rpt-auth"] = _report("rpt-auth")
-    monkeypatch.setattr(api.settings, "app_api_key", "")
+    store = _deps.get_store()
+    store.save_report(_report("rpt-auth"))
+    monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
     assert client.get("/report/rpt-auth").status_code == 200
@@ -84,9 +85,9 @@ def test_api_auth_disabled_by_default(monkeypatch):
 def test_api_auth_required_when_configured(monkeypatch):
     import app.api as api
 
-    api._REPORTS.clear()
-    api._REPORTS["rpt-auth"] = _report("rpt-auth")
-    monkeypatch.setattr(api.settings, "app_api_key", "secret")
+    store = _deps.get_store()
+    store.save_report(_report("rpt-auth"))
+    monkeypatch.setattr(settings, "app_api_key", "secret")
 
     client = TestClient(api.app)
     assert client.get("/health").status_code == 200
