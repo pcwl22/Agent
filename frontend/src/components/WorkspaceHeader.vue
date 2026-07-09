@@ -35,6 +35,10 @@
         <dd>{{ report.contract_type }}</dd>
       </div>
       <div>
+        <dt>审查视角</dt>
+        <dd>{{ perspectiveText(report.review_perspective) }}</dd>
+      </div>
+      <div>
         <dt>生成时间</dt>
         <dd>{{ formatDateTime(report.created_at) }}</dd>
       </div>
@@ -68,5 +72,14 @@ function formatDateTime(value: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function perspectiveText(value: ReviewReport["review_perspective"]): string {
+  const labels = {
+    neutral: "中立",
+    party_a: "甲方",
+    party_b: "乙方",
+  };
+  return labels[value] ?? "中立";
 }
 </script>

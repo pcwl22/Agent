@@ -5,19 +5,25 @@
 
 import { authHeaders } from "./utils";
 import type {
+  ContractTypeOption,
   EvaluationSummary,
   FeedbackSummary,
   Finding,
   HealthResponse,
+  ManualFindingPayload,
   RealSample,
   ReportListItem,
   ReviewJob,
+  ReviewPerspective,
   ReviewReport,
   ReviewStatus,
   RuleVersion,
   SecurityPolicy,
   RuleItem,
+  RuleCandidateDecisionResult,
+  RuleCandidateItem,
   RuleImprovementItem,
+  RuleVersionDiff,
 } from "./types";
 
 export class ApiClient {
@@ -32,6 +38,18 @@ export class ApiClient {
 
   private headers(extra?: HeadersInit): HeadersInit {
     return { ...authHeaders(this.apiKey), ...(extra ?? {}) };
+  }
+
+  private async errorMessage(resp: Response): Promise<string> {
+    const text = await resp.text();
+    if (!text) return `request failed: ${resp.status}`;
+    try {
+      const body = JSON.parse(text) as { detail?: unknown };
+      if (typeof body.detail === "string") return body.detail;
+    } catch {
+      // Keep the raw response when the server did not return JSON.
+    }
+    return text;
   }
 
   async health(): Promise<HealthResponse> {
@@ -57,26 +75,36 @@ export class ApiClient {
       method: "DELETE",
       headers: this.headers(),
     });
-    if (!resp.ok) throw new Error(await resp.text());
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
   }
 
-  async review(file: File, spanExtraction = false): Promise<ReviewReport> {
+  async review(
+    file: File,
+    spanExtraction = false,
+    reviewPerspective: ReviewPerspective = "neutral",
+  ): Promise<ReviewReport> {
     const form = new FormData();
     form.append("file", file);
     form.append("span_extraction", String(spanExtraction));
+    form.append("review_perspective", reviewPerspective);
     const resp = await fetch(this.url("/review"), {
       method: "POST",
       headers: this.headers(),
       body: form,
     });
-    if (!resp.ok) throw new Error(await resp.text());
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
     return resp.json();
   }
 
-  async createReviewJob(file: File, spanExtraction = false): Promise<ReviewJob> {
+  async createReviewJob(
+    file: File,
+    spanExtraction = false,
+    reviewPerspective: ReviewPerspective = "neutral",
+  ): Promise<ReviewJob> {
     const form = new FormData();
     form.append("file", file);
     form.append("span_extraction", String(spanExtraction));
+    form.append("review_perspective", reviewPerspective);
     const resp = await fetch(this.url("/review-jobs"), {
       method: "POST",
       headers: this.headers(),
@@ -101,6 +129,16 @@ export class ApiClient {
       method: "PATCH",
       headers: this.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify({ status }),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    return resp.json();
+  }
+
+  async addManualFinding(reportId: string, payload: ManualFindingPayload): Promise<ReviewReport> {
+    const resp = await fetch(this.url(`/report/${reportId}/findings`), {
+      method: "POST",
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
     });
     if (!resp.ok) throw new Error(await resp.text());
     return resp.json();
@@ -133,6 +171,12 @@ export class ApiClient {
     return resp.json();
   }
 
+  async listContractTypes(): Promise<ContractTypeOption[]> {
+    const resp = await fetch(this.url("/contract-types"), { headers: this.headers() });
+    if (!resp.ok) return [{ label: "全部合同", value: "all" }];
+    return resp.json();
+  }
+
   async updateRule(ruleId: string, patch: Partial<RuleItem>): Promise<RuleItem> {
     const resp = await fetch(this.url(`/rules/${ruleId}`), {
       method: "PATCH",
@@ -141,6 +185,14 @@ export class ApiClient {
     });
     if (!resp.ok) throw new Error(await resp.text());
     return resp.json();
+  }
+
+  async deleteRule(ruleId: string): Promise<void> {
+    const resp = await fetch(this.url(`/rules/${ruleId}`), {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
   }
 
   async saveRuleVersion(message: string): Promise<RuleVersion> {
@@ -159,6 +211,19 @@ export class ApiClient {
     return resp.json();
   }
 
+  async latestRuleVersionDiff(): Promise<RuleVersionDiff> {
+    const resp = await fetch(this.url("/rules/versions/latest-diff"), { headers: this.headers() });
+    if (!resp.ok) {
+      return {
+        added: [],
+        removed: [],
+        modified: [],
+        summary: { added: 0, removed: 0, modified: 0 },
+      };
+    }
+    return resp.json();
+  }
+
   async rollbackRuleVersion(versionId: string): Promise<void> {
     const resp = await fetch(this.url(`/rules/versions/${versionId}/rollback`), {
       method: "POST",
@@ -167,11 +232,19 @@ export class ApiClient {
     if (!resp.ok) throw new Error(await resp.text());
   }
 
-  async testRules(text: string): Promise<Finding[]> {
+  async deleteRuleVersion(versionId: string): Promise<void> {
+    const resp = await fetch(this.url(`/rules/versions/${versionId}`), {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
+  }
+
+  async testRules(text: string, contractType?: string): Promise<Finding[]> {
     const resp = await fetch(this.url("/rules/test"), {
       method: "POST",
       headers: this.headers({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, contract_type: contractType || "auto" }),
     });
     if (!resp.ok) throw new Error(await resp.text());
     return resp.json();
@@ -199,6 +272,30 @@ export class ApiClient {
     return resp.json();
   }
 
+  async updateRealSample(sampleId: string, payload: {
+    name: string;
+    text: string;
+    expected_rule_ids: string[];
+    must_not_hit: string[];
+    source_label: string;
+  }): Promise<RealSample> {
+    const resp = await fetch(this.url(`/evaluation/real-samples/${sampleId}`), {
+      method: "PATCH",
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    return resp.json();
+  }
+
+  async deleteRealSample(sampleId: string): Promise<void> {
+    const resp = await fetch(this.url(`/evaluation/real-samples/${sampleId}`), {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+  }
+
   async listRealSamples(): Promise<RealSample[]> {
     const resp = await fetch(this.url("/evaluation/real-samples"), { headers: this.headers() });
     if (!resp.ok) return [];
@@ -220,6 +317,50 @@ export class ApiClient {
   async ruleImprovements(): Promise<RuleImprovementItem[]> {
     const resp = await fetch(this.url("/feedback/rule-improvements"), { headers: this.headers() });
     if (!resp.ok) return [];
+    return resp.json();
+  }
+
+  async convertRuleFeedbackToRealSample(ruleId: string): Promise<RealSample> {
+    const resp = await fetch(this.url(`/feedback/rule-improvements/${ruleId}/real-sample`), {
+      method: "POST",
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
+    return resp.json();
+  }
+
+  async convertRuleFeedbackToCandidate(ruleId: string): Promise<RuleCandidateItem> {
+    const resp = await fetch(this.url(`/feedback/rule-improvements/${ruleId}/rule-candidate`), {
+      method: "POST",
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
+    return resp.json();
+  }
+
+  async listRuleCandidates(status: RuleCandidateItem["status"] | "all" = "open"): Promise<RuleCandidateItem[]> {
+    const resp = await fetch(this.url(`/feedback/rule-candidates?status=${encodeURIComponent(status)}`), { headers: this.headers() });
+    if (!resp.ok) return [];
+    return resp.json();
+  }
+
+  async acceptRuleCandidate(candidateId: string): Promise<RuleCandidateDecisionResult> {
+    const resp = await fetch(this.url(`/feedback/rule-candidates/${candidateId}/accept`), {
+      method: "POST",
+      headers: this.headers(),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
+    return resp.json();
+  }
+
+  async rejectRuleCandidate(candidateId: string): Promise<RuleCandidateDecisionResult> {
+    const resp = await fetch(this.url(`/feedback/rule-candidates/${candidateId}/reject`), {
+      method: "POST",
+      headers: this.headers(),
+    });
+    if (!resp.ok) throw new Error(await this.errorMessage(resp));
     return resp.json();
   }
 

@@ -9,8 +9,11 @@
 """
 from __future__ import annotations
 
-from app.agent import _infer_contract_type
+from app.contract_taxonomy import infer_contract_type
+from app.agent import _attach_rewrite_suggestion
+from app.models import Evidence, Finding, FindingType, ReviewPerspective, RiskLevel, SourceType
 from app.parser import split_clauses
+from app.review_roles import get_review_role, role_risk_score
 from app.rule_engine import RuleEngine
 from app.text_normalize import (
     normalize_for_match,
@@ -144,14 +147,14 @@ def test_infer_contract_type_weighted_scoring():
         "供用电合同.txt": "utility",
     }
     for filename, expected in cases.items():
-        code, _ = _infer_contract_type(filename, "")
+        code, _ = infer_contract_type(filename, "")
         assert code == expected, f"{filename} -> {code}, 期望 {expected}"
 
 
 def test_confidentiality_clause_does_not_misclassify_as_nda():
     # 含保密条款的软件服务合同不应因「商业秘密」被误判为保密协议
     text = "乙方向甲方提供软件订阅服务与系统维护。双方对商业秘密承担保密义务。"
-    code, _ = _infer_contract_type("软件订阅服务协议.txt", text)
+    code, _ = infer_contract_type("软件订阅服务协议.txt", text)
     assert code == "technical_service"
 
 
@@ -181,3 +184,236 @@ def test_payment_cycle_does_not_flag_delivery_date():
 
 def test_payment_cycle_flags_long_real_payment_term():
     assert "R-PATTERN-PAYMENT-CYCLE" in _hits("甲方应在收到发票后90日内付款。")
+
+
+def test_review_perspective_filters_party_specific_rule_hits():
+    engine = RuleEngine(_RULES)
+
+    party_a_favor = "甲方有权单方调整服务范围和费用标准。"
+    party_b_favor = "乙方有权单方调整服务范围和费用标准。"
+
+    neutral_hits = {
+        f.evidence.rule_id
+        for f in engine.run(
+            party_a_favor,
+            split_clauses(party_a_favor),
+            review_perspective=ReviewPerspective.NEUTRAL,
+        )
+    }
+    assert "R-PATTERN-UNILATERAL-CHANGE" in neutral_hits
+
+    party_a_hits = {
+        f.evidence.rule_id
+        for f in engine.run(
+            party_a_favor,
+            split_clauses(party_a_favor),
+            review_perspective=ReviewPerspective.PARTY_A,
+        )
+    }
+    party_b_hits = {
+        f.evidence.rule_id
+        for f in engine.run(
+            party_a_favor,
+            split_clauses(party_a_favor),
+            review_perspective=ReviewPerspective.PARTY_B,
+        )
+    }
+    assert "R-PATTERN-UNILATERAL-CHANGE" not in party_a_hits
+    assert "R-PATTERN-UNILATERAL-CHANGE" in party_b_hits
+
+    party_a_risk_hits = {
+        f.evidence.rule_id
+        for f in engine.run(
+            party_b_favor,
+            split_clauses(party_b_favor),
+            review_perspective=ReviewPerspective.PARTY_A,
+        )
+    }
+    party_b_safe_hits = {
+        f.evidence.rule_id
+        for f in engine.run(
+            party_b_favor,
+            split_clauses(party_b_favor),
+            review_perspective=ReviewPerspective.PARTY_B,
+        )
+    }
+    assert "R-PATTERN-UNILATERAL-CHANGE" in party_a_risk_hits
+    assert "R-PATTERN-UNILATERAL-CHANGE" not in party_b_safe_hits
+
+
+def test_review_role_profile_centralizes_aliases_and_scope():
+    role = get_review_role("party_b")
+
+    assert role.role_code == "party_b"
+    assert "乙方" in role.self_aliases
+    assert "甲方" in role.counterparty_aliases
+    assert "Non Compete" in role.span_categories
+    assert role.risk_weights["payment"] > 1
+
+
+def test_rule_findings_include_role_metadata_and_impacted_side():
+    engine = RuleEngine(_RULES)
+    text = "甲方有权单方调整服务范围和费用标准。"
+    findings = engine.run(
+        text,
+        split_clauses(text),
+        review_perspective=ReviewPerspective.PARTY_B,
+    )
+    finding = next(f for f in findings if f.evidence.rule_id == "R-PATTERN-UNILATERAL-CHANGE")
+
+    assert finding.metadata["review_role"] == "party_b"
+    assert finding.metadata["role_label"] == "乙方视角"
+    assert finding.metadata["impacted_side"] == "self"
+
+
+def test_rewrite_suggestion_changes_with_review_role():
+    finding = Finding(
+        id="f-001",
+        finding_type=FindingType.UNFAVORABLE,
+        risk_level=RiskLevel.HIGH,
+        title="单方变更风险",
+        detail="甲方有权单方调整需求。",
+        suggestion="建议限制单方变更。",
+        clause_id="c-001",
+        evidence=Evidence(
+            source_type=SourceType.RULE,
+            rule_id="R-PATTERN-UNILATERAL-CHANGE",
+            reference="测试",
+            quote="甲方有权单方调整需求。",
+        ),
+    )
+
+    _attach_rewrite_suggestion(finding, get_review_role("party_b"))
+
+    assert "甲方不得单方" in finding.metadata["rewrite_suggestion"]
+    assert "补偿乙方合理成本" in finding.metadata["rewrite_suggestion"]
+
+
+def test_role_risk_score_applies_topic_weight():
+    finding = Finding(
+        id="f-001",
+        finding_type=FindingType.UNFAVORABLE,
+        risk_level=RiskLevel.MEDIUM,
+        title="付款周期过长",
+        detail="甲方在收到发票后90日内付款。",
+        suggestion="建议缩短付款期限。",
+        clause_id="c-001",
+        evidence=Evidence(source_type=SourceType.RULE, rule_id="R-PATTERN-PAYMENT-CYCLE"),
+    )
+
+    score, topic, weight = role_risk_score(finding, get_review_role("party_b"))
+
+    assert topic == "payment"
+    assert weight > 1
+    assert score > 60
+
+
+# --------------------------------------------------------------------------- #
+# 第二轮真实样本扩充: 75 份真实合同新增高频表达
+# --------------------------------------------------------------------------- #
+def test_second_round_flags_deemed_acceptance_by_use():
+    text = "甲方继续使用、转售、投入运营、向第三方提交或办理报销结算的，视为对相应阶段予以确认。"
+    assert "R-PATTERN-DEEMED-ACCEPTANCE" in _hits(text)
+
+
+def test_second_round_flags_source_file_exclusion():
+    text = "源文件、源代码、可编辑底稿、商标使用和再许可权未在附件列明的，均不视为转让。"
+    assert "R-PATTERN-SOURCE-FILE-EXCLUSION" in _hits(text, contract_type="technical_development")
+
+
+def test_second_round_flags_repurchase_and_valuation_adjustment():
+    text = "业绩承诺、回购和估值调整不得违反公司资本维持及强制性监管要求。"
+    assert "R-PATTERN-REPURCHASE-VALUATION" in _hits(text, contract_type="investment")
+
+
+def test_second_round_flags_deposit_forfeiture():
+    text = "逾期超过15日的，甲方有权单方解除本合同，没收全部租赁保证金，并收回房屋。"
+    assert "R-PATTERN-DEPOSIT-FORFEITURE" in _hits(text, contract_type="lease")
+
+
+def test_second_round_flags_non_compete_or_non_solicit():
+    text = "合伙人违反竞业禁止义务的，应将所得收益归合伙项目所有，并赔偿因此给合伙项目造成的损失。"
+    assert "R-PATTERN-NON-COMPETE-RESTRICTION" in _hits(text, contract_type="partnership")
+
+
+def test_second_round_flags_high_total_penalty_cap():
+    text = "违约金总额不超过运费总额的50%。"
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" in _hits(text, contract_type="logistics")
+
+
+# --------------------------------------------------------------------------- #
+# 第三轮真实样本扩充: 125 份真实合同新增高频表达
+# --------------------------------------------------------------------------- #
+def test_third_round_flags_non_contract_payment_account():
+    text = "如通过个人微信、私人账户或非合同主体账户收款，付款方有权要求加盖公章的授权文件。"
+    assert "R-PATTERN-NON-CONTRACT-PAYMENT-ACCOUNT" in _hits(text)
+
+
+def test_third_round_flags_open_ended_settlement():
+    text = "本合同金额为暂定人民币玖拾贰万捌仟元，按实际批次、面积、工程量或服务记录结算。"
+    assert "R-PATTERN-OPEN-ENDED-SETTLEMENT" in _hits(text)
+
+
+def test_third_round_flags_evidence_by_performance_facts():
+    text = "双方应保留订单、报价、验收、交接、发票、付款、通知和项目群沟通记录；单一文件缺失时，可结合实际履行事实认定。"
+    assert "R-PATTERN-EVIDENCE-BY-PERFORMANCE" in _hits(text)
+
+
+def test_third_round_extends_deemed_acceptance_to_performance_fact_basis():
+    text = "继续使用、转售、投入运营、申请备案或据此向第三方收款的，可作为确认履行的事实依据；重大或隐蔽瑕疵除外。"
+    assert "R-PATTERN-DEEMED-ACCEPTANCE" in _hits(text)
+
+
+# --------------------------------------------------------------------------- #
+# 第四轮真实样本扩充: 175 份真实合同新增高频表达
+# --------------------------------------------------------------------------- #
+def test_fourth_round_flags_major_change_requires_written_confirmation():
+    text = "涉及价款、期限、担保、解除和权利转让的重大变更，应采用书面确认。"
+    assert "R-PATTERN-MAJOR-CHANGE-WRITTEN-CONFIRMATION" in _hits(text)
+
+
+def test_fourth_round_flags_third_party_dependency_proof():
+    text = "任何一方依赖第三方审批、平台接口、物业配合、银行放款或行政备案的，应及时告知进展并保存证明。"
+    assert "R-PATTERN-THIRD-PARTY-DEPENDENCY-PROOF" in _hits(text)
+
+
+def test_fourth_round_flags_sensitive_data_and_chat_retention():
+    text = "双方应保护客户资料、价格政策、经营数据、技术文档、账号权限和融资资料。业务群沟通记录不得私自删除。"
+    hits = _hits(text)
+    assert "R-PATTERN-SENSITIVE-DATA-ACCOUNT-PERMISSION" in hits
+    assert "R-PATTERN-CHAT-RECORD-RETENTION" in hits
+
+
+def test_fourth_round_extends_deemed_acceptance_to_operation_and_accounting():
+    text = "继续使用、转售、装修入场、系统上线、申请备案、向第三方请款或进行财务入账的，可作为相应阶段已确认的事实依据。"
+    assert "R-PATTERN-DEEMED-ACCEPTANCE" in _hits(text)
+
+
+# --------------------------------------------------------------------------- #
+# 第五轮真实样本扩充: 250 份真实合同新增高频表达
+# --------------------------------------------------------------------------- #
+def test_fifth_round_flags_electronic_record_as_audit_material():
+    text = "本合同、附件、报价、订单、交接单、验收记录、对账单、发票、付款流水、通知回执及双方确认的电子记录共同构成审计材料。"
+    assert "R-PATTERN-ELECTRONIC-RECORD-EVIDENCE" in _hits(text)
+
+
+def test_fifth_round_flags_improper_benefit_transfer():
+    text = "双方不得以咨询费、返利、借款、礼品卡等方式向对方人员输送不当利益。"
+    assert "R-PATTERN-IMPROPER-BENEFIT-TRANSFER" in _hits(text)
+
+
+def test_fifth_round_flags_broad_enforcement_costs():
+    text = "违约方应承担整改、继续履行、违约金和合理维权费用。"
+    assert "R-PATTERN-BROAD-ENFORCEMENT-COSTS" in _hits(text)
+
+
+def test_fifth_round_extends_payment_account_and_deemed_acceptance_forms():
+    text = "个人账户、关联方账户或临时二维码收款须另附盖章授权。继续使用、转售、上线、入场装修、申请备案、向第三方请款或财务入账的，可作为阶段确认事实。"
+    hits = _hits(text)
+    assert "R-PATTERN-NON-CONTRACT-PAYMENT-ACCOUNT" in hits
+    assert "R-PATTERN-DEEMED-ACCEPTANCE" in hits
+
+
+def test_fifth_round_extends_third_party_dependency_coordination():
+    text = "涉及第三方审批、物业配合、银行放款、平台接口或行政备案的，负有协调义务的一方应及时说明进展并保留证明。"
+    assert "R-PATTERN-THIRD-PARTY-DEPENDENCY-PROOF" in _hits(text)

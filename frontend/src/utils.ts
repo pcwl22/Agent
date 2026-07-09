@@ -31,6 +31,10 @@ export function filterFindings(
     .sort((a, b) => (riskWeight[b.risk_level] ?? -1) - (riskWeight[a.risk_level] ?? -1));
 }
 
+export function isClauseAnchoredFinding(finding: Finding): boolean {
+  return finding.evidence.source_type !== "manual" && Boolean(finding.clause_id);
+}
+
 export function pdfFilename(report: Pick<ReviewReport, "contract_name">): string {
   const raw = report.contract_name?.trim() || "contract_review";
   const clean = raw.replace(/[\/\\:*?"<>|\x00-\x1f]/g, "_");

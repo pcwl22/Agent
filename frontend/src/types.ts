@@ -6,10 +6,16 @@
 export type RiskLevel = "high" | "medium" | "low" | "info";
 export type ReviewStatus = "pending" | "confirmed" | "dismissed" | "resolved";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+export type ReviewPerspective = "neutral" | "party_a" | "party_b";
 export type SidebarMenuKey =
   | "workbench"
   | "reports"
   | "rules-library"
+  | "rules-test"
+  | "rules-candidates"
+  | "rules-real-samples"
+  | "rules-feedback"
+  | "rules-coverage"
   | "rules-span"
   | "rules-evaluation"
   | "settings";
@@ -40,6 +46,11 @@ export interface ReportListItem {
   info: number;
 }
 
+export interface ContractTypeOption {
+  label: string;
+  value: string;
+}
+
 export interface Clause {
   id: string;
   index: number;
@@ -67,10 +78,22 @@ export interface Finding {
   review_status: ReviewStatus;
 }
 
+export interface ManualFindingPayload {
+  title: string;
+  detail: string;
+  suggestion: string;
+  risk_level: RiskLevel;
+  finding_type: string;
+  clause_id?: string | null;
+  quote?: string | null;
+  review_status?: ReviewStatus;
+}
+
 export interface ReviewReport {
   report_id: string;
   contract_name: string;
   contract_type: string;
+  review_perspective: ReviewPerspective;
   created_at: string;
   full_text: string;
   clauses: Clause[];
@@ -94,6 +117,7 @@ export interface ReviewJob {
   job_id: string;
   status: JobStatus;
   filename: string;
+  review_perspective: ReviewPerspective;
   report_id?: string | null;
   error?: string | null;
   created_at: string;
@@ -101,7 +125,13 @@ export interface ReviewJob {
 }
 
 export interface RuleItem {
+  // Stable backend identifier used by APIs, evaluation fixtures, audit logs,
+  // and persisted samples.
   id: string;
+  // Localized UI identifier from /rules. Chinese rules use Chinese labels;
+  // English rules use English identifiers without the internal R- prefix.
+  display_id: string;
+  language: "zh" | "en";
   name: string;
   type: string;
   finding_type: string;
@@ -111,10 +141,15 @@ export interface RuleItem {
   suggestion: string;
   keywords: string[];
   any_of: string[];
+  none_of: string[];
   capture_hint: string;
+  value_kind: string;
+  unit_label: string;
   threshold?: number | null;
   compare: string;
   contract_types: string[];
+  exclude_contract_types: string[];
+  applicable_contract_types: string[];
 }
 
 export interface RuleVersion {
@@ -123,6 +158,32 @@ export interface RuleVersion {
   message: string;
   rule_count: number;
   rules_path?: string;
+}
+
+export interface RuleVersionDiffRule {
+  rule_id: string;
+  name: string;
+  type: string;
+  risk_level: string;
+}
+
+export interface RuleVersionDiffModified {
+  rule_id: string;
+  name: string;
+  fields: string[];
+}
+
+export interface RuleVersionDiff {
+  base_version_id?: string | null;
+  target_version_id?: string | null;
+  added: RuleVersionDiffRule[];
+  removed: RuleVersionDiffRule[];
+  modified: RuleVersionDiffModified[];
+  summary: {
+    added: number;
+    removed: number;
+    modified: number;
+  };
 }
 
 export interface EvaluationCaseResult {
@@ -190,11 +251,35 @@ export interface FeedbackSummary {
 export interface RuleImprovementItem {
   rule_id: string;
   title: string;
+  total: number;
   confirmed: number;
   dismissed: number;
   resolved: number;
   pending: number;
+  confirmed_rate: number;
+  dismissed_rate: number;
+  priority: "high" | "medium" | "low";
+  action: "narrow" | "promote" | "review" | "observe";
   recommendation: string;
+}
+
+export interface RuleCandidateItem {
+  candidate_id: string;
+  rule_id: string;
+  title: string;
+  action: RuleImprovementItem["action"];
+  priority: RuleImprovementItem["priority"];
+  recommendation: string;
+  examples: string[];
+  status: "open" | "accepted" | "rejected";
+  created_at: string;
+}
+
+export interface RuleCandidateDecisionResult {
+  candidate: RuleCandidateItem;
+  updated_rule?: RuleItem | null;
+  version?: RuleVersion | null;
+  message: string;
 }
 
 export interface SecurityPolicy {

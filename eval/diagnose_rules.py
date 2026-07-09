@@ -27,7 +27,7 @@ except Exception:  # noqa: BLE001
     pass
 
 from app import parser
-from app.agent import _infer_contract_type
+from app.contract_taxonomy import infer_contract_type
 from app.rule_engine import RuleEngine
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -58,7 +58,7 @@ def diagnose(corpus: Path) -> dict:
             per_contract.append({"file": path.name, "error": f"{type(e).__name__}: {e}"})
             continue
         clauses = parser.split_clauses(text)
-        code, label = _infer_contract_type(path.name, text)
+        code, label = infer_contract_type(path.name, text)
         type_counter[f"{label} ({code})"] += 1
         findings = engine.run(text, clauses, contract_type=code)
 

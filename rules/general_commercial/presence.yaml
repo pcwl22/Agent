@@ -1,5 +1,5 @@
 # 通用商务合同 —— 必备条款检测
-version: "1.0"
+version: "zero-iteration-1.0"
 contract_type: "通用商务合同"
 
 rules:
@@ -8,113 +8,90 @@ rules:
     type: presence
     finding_type: missing_clause
     risk_level: high
-    keywords: ["甲方", "乙方", "当事人", "签约方"]
-    reference: "《民法典》第470条:合同一般包括当事人的姓名或者名称和住所。"
-    suggestion: "补充明确的合同当事人信息(名称、住所、联系方式、法定代表人)。"
+    keywords: ["甲方", "乙方", "出租人", "承租人", "出卖人", "买受人", "委托人", "受托人", "发包人", "承包人", "用人单位", "劳动者", "赠与人", "受赠人", "合伙人"]
+    reference: "合同基础要素"
+    suggestion: "补充合同各方主体名称、统一社会信用代码、地址和联系人。"
 
   - id: R-PRESENCE-SUBJECT
     name: 缺少标的/服务内容条款
     type: presence
     finding_type: missing_clause
     risk_level: high
-    # 各类合同的"标的"叫法差异极大:租赁叫房屋/租赁物、借款叫借款金额、
-    # 施工叫工程、赠与叫赠与财产……只认"标的"会对绝大多数专门合同误报缺失。
-    keywords: [
-      "标的", "服务内容", "服务范围", "服务事项", "服务项目", "工作内容", "产品", "货物",
-      "房屋", "租赁物", "租赁标的", "租赁房屋",
-      "借款金额", "贷款金额", "本金",
-      "合伙事务", "合伙目的", "出资",
-      "开发内容", "技术成果", "研究开发", "开发工作", "开发成果",
-      "委托事项", "委托事务", "委托事宜", "代理事项", "代理事务", "委托物",
-      "工程", "施工范围", "工程内容",
-      "投资", "标的股权", "股权",
-      "抵押物", "质押物", "担保物", "抵押财产", "担保范围",
-      "赠与财产", "赠与物", "赠与标的",
-      "电力", "用电", "供电", "电量",
-      "保管物", "仓储物", "储存货物", "入库货物",
-      "运输货物", "承运货物",
-      "应收账款", "保理",
-      "定作物", "承揽", "加工"
-    ]
-    reference: "《民法典》第470条:合同一般包括标的、数量、质量等条款。"
-    suggestion: "明确约定合同标的物/服务的具体内容、范围与规格。"
+    keywords: ["标的", "服务内容", "服务范围", "货物", "产品", "房屋", "租赁物", "工程", "技术服务", "仓储物", "委托事项", "赠与财产", "股权", "应收账款"]
+    reference: "合同基础要素"
+    suggestion: "明确合同标的、规格、数量、服务范围或交付成果。"
 
   - id: R-PRESENCE-PRICE
     name: 缺少价款与支付条款
     type: presence
     finding_type: missing_clause
     risk_level: high
-    keywords: ["价款", "金额", "费用", "付款", "支付", "报酬", "价格"]
-    reference: "《民法典》第470条:合同一般包括价款或者报酬条款。"
-    suggestion: "明确约定合同总价、支付方式、支付时间与开票要求。"
+    keywords: ["价款", "费用", "报酬", "租金", "货款", "工程款", "服务费", "保管费", "转让价款", "借款本金", "支付", "付款"]
+    reference: "合同基础要素"
+    suggestion: "补充金额、付款节点、付款条件、账户和发票要求。"
 
   - id: R-PRESENCE-BREACH
     name: 缺少违约责任条款
     type: presence
     finding_type: missing_clause
     risk_level: high
-    keywords: ["违约", "违约金", "赔偿", "违约责任"]
-    reference: "《民法典》第577条:当事人一方不履行合同义务应当承担违约责任。缺少约定将增加维权难度。"
-    suggestion: "增加违约责任条款,明确违约情形、违约金计算方式或损失赔偿范围。"
+    keywords: ["违约", "违约责任", "违约金", "赔偿", "损失", "逾期", "解除合同"]
+    reference: "违约责任"
+    suggestion: "补充违约情形、违约金计算、赔偿范围和解除后果。"
 
   - id: R-PRESENCE-DISPUTE
     name: 缺少争议解决条款
     type: presence
     finding_type: missing_clause
     risk_level: medium
-    keywords: ["争议", "仲裁", "诉讼", "管辖", "争议解决"]
-    reference: "《民事诉讼法》第35条:合同可约定管辖法院。缺少约定可能导致管辖不利。"
-    suggestion: "约定争议解决方式(诉讼/仲裁)及管辖法院或仲裁机构。"
+    keywords: ["争议", "仲裁", "诉讼", "管辖", "人民法院", "仲裁委员会"]
+    reference: "争议解决"
+    suggestion: "明确适用法律、管辖法院或仲裁机构。"
 
   - id: R-PRESENCE-CONFIDENTIAL
     name: 缺少保密条款
     type: presence
     finding_type: missing_clause
     risk_level: low
-    # 保密条款的"缺失"只有在交换敏感信息的合同里才算风险;
-    # 赠与/供用电/租赁/运输/物业/仓储/借款等合同本就不必然涉及保密,不再误报。
-    exclude_contract_types: [
-      "gift", "utility", "lease", "logistics", "property_service",
-      "warehousing", "loan"
-    ]
-    keywords: ["保密", "商业秘密", "机密信息", "保密义务"]
-    reference: "内部合规要求:涉及商业信息交换的合同应包含保密条款。"
-    suggestion: "如涉及商业信息交换,建议增加保密条款,明确保密信息范围、保密期限及违约责任。"
-
-  - id: R-PRESENCE-TERM
-    name: 缺少合同期限/生效条款
-    type: presence
-    finding_type: missing_clause
-    risk_level: medium
-    keywords: ["生效", "期限", "有效期", "合同期", "起止", "终止"]
-    reference: "《民法典》第470条:合同一般包括履行期限条款。"
-    suggestion: "明确合同生效条件、有效期限及终止/解除情形。"
+    exclude_contract_types: ["gift", "utility", "labor"]
+    keywords: ["保密", "商业秘密", "confidential", "不披露", "秘密信息"]
+    reference: "保密义务"
+    suggestion: "补充保密信息范围、例外、期限、违约责任和返还/销毁义务。"
 
   - id: R-PRESENCE-FORCE-MAJEURE
     name: 缺少不可抗力条款
     type: presence
     finding_type: missing_clause
     risk_level: low
-    keywords: ["不可抗力", "自然灾害", "免责"]
-    reference: "《民法典》第590条:因不可抗力不能履行合同的,可部分或全部免责。"
-    suggestion: "增加不可抗力条款,约定不可抗力情形、通知义务及后果处理。"
+    keywords: ["不可抗力", "不可预见", "不可避免", "不可克服"]
+    reference: "不可抗力"
+    suggestion: "补充不可抗力通知、减损、证明和责任免除边界。"
+
+  - id: R-PRESENCE-TERM
+    name: 缺少合同期限/生效条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: medium
+    keywords: ["合同期限", "有效期", "生效", "履行期限", "租期", "服务期限", "期限届满"]
+    reference: "合同期限"
+    suggestion: "补充生效条件、起止日期、续期和终止安排。"
 
   - id: R-PRESENCE-INSURANCE
     name: 缺少保险要求条款
     type: presence
     finding_type: missing_clause
     risk_level: low
-    contract_types: ["technical_service", "technical_development", "construction", "logistics", "warehousing", "data_processing"]
-    keywords: ["保险", "投保", "保单", "保险凭证", "保险金额"]
-    reference: "高风险服务、施工、物流、数据处理等合同通常应明确保险种类、保额和凭证提交要求。"
-    suggestion: "根据业务风险补充商业责任险、雇主责任险、网络安全险等保险要求,并约定保额和凭证提交。"
+    contract_types: ["technical_service", "technical_development", "construction", "logistics", "warehousing", "property_service"]
+    keywords: ["保险", "保单", "保险凭证", "商业责任险", "雇主责任险", "工程保险"]
+    reference: "履约风险控制"
+    suggestion: "对履约风险较高的合同，约定保险类型、保额、期限和凭证提交义务。"
 
   - id: R-PRESENCE-AUDIT
     name: 缺少审计/检查权条款
     type: presence
     finding_type: missing_clause
     risk_level: low
-    contract_types: ["technical_service", "technical_development", "data_processing", "distribution", "franchise", "factoring", "logistics", "construction"]
-    keywords: ["审计", "检查", "查验", "账簿", "记录", "配合审查"]
-    reference: "涉及费用结算、数据处理、合规义务或分成结算的合同,通常需要保留审计或检查权。"
-    suggestion: "补充审计/检查权条款,明确审计范围、频率、提前通知、费用承担和保密义务。"
+    contract_types: ["technical_service", "technical_development", "data_processing", "franchise", "distribution", "factoring", "property_service"]
+    keywords: ["审计", "检查", "查阅", "核查", "账簿", "记录", "现场检查"]
+    reference: "履约监督"
+    suggestion: "补充合理通知后的审计、检查、资料调取和整改配合义务。"

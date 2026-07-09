@@ -10,26 +10,40 @@
 - 规则审查：YAML 规则库，支持关键词、正则、缺失条款、合同类型路由、排除条件和版本回滚。
 - 文本规范化：识别全角数字、中文数字、百分数、万分数、日期周期等真实合同写法。
 - 合同类型识别：根据文件名与正文关键词推断租赁、劳动、采购、销售、技术、担保等合同类型。
+- 审查视角：支持中立 / 甲方 / 乙方三种立场，同时作用于规则侧命中判断和 LLM 提示词。
 - LLM 审查：DeepSeek OpenAI-compatible API，结构化输出、pydantic 校验、失败重试、线程池并发审查条款。
 - Span 证据抽取：可选本地 CUAD 模型，用于定位价格限制、任意解除、最惠条款、竞业限制等证据片段。
-- 报告交付：风险汇总、原文高亮、发现列表、修改建议、人工复核状态、PDF 导出。
+- 报告交付：风险汇总、原文高亮、发现列表、修改建议、人工复核状态、人工补充发现、条款在线修改、PDF 导出。
+- 人工反馈闭环：人工复核结果可汇总为规则优化队列，并一键沉淀为真实样本或待评审规则候选，采纳后写回运行时规则并保存可回滚版本。
 - 平台能力：API key 鉴权、PostgreSQL/JSON 持久化、后台审查任务、审计日志、历史报告、规则评估仪表盘。
 
 ## 运行流程
 
 ```text
-上传合同
+上传合同（选择审查视角：中立 / 甲方 / 乙方）
   -> 解析文本
   -> 条款切分
   -> 合同类型识别
-  -> 规则引擎
+  -> 规则引擎（按合同类型和审查视角命中）
   -> LLM 并发逐条审查
   -> 可选 Span 证据抽取
   -> 去重合并
   -> 风险汇总 + trace
   -> 持久化报告 / 任务 / 审计日志
-  -> Vue 工作台展示与 PDF 导出
+  -> Vue 工作台展示、人工复核与 PDF 导出
+  -> 人工反馈沉淀为真实样本 / 规则候选 -> 采纳后写回规则并保存版本
 ```
+
+## 分层边界
+
+- API 层：`app/api.py` 只装配 FastAPI，具体接口放在 `app/routers/`；请求/响应结构集中在 `app/schemas.py`。
+- 依赖层：`app/dependencies.py` 提供 settings、store、agent 的注入入口，测试可用 dependency overrides 替换真实依赖。
+- 应用编排层：`app/agent.py` 串联解析、条款切分、规则、LLM、Span 抽取、合并和摘要，不承载规则展示或合同分类字典。
+- 领域分类层：`app/contract_taxonomy.py` 维护合同类型 code、中文标签、识别关键词和推断逻辑。
+- 规则执行层：`app/rule_engine.py` 只负责 YAML 加载、规则编译、匹配执行和运行时更新。
+- 规则元数据层：`app/rule_metadata.py` 负责规则库界面的展示 ID、语言分组和适用合同类型计算，避免 UI 展示逻辑混入匹配引擎。
+- 持久化层：`app/storage.py`、`app/postgres_store.py`、`app/rule_version_store.py` 分别处理报告/任务和规则版本数据。
+- 前端展示层：Vue 页面通过 `/contract-types` 读取后端合同类型 taxonomy；规则展示 helper、测试文本页和审查进度状态分别拆成独立模块。
 
 ## 项目结构
 
@@ -47,8 +61,13 @@ app/
   api_helpers.py      store、audit、report/job helper
   dependencies.py     store / agent / settings 注入工厂
   agent.py            审查流水线编排
+  contract_taxonomy.py
+                      合同类型 taxonomy、中文标签和类型识别
   parser.py           文件解析与条款切分
-  rule_engine.py      YAML 规则加载、匹配、版本管理
+  rule_engine.py      YAML 规则加载与确定性匹配
+  rule_metadata.py    规则展示 ID、语言和适用合同类型元数据
+  rule_version_store.py
+                      规则版本持久化与回滚
   llm_reviewer.py     DeepSeek 结构化审查
   cuad_span_extractor.py
   storage.py          JSON store + InMemoryStore
@@ -58,6 +77,11 @@ rules/                YAML 规则库
 samples/              合成评估样本
 eval/                 离线评估与冒烟脚本
 frontend/             Vue 3 + Vite 前端
+  src/ruleDisplay.ts  规则展示 ID、风险等级、语言和范围 helper
+  src/useReviewProgress.ts
+                      审查进度条状态 composable
+  src/components/RuleTestPage.vue
+                      测试文本页
 tests/                pytest 测试
   fixtures/contracts/real/
                       真实合同测试语料
@@ -149,12 +173,36 @@ npm run dev
 
 ## 前端页面
 
-- 审查工作台：上传合同、同步审查、提交后台审查、查看原文和发现。
+- 审查工作台：上传合同、选择审查视角（中立 / 甲方 / 乙方）、同步审查、提交后台审查、查看原文和发现，支持人工补充发现、修改复核状态、在线修改条款。
 - 报告归档：查看、打开、删除历史报告。
-- 规则库管理：查看、启停、编辑、测试规则，保存和回滚规则版本。
+- 规则库管理：查看、启停、编辑、删除、按合同类型分类规则，保存、回滚、删除规则版本，并高亮最新版本与上一版本的差异。
+- 测试文本：粘贴合同条款片段，自动识别或手动选择合同类型和审查视角，快速验证当前运行时规则命中情况。
+- 规则候选队列：查看人工反馈沉淀出的规则候选，采纳后写回运行时规则并保存版本，或直接驳回。
+- 真实样本验证：登记、编辑、删除脱敏真实合同片段，持续验证规则在真实场景里的稳定性。
+- 人工反馈沉淀：按人工复核状态汇总规则优化队列，一键沉淀为真实样本或规则候选。
+- 覆盖矩阵：按风险主题查看当前检测来源和下一步补强方向。
 - Span 抽取模型：查看当前 Span provider、模型和默认策略。
 - 评估仪表盘：查看合成样本、真实样本、CUAD 接入、规则召回和反馈统计。
 - 系统设置：配置 API、API key，查看 health 与安全策略。
+
+### 规则标识
+
+规则库管理界面和 `GET /rules` 响应区分 **可见规则标识** 和 **内部规则 ID**：
+
+- `/rules` 每条规则返回 `id`、`display_id`、`language`。`display_id` 只用于界面展示，`id` 是稳定的系统主键。
+- 中文规则只展示中文标识，例如 `无限连带责任表述`、`自动续约条款`。
+- 英文规则只展示英文标识，例如 `CUAD-DOCUMENT-NAME`、`CUAD-PARTIES`。
+- 后端 API、审计日志、评估样本和真实样本的 `expected_rule_ids` 仍使用稳定内部 ID，例如 `R-PATTERN-UNLIMITED-LIABILITY`、`R-CUAD-DOCUMENT-NAME`。
+- 前端在选择期望命中规则时展示 `display_id`，但提交给后端的仍是内部 `id`，避免破坏历史报告和评估数据。
+
+### 合同类型分类
+
+规则库支持按合同类型分类查看：
+
+- `GET /rules` 返回 `contract_types`、`exclude_contract_types` 和 `applicable_contract_types`。
+- `contract_types` 为空表示通用规则；存在值表示仅适用于这些合同类型。
+- `exclude_contract_types` 用于从通用规则中排除特定合同类型。
+- `applicable_contract_types` 是后端计算后的实际适用分类，前端规则库管理按该字段显示每个合同类型下会执行的规则数量。
 
 ## 主要 API
 
@@ -171,23 +219,54 @@ npm run dev
 - `GET /report/{report_id}`
 - `DELETE /report/{report_id}`
 - `GET /report/{report_id}/pdf`
-- `PATCH /report/{report_id}/finding/{finding_id}`
-- `PATCH /report/{report_id}/clause/{clause_id}`
+- `POST /report/{report_id}/findings`（人工补充发现）
+- `PATCH /report/{report_id}/finding/{finding_id}`（更新复核状态）
+- `PATCH /report/{report_id}/clause/{clause_id}`（在线修改条款）
 
-规则与评估：
+人工复核状态使用固定枚举：
 
+```json
+{
+  "status": "pending | confirmed | dismissed | resolved"
+}
+```
+
+- `pending`：待复核
+- `confirmed`：已确认属实
+- `dismissed`：已忽略 / 误报
+- `resolved`：已修改 / 已处理
+
+规则：
+
+- `GET /contract-types`
 - `GET /rules`
-- `PATCH /rules/{rule_id}`
+- `PATCH /rules/{rule_id}`（运行时启停或编辑，不写回 YAML）
+- `DELETE /rules/{rule_id}`（删除运行时规则，不写回 YAML）
 - `POST /rules/test`
 - `GET /rules/versions`
 - `POST /rules/versions`
+- `GET /rules/versions/latest-diff`（最新版本与上一版本差异）
+- `DELETE /rules/versions/{version_id}`
 - `POST /rules/versions/{version_id}/rollback`
+
+评估与真实样本：
+
 - `GET /evaluation/summary`
 - `POST /evaluation/real-samples`
 - `GET /evaluation/real-samples`
+- `PATCH /evaluation/real-samples/{sample_id}`
+- `DELETE /evaluation/real-samples/{sample_id}`
 - `GET /evaluation/real-samples/summary`
+
+人工反馈与规则候选：
+
 - `GET /feedback/summary`
 - `GET /feedback/rule-improvements`
+- `POST /feedback/rule-improvements/{rule_id}/real-sample`（反馈转真实样本）
+- `POST /feedback/rule-improvements/{rule_id}/rule-candidate`（反馈转规则候选）
+- `GET /feedback/rule-candidates`（默认只返回 `open` 待评审队列）
+- `POST /feedback/rule-candidates/{candidate_id}/accept`（采纳并写回规则、保存版本）
+- `POST /feedback/rule-candidates/{candidate_id}/reject`
 
 系统：
 

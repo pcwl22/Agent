@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api_helpers import audit
 from app.auth import require_api_key
+from app.contract_taxonomy import CONTRACT_TYPE_CODES, infer_contract_type
 from app.dependencies import get_agent, get_store
 from app.models import Finding
 from app.schemas import RuleListItem, RuleTestRequest, RuleUpdate, RuleVersionSaveRequest
@@ -36,6 +37,20 @@ def update_rule(
     return RuleListItem(**updated)
 
 
+@router.delete("/rules/{rule_id}")
+def delete_rule(
+    rule_id: str,
+    agent: Any = Depends(get_agent),
+    store: Any = Depends(get_store),
+) -> dict:
+    """删除一条运行时规则。当前版本不写回 YAML。"""
+    deleted = agent.rule_engine.delete_rule(rule_id)
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="规则不存在")
+    audit("rule.delete", "rule", rule_id, deleted, store=store)
+    return {"status": "deleted", "rule_id": rule_id}
+
+
 @router.post("/rules/versions")
 def save_rule_version(
     body: RuleVersionSaveRequest,
@@ -52,6 +67,26 @@ def save_rule_version(
 def list_rule_versions(agent: Any = Depends(get_agent)) -> list[dict]:
     """查看已保存的规则版本。"""
     return agent.rule_engine.list_versions()
+
+
+@router.get("/rules/versions/latest-diff")
+def latest_rule_version_diff(agent: Any = Depends(get_agent)) -> dict:
+    """比较最新规则版本与上一规则版本的差异。"""
+    return agent.rule_engine.latest_version_diff()
+
+
+@router.delete("/rules/versions/{version_id}")
+def delete_rule_version(
+    version_id: str,
+    agent: Any = Depends(get_agent),
+    store: Any = Depends(get_store),
+) -> dict:
+    """删除一个已保存的规则版本快照。"""
+    deleted = agent.rule_engine.delete_version(version_id)
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="规则版本不存在")
+    audit("rule.version.delete", "rule_version", version_id, deleted, store=store)
+    return {"status": "deleted", "version_id": version_id}
 
 
 @router.post("/rules/versions/{version_id}/rollback")
@@ -77,12 +112,28 @@ def test_rules(
     """用当前规则配置测试一段合同文本。"""
     if not body.text.strip():
         raise HTTPException(status_code=400, detail="测试文本为空")
-    findings = agent.rule_engine.test_text(body.text)
+    contract_type = body.contract_type or ""
+    if contract_type in ("", "auto"):
+        contract_type, _ = infer_contract_type("测试文本", body.text)
+    elif contract_type == "all":
+        contract_type = "general_commercial"
+    elif contract_type not in CONTRACT_TYPE_CODES:
+        raise HTTPException(status_code=400, detail="未知合同类型")
+    findings = agent.rule_engine.test_text(
+        body.text,
+        contract_type=contract_type,
+        review_perspective=body.review_perspective,
+    )
     audit(
         "rule.test",
         "rule",
         "runtime",
-        {"text_length": len(body.text), "findings": len(findings)},
+        {
+            "text_length": len(body.text),
+            "contract_type": contract_type,
+            "review_perspective": body.review_perspective.value,
+            "findings": len(findings),
+        },
         store=store,
     )
     return findings

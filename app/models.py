@@ -49,15 +49,32 @@ class SourceType(str, Enum):
     LLM = "llm"      # 由 LLM 判断(需人工复核)
     SPAN = "span"    # 由 Span 抽取模型定位证据
     HYBRID = "hybrid"  # 规则触发 + LLM 补充说明
+    MANUAL = "manual"  # 人工补充的发现
 
 
 class ReviewStatus(str, Enum):
     """人工复核状态 —— 产品化的人工确认门。"""
 
     PENDING = "pending"      # 待复核
-    CONFIRMED = "confirmed"  # 已确认属实
-    DISMISSED = "dismissed"  # 已忽略(误报)
+    CONFIRMED = "confirmed"  # 确认风险
+    DISMISSED = "dismissed"  # 误报忽略
     RESOLVED = "resolved"    # 已处理
+
+
+class ReviewPerspective(str, Enum):
+    """审查视角。决定“我方”是中立、甲方还是乙方。"""
+
+    NEUTRAL = "neutral"  # 中立视角:不预设我方
+    PARTY_A = "party_a"  # 甲方视角:重点识别对甲方不利的安排
+    PARTY_B = "party_b"  # 乙方视角:重点识别对乙方不利的安排
+
+    @property
+    def label(self) -> str:
+        return {
+            "neutral": "中立视角",
+            "party_a": "甲方视角",
+            "party_b": "乙方视角",
+        }[self.value]
 
 
 class JobStatus(str, Enum):
@@ -182,6 +199,7 @@ class ReviewReport(BaseModel):
     report_id: str
     contract_name: str
     contract_type: str = "通用商务合同"
+    review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     full_text: str = Field(..., description="合同全文,前端据此渲染高亮")
@@ -204,6 +222,7 @@ class ReviewJob(BaseModel):
     filename: str
     payload_path: Optional[str] = None
     use_span_extraction: bool = False
+    review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     report_id: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

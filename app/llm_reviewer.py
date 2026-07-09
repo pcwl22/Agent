@@ -31,9 +31,11 @@ from .models import (
     Evidence,
     Finding,
     LLMReviewOutput,
+    ReviewPerspective,
     ReviewStatus,
     SourceType,
 )
+from .review_roles import get_review_role, normalize_review_perspective, role_prompt_text
 
 logger = get_logger(__name__)
 
@@ -71,6 +73,8 @@ SYSTEM_PROMPT = """你是一名资深企业法务,专门审查通用商务合同
 若该条款无问题,输出:{"findings": []}"""
 
 USER_PROMPT_TEMPLATE = """请审查以下合同条款:
+
+【审查视角】{perspective}
 
 【条款标题】{heading}
 【条款正文】
@@ -137,13 +141,19 @@ class LLMReviewer:
             messages.append({"role": "assistant", "content": raw})
             return None, str(e)
 
-    def review_clause(self, clause: Clause) -> list[Finding]:
+    def review_clause(
+        self,
+        clause: Clause,
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
+    ) -> list[Finding]:
         """审查单个条款,返回组装好的 Finding 列表(公开签名保持不变)。"""
-        findings, _ = self._review_clause_with_stats(clause)
+        findings, _ = self._review_clause_with_stats(clause, review_perspective)
         return findings
 
     def _review_clause_with_stats(
-        self, clause: Clause
+        self,
+        clause: Clause,
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> tuple[list[Finding], dict]:
         """
         审查单个条款,同时返回可观测统计:
@@ -153,22 +163,26 @@ class LLMReviewer:
         stats = {"retries": 0, "degraded": False}
         if not self._enabled:
             return [], stats
+        role = get_review_role(review_perspective)
+        perspective = role.perspective
 
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": USER_PROMPT_TEMPLATE.format(
-                    heading=clause.heading or "(无标题)", text=clause.text
+                    perspective=role_prompt_text(role),
+                    heading=clause.heading or "(无标题)",
+                    text=clause.text,
                 ),
             },
         ]
 
-        cache_key = self._cache_key(clause)
+        cache_key = self._cache_key(clause, role.role_code)
         with self._cache_lock:
             cached = self._cache.get(cache_key)
         if cached is not None:
-            return self._assemble_findings(clause, cached), stats
+            return self._assemble_findings(clause, cached, role.role_code, role.label), stats
 
         output: Optional[LLMReviewOutput] = None
         for attempt in range(settings.llm_max_retries + 1):
@@ -204,13 +218,14 @@ class LLMReviewer:
 
         with self._cache_lock:
             self._cache[cache_key] = output
-        return self._assemble_findings(clause, output), stats
+        return self._assemble_findings(clause, output, role.role_code, role.label), stats
 
     @staticmethod
-    def _cache_key(clause: Clause) -> str:
+    def _cache_key(clause: Clause, role_code: str) -> str:
         payload = json.dumps(
             {
                 "model": settings.deepseek_model,
+                "review_role": role_code,
                 "heading": clause.heading or "",
                 "text": clause.text,
             },
@@ -220,7 +235,11 @@ class LLMReviewer:
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def _assemble_findings(
-        self, clause: Clause, output: LLMReviewOutput
+        self,
+        clause: Clause,
+        output: LLMReviewOutput,
+        role_code: str = "neutral",
+        role_label: str = "中立视角",
     ) -> list[Finding]:
         """把 LLM 的判断组装成系统 Finding,补齐 id / evidence 等系统字段。"""
         findings: list[Finding] = []
@@ -240,6 +259,10 @@ class LLMReviewer:
                         reference="由 AI 语义审查判断,建议人工复核确认。",
                         quote=lf.quote,
                     ),
+                    metadata={
+                        "review_role": role_code,
+                        "role_label": role_label,
+                    },
                     review_status=ReviewStatus.PENDING,
                 )
             )
@@ -248,7 +271,11 @@ class LLMReviewer:
     # ------------------------------------------------------------------ #
     # 批量审查
     # ------------------------------------------------------------------ #
-    def review_clauses(self, clauses: list[Clause]) -> tuple[list[Finding], dict]:
+    def review_clauses(
+        self,
+        clauses: list[Clause],
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
+    ) -> tuple[list[Finding], dict]:
         """
         审查多个条款。返回 (findings, 统计信息)。
         统计信息用于 trace,记录调用了多少条款、耗时等。
@@ -268,11 +295,12 @@ class LLMReviewer:
                 "duration_ms": 0.0,
             }
 
+        perspective = _normalize_review_perspective(review_perspective)
         max_workers = max(1, min(settings.llm_max_concurrency, len(clauses)))
         results: list[tuple[list[Finding], dict]] = [([], {}) for _ in clauses]
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {
-                pool.submit(self._review_clause_with_stats, clause): idx
+                pool.submit(self._review_clause_with_stats, clause, perspective): idx
                 for idx, clause in enumerate(clauses)
             }
             for future in futures:
@@ -302,4 +330,13 @@ class LLMReviewer:
             "findings": len(all_findings),
             "duration_ms": round((time.time() - start) * 1000, 1),
             "concurrency": max_workers,
+            "review_perspective": perspective.value,
         }
+
+
+def _normalize_review_perspective(value: ReviewPerspective | str) -> ReviewPerspective:
+    return normalize_review_perspective(value)
+
+
+def _perspective_prompt_text(perspective: ReviewPerspective) -> str:
+    return role_prompt_text(get_review_role(perspective))

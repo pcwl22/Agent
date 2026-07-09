@@ -8,10 +8,11 @@ from fastapi import APIRouter, Depends, Query
 from app.api_helpers import store_name
 from app.auth import require_api_key
 from app.config import settings
+from app.contract_taxonomy import contract_type_options
 from app.cuad_span_extractor import span_extraction_health
 from app.dependencies import get_store
 from app.models import AuditLogEntry
-from app.schemas import HealthResponse, SecurityPolicyResponse
+from app.schemas import ContractTypeOption, HealthResponse, SecurityPolicyResponse
 
 router = APIRouter()
 
@@ -31,6 +32,16 @@ def health(store: Any = Depends(get_store)) -> HealthResponse:
         auth_enabled=bool(settings.app_api_key),
         persistent_store=store_name(store),
     )
+
+
+@router.get(
+    "/contract-types",
+    response_model=list[ContractTypeOption],
+    dependencies=[Depends(require_api_key)],
+)
+def list_contract_types() -> list[ContractTypeOption]:
+    """返回后端合同类型 taxonomy,供前端筛选和规则测试复用。"""
+    return [ContractTypeOption(**item) for item in contract_type_options(include_all=True)]
 
 
 @router.get(

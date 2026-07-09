@@ -13,23 +13,94 @@
     </div>
 
     <div class="filters">
-      <label>
-        风险等级
-        <select :value="riskFilter" @change="onRiskFilterChange">
+      <div class="filter-field">
+        <label for="finding-risk-filter">风险等级</label>
+        <select id="finding-risk-filter" aria-label="风险等级" :value="riskFilter" @change="onRiskFilterChange">
           <option v-for="option in riskOptions" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>
-      </label>
-      <label>
-        复核状态
-        <select :value="statusFilter" @change="onStatusFilterChange">
+      </div>
+      <div class="filter-field">
+        <label for="finding-status-filter">复核状态</label>
+        <select id="finding-status-filter" aria-label="复核状态" :value="statusFilter" @change="onStatusFilterChange">
           <option v-for="option in statusOptions" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>
-      </label>
+      </div>
     </div>
+
+    <details class="manual-finding-panel">
+      <summary>
+        <span>补充发现</span>
+        <small>人工记录机器未识别出的风险</small>
+      </summary>
+      <div class="manual-finding-form" @click.stop>
+        <div class="form-grid two">
+          <label>
+            风险等级
+            <select v-model="manualRiskLevel">
+              <option value="high">高危</option>
+              <option value="medium">中危</option>
+              <option value="low">低危</option>
+              <option value="info">提示</option>
+            </select>
+          </label>
+          <label>
+            发现类型
+            <select v-model="manualFindingType">
+              <option value="risky_clause">风险条款</option>
+              <option value="missing_clause">缺失条款</option>
+              <option value="ambiguous">表述模糊</option>
+              <option value="unfavorable">对我方不利</option>
+              <option value="compliance">合规问题</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          标题
+          <input v-model="manualTitle" placeholder="例如：人工补充付款暂停风险" />
+        </label>
+        <label>
+          问题说明
+          <textarea v-model="manualDetail" rows="3" placeholder="说明机器未识别出的风险点。"></textarea>
+        </label>
+        <label>
+          修改建议
+          <textarea v-model="manualSuggestion" rows="3" placeholder="给出建议条款或处理方向。"></textarea>
+        </label>
+        <div class="form-grid two">
+          <label>
+            关联条款
+            <select v-model="manualClauseId">
+              <option value="">不关联条款</option>
+              <option v-for="clause in clauses" :key="clause.id" :value="clause.id">
+                {{ clauseOptionText(clause) }}
+              </option>
+            </select>
+          </label>
+          <label>
+            复核状态
+            <select v-model="manualStatus">
+              <option value="confirmed">确认风险</option>
+              <option value="pending">待复核</option>
+              <option value="resolved">已处理</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          原文摘录
+          <textarea v-model="manualQuote" rows="2" placeholder="可选，填写支撑该发现的合同原文。"></textarea>
+        </label>
+        <div class="inline-actions">
+          <button class="primary-button" type="button" :disabled="!canSubmitManualFinding" @click="submitManualFinding">
+            添加发现
+          </button>
+          <button class="ghost-button" type="button" @click="resetManualFinding">清空</button>
+        </div>
+      </div>
+    </details>
 
     <div class="finding-list">
       <details
@@ -45,16 +116,30 @@
           <div class="finding-title">
             <span :class="['risk-dot', finding.risk_level]"></span>
             <div>
-              <strong>{{ finding.title }}</strong>
-              <small>{{ riskLabel[finding.risk_level] }} · {{ statusLabel[finding.review_status] }}</small>
+              <div class="finding-title-line">
+                <strong>{{ finding.title }}</strong>
+                <span :class="['status-chip', finding.review_status]">{{ statusLabel[finding.review_status] }}</span>
+              </div>
+              <div class="finding-meta-line">
+                <span :class="['risk-chip', finding.risk_level]">{{ riskLabel[finding.risk_level] }}</span>
+                <span>{{ findingTypeText(finding.finding_type) }}</span>
+                <span>{{ sourceText(finding.evidence.source_type) }}</span>
+                <span>{{ shortClauseText(finding.clause_id) }}</span>
+              </div>
             </div>
           </div>
           <span class="finding-toggle-label"></span>
         </summary>
 
         <div class="finding-body">
-          <p>{{ finding.detail }}</p>
-          <p class="suggestion">{{ finding.suggestion }}</p>
+          <section class="finding-section">
+            <strong>问题说明</strong>
+            <p>{{ finding.detail }}</p>
+          </section>
+          <section v-if="finding.suggestion" class="finding-section suggestion-section">
+            <strong>处理建议</strong>
+            <p>{{ finding.suggestion }}</p>
+          </section>
           <div v-if="rewriteSuggestion(finding)" class="rewrite-panel">
             <strong>整改建议文本</strong>
             <p>{{ rewriteSuggestion(finding) }}</p>
@@ -73,7 +158,10 @@
             <span>范围：{{ finding.metadata?.answer_start ?? "-" }} - {{ finding.metadata?.answer_end ?? "-" }}</span>
           </div>
           <blockquote v-if="finding.evidence.quote">{{ finding.evidence.quote }}</blockquote>
-          <small v-if="finding.evidence.reference" class="reference">依据：{{ finding.evidence.reference }}</small>
+          <div v-if="finding.evidence.reference || finding.evidence.rule_id" class="evidence-line">
+            <span v-if="finding.evidence.reference">依据：{{ finding.evidence.reference }}</span>
+            <span v-if="finding.evidence.rule_id">规则：{{ finding.evidence.rule_id }}</span>
+          </div>
 
           <div v-if="editingFindingId === finding.id" class="clause-edit-panel" @click.stop>
             <label>
@@ -91,7 +179,12 @@
           <div class="review-actions">
             <button type="button" @click.stop="selectFinding(finding.id)">定位原文</button>
             <button @click.stop="startEdit(finding)">修改</button>
-            <button @click.stop="$emit('setStatus', finding.id, 'dismissed')">忽略</button>
+            <button @click.stop="$emit('setStatus', finding.id, 'confirmed')">确认风险</button>
+            <button @click.stop="$emit('setStatus', finding.id, 'resolved')">已处理</button>
+            <button @click.stop="$emit('setStatus', finding.id, 'dismissed')">忽略误报</button>
+            <button v-if="finding.review_status !== 'pending'" @click.stop="$emit('setStatus', finding.id, 'pending')">
+              重置复核
+            </button>
           </div>
         </div>
       </details>
@@ -102,9 +195,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { riskLabel, riskOptions, statusLabel, statusOptions } from "../labels";
-import type { Clause, Finding, ReviewStatus, RiskLevel } from "../types";
+import type { Clause, Finding, ManualFindingPayload, ReviewStatus, RiskLevel } from "../types";
 
 const props = defineProps<{
   findings: Finding[];
@@ -121,10 +214,22 @@ const emit = defineEmits<{
   selectFinding: [findingId: string];
   setStatus: [findingId: string, status: ReviewStatus];
   modifyClause: [findingId: string, clauseId: string, text: string];
+  addFinding: [payload: ManualFindingPayload];
 }>();
 
 const editingFindingId = ref<string | null>(null);
 const draftText = ref("");
+const manualTitle = ref("");
+const manualDetail = ref("");
+const manualSuggestion = ref("");
+const manualQuote = ref("");
+const manualClauseId = ref("");
+const manualRiskLevel = ref<RiskLevel>("medium");
+const manualFindingType = ref("risky_clause");
+const manualStatus = ref<ReviewStatus>("confirmed");
+const canSubmitManualFinding = computed(() =>
+  manualTitle.value.trim().length > 0 && manualDetail.value.trim().length > 0,
+);
 
 function onRiskFilterChange(event: Event) {
   emit("update:riskFilter", (event.target as HTMLSelectElement).value as RiskLevel | "all");
@@ -157,6 +262,64 @@ function saveClauseEdit(finding: Finding) {
   if (!draftText.value.trim()) return;
   emit("modifyClause", finding.id, finding.clause_id ?? "__append__", draftText.value);
   cancelEdit();
+}
+
+function submitManualFinding() {
+  if (!canSubmitManualFinding.value) return;
+  emit("addFinding", {
+    title: manualTitle.value.trim(),
+    detail: manualDetail.value.trim(),
+    suggestion: manualSuggestion.value.trim(),
+    risk_level: manualRiskLevel.value,
+    finding_type: manualFindingType.value,
+    clause_id: manualClauseId.value || null,
+    quote: manualQuote.value.trim() || null,
+    review_status: manualStatus.value,
+  });
+  resetManualFinding();
+}
+
+function resetManualFinding() {
+  manualTitle.value = "";
+  manualDetail.value = "";
+  manualSuggestion.value = "";
+  manualQuote.value = "";
+  manualClauseId.value = "";
+  manualRiskLevel.value = "medium";
+  manualFindingType.value = "risky_clause";
+  manualStatus.value = "confirmed";
+}
+
+function clauseOptionText(clause: Clause): string {
+  const text = clause.text.replace(/\s+/g, " ").trim();
+  return `${clause.id} · ${text.length > 34 ? `${text.slice(0, 34)}...` : text}`;
+}
+
+function shortClauseText(clauseId: string | null | undefined): string {
+  return clauseId ? `条款 ${clauseId}` : "未关联条款";
+}
+
+function sourceText(sourceType: string): string {
+  const labels: Record<string, string> = {
+    rule: "规则命中",
+    llm: "AI 判断",
+    span: "Span 证据",
+    hybrid: "规则+AI",
+    manual: "人工补充",
+  };
+  return labels[sourceType] ?? sourceType;
+}
+
+function findingTypeText(type: string): string {
+  const labels: Record<string, string> = {
+    risky_clause: "风险条款",
+    missing_clause: "缺失条款",
+    ambiguous: "表述模糊",
+    unfavorable: "对我方不利",
+    compliance: "合规问题",
+    span_evidence: "证据片段",
+  };
+  return labels[type] ?? type;
 }
 
 function rewriteSuggestion(finding: Finding): string {

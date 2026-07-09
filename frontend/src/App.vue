@@ -13,7 +13,7 @@
         @new-review="startNewReview"
         @download-pdf="downloadPdf"
       />
-      <section v-else class="detail-header">
+      <section v-else-if="!rulesPageActive" class="detail-header">
         <div class="breadcrumb">合同审查 / {{ pageTitle }}</div>
         <div class="detail-header-main">
           <div class="detail-title">
@@ -55,6 +55,7 @@
               :clause-risk="clauseRisk"
               :active-finding-id="activeFindingId"
               :focus-token="findingFocusToken"
+              @select-finding="selectFinding"
             />
             <FindingsPane
               v-model:risk-filter="riskFilter"
@@ -62,10 +63,11 @@
               :active-finding-id="activeFindingId"
               :findings="filteredFindings"
               :clauses="report.clauses"
-              :total-findings="report.findings.length"
+              :total-findings="paneFindings.length"
               @select-finding="selectFinding"
               @set-status="setStatus"
               @modify-clause="modifyClause"
+              @add-finding="addManualFinding"
             />
           </section>
 
@@ -75,6 +77,7 @@
         <UploadReviewPage
           :key="uploadSessionKey"
           v-else
+          v-model:review-perspective="reviewPerspective"
           :selected-file-name="selectedFileName"
           :can-review="Boolean(selectedFile)"
           :busy="busy"
@@ -132,11 +135,14 @@ import SystemSettingsPage from "./components/SystemSettingsPage.vue";
 import TracePanel from "./components/TracePanel.vue";
 import UploadReviewPage from "./components/UploadReviewPage.vue";
 import WorkspaceHeader from "./components/WorkspaceHeader.vue";
-import { clauseRiskMap, filterFindings, pdfFilename } from "./utils";
+import { useReviewProgress } from "./useReviewProgress";
+import { clauseRiskMap, filterFindings, isClauseAnchoredFinding, pdfFilename } from "./utils";
 import type {
   HealthResponse,
+  ManualFindingPayload,
   ReportListItem,
   ReviewJob,
+  ReviewPerspective,
   ReviewModelMode,
   ReviewReport,
   ReviewStatus,
@@ -156,26 +162,23 @@ const selectedFile = ref<File | null>(null);
 const uploadSessionKey = ref(0);
 const busy = ref(false);
 const error = ref("");
-const progressTimers: number[] = [];
-const reviewProgress = ref({
-  active: false,
-  title: "准备审查",
-  current: "upload",
-  percent: 0,
-  steps: [
-    { key: "upload", label: "读取文件", done: false },
-    { key: "parse", label: "解析条款", done: false },
-    { key: "rules", label: "规则检测", done: false },
-    { key: "span", label: "模型抽取", done: false },
-    { key: "report", label: "生成报告", done: false },
-  ],
-});const riskFilter = ref<RiskLevel | "all">("all");
+const {
+  reviewProgress,
+  resetProgress,
+  startReviewProgress,
+  setProgress,
+  finishProgress,
+} = useReviewProgress();
+const riskFilter = ref<RiskLevel | "all">("all");
 const statusFilter = ref<ReviewStatus | "all">("all");
 const activeMenu = ref<SidebarMenuKey>("workbench");
 const activeFindingId = ref<string | null>(null);
 const findingFocusToken = ref(0);
 const reviewModel = ref<ReviewModelMode>(
   (localStorage.getItem("contract-agent-review-model") as ReviewModelMode | null) || "span",
+);
+const reviewPerspective = ref<ReviewPerspective>(
+  (localStorage.getItem("contract-agent-review-perspective") as ReviewPerspective | null) || "neutral",
 );
 
 const client = computed(() => new ApiClient(apiBase.value, apiKey.value));
@@ -187,15 +190,25 @@ const progressMessage = computed(() =>
   reviewProgress.value.active ? reviewProgress.value.title : "正在处理合同，请稍候...",
 );
 const rulesPageActive = computed(() => activeMenu.value.startsWith("rules-"));
-const activeRulesSection = computed<"library" | "span" | "evaluation">(() => {
+const activeRulesSection = computed<
+  "library" | "test" | "candidates" | "real-samples" | "feedback" | "coverage" | "span" | "evaluation"
+>(() => {
   if (activeMenu.value === "rules-library") return "library";
+  if (activeMenu.value === "rules-test") return "test";
+  if (activeMenu.value === "rules-candidates") return "candidates";
+  if (activeMenu.value === "rules-real-samples") return "real-samples";
+  if (activeMenu.value === "rules-feedback") return "feedback";
+  if (activeMenu.value === "rules-coverage") return "coverage";
   if (activeMenu.value === "rules-evaluation") return "evaluation";
   return "span";
 });
+const paneFindings = computed(() =>
+  report.value ? report.value.findings.filter((finding) => !isClauseAnchoredFinding(finding)) : [],
+);
+
 const filteredFindings = computed(() => {
-  if (!report.value) return [];
   return filterFindings(
-    report.value.findings,
+    paneFindings.value,
     riskFilter.value === "all" ? null : new Set([riskFilter.value]),
     statusFilter.value === "all" ? null : new Set([statusFilter.value]),
   );
@@ -204,6 +217,11 @@ const filteredFindings = computed(() => {
 const pageTitle = computed(() => {
   if (activeMenu.value === "reports") return "报告归档";
   if (activeMenu.value === "rules-library") return "规则库管理";
+  if (activeMenu.value === "rules-test") return "测试文本";
+  if (activeMenu.value === "rules-candidates") return "规则候选队列";
+  if (activeMenu.value === "rules-real-samples") return "真实样本验证";
+  if (activeMenu.value === "rules-feedback") return "人工反馈沉淀";
+  if (activeMenu.value === "rules-coverage") return "覆盖矩阵";
   if (activeMenu.value === "rules-span") return "Span 抽取模型";
   if (activeMenu.value === "rules-evaluation") return "评估仪表盘";
   return "系统设置";
@@ -217,7 +235,12 @@ const pageStatus = computed(() => {
 
 const pageDescription = computed(() => {
   if (activeMenu.value === "reports") return "集中查看已持久化的合同审查报告，快速回到复核现场。";
-  if (activeMenu.value === "rules-library") return "查看、启停、编辑和测试当前运行时规则库。";
+  if (activeMenu.value === "rules-library") return "查看、启停、编辑和分类管理当前运行时规则库。";
+  if (activeMenu.value === "rules-test") return "粘贴合同条款文本，快速验证当前运行时规则命中情况。";
+  if (activeMenu.value === "rules-candidates") return "查看人工反馈沉淀出的规则候选，作为后续采纳或驳回依据。";
+  if (activeMenu.value === "rules-real-samples") return "登记脱敏真实合同片段，持续验证规则在真实场景里的稳定性。";
+  if (activeMenu.value === "rules-feedback") return "把确认、忽略和修复结果沉淀成真实样本或规则候选。";
+  if (activeMenu.value === "rules-coverage") return "按风险主题查看当前检测来源和下一步补强方向。";
   if (activeMenu.value === "rules-span") return "查看 Span 抽取 provider、本地模型和审查默认策略。";
   if (activeMenu.value === "rules-evaluation") return "用样本评估观察召回、漏报、违规命中和 CUAD 接入状态。";
   return "管理后端 API、认证密钥、持久化存储和 AI 能力连接状态。";
@@ -227,61 +250,7 @@ function saveSettings() {
   localStorage.setItem("contract-agent-api-base", apiBase.value);
   localStorage.setItem("contract-agent-api-key", apiKey.value);
   localStorage.setItem("contract-agent-review-model", reviewModel.value);
-}
-
-function resetProgress() {
-  clearProgressTimers();
-  reviewProgress.value = {
-    active: false,
-    title: "准备审查",
-    current: "upload",
-    percent: 0,
-    steps: reviewProgress.value.steps.map((step) => ({ ...step, done: false })),
-  };
-}
-
-function startReviewProgress(mode: "sync" | "job") {
-  clearProgressTimers();
-  setProgress("upload", 8, mode === "job" ? "正在提交后台审查任务" : "正在上传合同");
-  progressTimers.push(window.setTimeout(() => setProgress("parse", 26, "正在解析合同条款"), 350));
-  progressTimers.push(window.setTimeout(() => setProgress("rules", 48, "正在执行规则检测"), 900));
-  progressTimers.push(window.setTimeout(() => setProgress("span", 72, "正在抽取模型证据"), 1500));
-  progressTimers.push(window.setTimeout(() => setProgress("report", 88, "正在生成审查报告"), 2400));
-}
-
-function clearProgressTimers() {
-  while (progressTimers.length) {
-    const timer = progressTimers.pop();
-    if (timer !== undefined) window.clearTimeout(timer);
-  }
-}
-
-function setProgress(current: string, percent: number, title: string) {
-  reviewProgress.value = {
-    active: true,
-    title,
-    current,
-    percent,
-    steps: reviewProgress.value.steps.map((step) => ({
-      ...step,
-      done: progressOrder(step.key) < progressOrder(current),
-    })),
-  };
-}
-
-function finishProgress(title = "审查完成") {
-  reviewProgress.value = {
-    active: true,
-    title,
-    current: "report",
-    percent: 100,
-    steps: reviewProgress.value.steps.map((step) => ({ ...step, done: true })),
-  };
-  window.setTimeout(resetProgress, 1200);
-}
-
-function progressOrder(key: string): number {
-  return ["upload", "parse", "rules", "span", "report"].indexOf(key);
+  localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
 }
 
 function selectFileForReview(file: File | null) {
@@ -368,7 +337,12 @@ async function runReview() {
   error.value = "";
   startReviewProgress("sync");
   try {
-    report.value = await client.value.review(selectedFile.value, useSpanExtraction.value);
+    localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
+    report.value = await client.value.review(
+      selectedFile.value,
+      useSpanExtraction.value,
+      reviewPerspective.value,
+    );
     activeFindingId.value = report.value.findings[0]?.id ?? null;
     activeMenu.value = "workbench";
     await refreshReports();
@@ -387,7 +361,12 @@ async function submitJob() {
   error.value = "";
   startReviewProgress("job");
   try {
-    job.value = await client.value.createReviewJob(selectedFile.value, useSpanExtraction.value);
+    localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
+    job.value = await client.value.createReviewJob(
+      selectedFile.value,
+      useSpanExtraction.value,
+      reviewPerspective.value,
+    );
     setProgress("rules", 45, "后台任务已提交，等待执行");
   } catch (err) {
     error.value = err instanceof Error ? err.message : "任务提交失败";
@@ -433,6 +412,20 @@ async function modifyClause(findingId: string, clauseId: string, text: string) {
     await refreshReports();
   } catch (err) {
     error.value = err instanceof Error ? err.message : "修改合同内容失败";
+  }
+}
+
+async function addManualFinding(payload: ManualFindingPayload) {
+  if (!report.value) return;
+  error.value = "";
+  try {
+    const beforeIds = new Set(report.value.findings.map((finding) => finding.id));
+    report.value = await client.value.addManualFinding(report.value.report_id, payload);
+    const added = report.value.findings.find((finding) => !beforeIds.has(finding.id));
+    activeFindingId.value = added?.id ?? report.value.findings[report.value.findings.length - 1]?.id ?? null;
+    await refreshReports();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "添加人工发现失败";
   }
 }
 

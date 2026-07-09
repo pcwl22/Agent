@@ -98,10 +98,10 @@ def test_review_clauses_worker_crash_degrades_single_clause(monkeypatch):
 
     original = reviewer._review_clause_with_stats
 
-    def flaky_review(clause):
+    def flaky_review(clause, *args, **kwargs):
         if clause.id == "c-002":
             raise RuntimeError("unexpected worker crash")
-        return original(clause)
+        return original(clause, *args, **kwargs)
 
     def fake_call(messages):
         return LLMReviewOutput(findings=[]), None

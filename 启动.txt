@@ -1,0 +1,5 @@
+conda activate contract-agent
+python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
+
+cd frontend
+npm run dev

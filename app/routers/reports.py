@@ -18,10 +18,10 @@ from app.auth import require_api_key
 from app.config import settings
 from app.dependencies import get_agent, get_store
 from app.logger import get_logger
-from app.models import ReviewReport, ReviewStatus
+from app.models import Evidence, Finding, ReviewPerspective, ReviewReport, ReviewStatus, RiskSummary, SourceType
 from app.parser import split_clauses
 from app.report_pdf import render_report_pdf
-from app.schemas import ClauseUpdate, ReportListItem, ReviewStatusUpdate
+from app.schemas import ClauseUpdate, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.upload_utils import read_contract_upload
 
 logger = get_logger("api")
@@ -52,6 +52,7 @@ def list_reports(store: Any = Depends(get_store)) -> list[ReportListItem]:
 async def review(
     file: UploadFile = File(...),
     span_extraction: bool = Form(default=settings.span_extraction_default_enabled),
+    review_perspective: ReviewPerspective = Form(default=ReviewPerspective.NEUTRAL),
     agent: Any = Depends(get_agent),
     store: Any = Depends(get_store),
 ) -> ReviewReport:
@@ -59,13 +60,24 @@ async def review(
     upload = await read_contract_upload(file)
 
     try:
-        report = agent.review(upload.data, upload.filename, use_span_extraction=span_extraction)
+        report = agent.review(
+            upload.data,
+            upload.filename,
+            use_span_extraction=span_extraction,
+            review_perspective=review_perspective,
+        )
     except Exception as e:  # noqa: BLE001
         logger.exception("审查失败")
         raise HTTPException(status_code=500, detail=f"审查失败: {e}") from e
 
     save_report(report, store=store)
-    audit("report.create", "report", report.report_id, {"filename": upload.filename}, store=store)
+    audit(
+        "report.create",
+        "report",
+        report.report_id,
+        {"filename": upload.filename, "review_perspective": review_perspective.value},
+        store=store,
+    )
     return report
 
 
@@ -126,6 +138,54 @@ def update_finding_status(
     raise HTTPException(status_code=404, detail="发现项不存在")
 
 
+@router.post("/report/{report_id}/findings", response_model=ReviewReport)
+def add_manual_finding(
+    report_id: str,
+    body: ManualFindingCreate,
+    store: Any = Depends(get_store),
+) -> ReviewReport:
+    """人工补充 AI/规则未审查到的发现项。"""
+    title = body.title.strip()
+    detail = body.detail.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="发现标题不能为空")
+    if not detail:
+        raise HTTPException(status_code=400, detail="问题说明不能为空")
+
+    report = get_report_or_404(report_id, store=store)
+    clause_id = body.clause_id.strip() if body.clause_id else None
+    if clause_id and not any(clause.id == clause_id for clause in report.clauses):
+        raise HTTPException(status_code=404, detail="关联条款不存在")
+
+    finding = Finding(
+        id=_next_manual_finding_id(report),
+        finding_type=body.finding_type,
+        risk_level=body.risk_level,
+        title=title,
+        detail=detail,
+        suggestion=body.suggestion.strip(),
+        clause_id=clause_id,
+        evidence=Evidence(
+            source_type=SourceType.MANUAL,
+            reference="人工补充发现",
+            quote=(body.quote.strip() if body.quote else None),
+        ),
+        metadata={"manual": True},
+        review_status=body.review_status,
+    )
+    report.findings.append(finding)
+    report.summary = RiskSummary.from_findings(report.findings)
+    save_report(report, store=store)
+    audit(
+        "finding.manual_create",
+        "finding",
+        finding.id,
+        {"report_id": report_id, "risk_level": body.risk_level.value, "clause_id": clause_id},
+        store=store,
+    )
+    return report
+
+
 @router.patch("/report/{report_id}/clause/{clause_id}", response_model=ReviewReport)
 def update_clause_text(
     report_id: str,
@@ -167,6 +227,16 @@ def update_clause_text(
         _mark_finding_resolved(report, body.finding_id, clause_id, old_text, new_text)
     _persist_clause_update(report, report_id, clause_id, body.finding_id, store)
     return report
+
+
+def _next_manual_finding_id(report: ReviewReport) -> str:
+    existing = {finding.id for finding in report.findings}
+    index = len(report.findings) + 1
+    while True:
+        candidate = f"f-{index:03d}"
+        if candidate not in existing:
+            return candidate
+        index += 1
 
 
 def _mark_finding_resolved(

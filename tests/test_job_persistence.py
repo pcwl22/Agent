@@ -111,15 +111,23 @@ def test_persisted_payload_job_can_be_recovered_by_worker(monkeypatch, tmp_path)
             filename="recover.txt",
             payload_path=str(payload_path),
             use_span_extraction=True,
+            review_perspective="party_b",
         )
     )
     api_state.JOBS.clear()
 
     captured = {}
 
-    def fake_review(data: bytes, filename: str, *, use_span_extraction: bool = False) -> ReviewReport:
+    def fake_review(
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: str = "neutral",
+    ) -> ReviewReport:
         captured["data"] = data
         captured["use_span_extraction"] = use_span_extraction
+        captured["review_perspective"] = review_perspective
         findings = [
             Finding(
                 id="f-001",
@@ -146,7 +154,11 @@ def test_persisted_payload_job_can_be_recovered_by_worker(monkeypatch, tmp_path)
     assert job is not None
     assert job.status == JobStatus.SUCCEEDED
     assert job.report_id == "rpt-recovered"
-    assert captured == {"data": b"hello", "use_span_extraction": True}
+    assert captured == {
+        "data": b"hello",
+        "use_span_extraction": True,
+        "review_perspective": "party_b",
+    }
 
 
 def test_review_job_rejects_oversized_upload(monkeypatch):

@@ -82,6 +82,8 @@ _SOURCE_LABEL = {
     SourceType.RULE: "规则库",
     SourceType.LLM: "AI 判断(需复核)",
     SourceType.HYBRID: "规则+AI",
+    SourceType.SPAN: "Span 抽取",
+    SourceType.MANUAL: "人工补充",
 }
 
 

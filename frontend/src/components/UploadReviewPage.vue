@@ -17,6 +17,26 @@
         <span>支持 PDF、DOCX、DOC、TXT</span>
       </label>
 
+      <section class="review-perspective-panel" aria-label="审查视角">
+        <div>
+          <strong>审查视角</strong>
+          <small>{{ perspectiveNote }}</small>
+        </div>
+        <div class="segmented-control compact" role="radiogroup" aria-label="审查身份选择">
+          <button
+            v-for="option in perspectiveOptions"
+            :key="option.value"
+            type="button"
+            role="radio"
+            :class="{ active: reviewPerspective === option.value }"
+            :aria-checked="reviewPerspective === option.value"
+            @click="$emit('update:reviewPerspective', option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </section>
+
       <div class="review-start-actions">
         <button class="primary-button" type="button" :disabled="!canReview || busy" @click="$emit('runReview')">同步审查</button>
         <button class="ghost-button" type="button" :disabled="!canReview || busy" @click="$emit('submitJob')">后台任务</button>
@@ -39,23 +59,36 @@
 </template>
 
 <script setup lang="ts">
-import type { ReviewJob } from "../types";
+import { computed } from "vue";
+import type { ReviewJob, ReviewPerspective } from "../types";
 
-defineProps<{
+const props = defineProps<{
   selectedFileName: string;
   canReview: boolean;
   busy: boolean;
   job: ReviewJob | null;
   modelLabel: string;
+  reviewPerspective: ReviewPerspective;
 }>();
 
 const emit = defineEmits<{
   fileSelected: [file: File | null];
+  "update:reviewPerspective": [value: ReviewPerspective];
   runReview: [];
   submitJob: [];
   refreshJob: [];
   openReport: [reportId: string];
 }>();
+
+const perspectiveOptions: Array<{ label: string; value: ReviewPerspective; note: string }> = [
+  { label: "中立", value: "neutral", note: "客观识别条款本身风险" },
+  { label: "甲方", value: "party_a", note: "把甲方视为我方" },
+  { label: "乙方", value: "party_b", note: "把乙方视为我方" },
+];
+
+const perspectiveNote = computed(
+  () => perspectiveOptions.find((option) => option.value === props.reviewPerspective)?.note ?? "",
+);
 
 function onFile(event: Event) {
   const input = event.target as HTMLInputElement;

@@ -27,6 +27,7 @@ from app.models import (
     Evidence,
     Finding,
     FindingType,
+    ReviewPerspective,
     RiskLevel,
     SourceType,
 )
@@ -38,6 +39,12 @@ from app.text_normalize import (
     parse_rate_percent,
 )
 from app.rule_version_store import RuleVersionStore
+from app.rule_metadata import (
+    applicable_contract_types,
+    rule_display_id,
+    rule_display_language,
+)
+from app.review_roles import ReviewRoleProfile, get_review_role
 
 logger = get_logger(__name__)
 
@@ -120,10 +127,12 @@ class RuleEngine:
         clauses: list[Clause],
         *,
         contract_type: str = "general_commercial",
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> list[Finding]:
         """对全文 + 条款执行全部规则,返回 Finding 列表。"""
         findings: list[Finding] = []
         seq = _Counter()
+        role = get_review_role(review_perspective)
 
         for rule in self.rules:
             if rule.get("enabled") is False:
@@ -136,7 +145,7 @@ class RuleEngine:
                 if f:
                     findings.append(f)
             elif rtype == "pattern":
-                findings.extend(self._check_pattern(rule, clauses, seq))
+                findings.extend(self._check_pattern(rule, clauses, seq, role))
             else:
                 logger.warning("未知规则类型: %s (rule=%s)", rtype, rule.get("id"))
 
@@ -147,9 +156,12 @@ class RuleEngine:
         """返回可供管理界面展示的规则元数据。"""
         out = []
         for rule in self.rules:
+            language = rule_display_language(rule)
             out.append(
                 {
                     "id": rule.get("id", ""),
+                    "display_id": rule_display_id(rule, language),
+                    "language": language,
                     "name": rule.get("name", ""),
                     "type": rule.get("type", ""),
                     "finding_type": rule.get("finding_type", ""),
@@ -169,6 +181,7 @@ class RuleEngine:
                     "exclude_contract_types": list(
                         rule.get("exclude_contract_types", []) or []
                     ),
+                    "applicable_contract_types": applicable_contract_types(rule),
                 }
             )
         return out
@@ -202,6 +215,16 @@ class RuleEngine:
             return next(item for item in self.list_rules() if item["id"] == rule_id)
         return None
 
+    def delete_rule(self, rule_id: str) -> dict | None:
+        """删除一条运行时规则。调用 save_version 后可持久化为规则版本。"""
+        for index, rule in enumerate(self.rules):
+            if rule.get("id") != rule_id:
+                continue
+            deleted = self.list_rules()[index]
+            self.rules.pop(index)
+            return deleted
+        return None
+
     def save_version(self, message: str = "") -> dict:
         """将当前运行时规则保存为一个可回滚版本。"""
         return self.version_store.save(
@@ -214,6 +237,14 @@ class RuleEngine:
     def list_versions(self) -> list[dict]:
         """列出已保存的规则版本。"""
         return self.version_store.list()
+
+    def delete_version(self, version_id: str) -> dict | None:
+        """删除某个已保存的规则版本快照。"""
+        return self.version_store.delete(version_id)
+
+    def latest_version_diff(self) -> dict:
+        """对比最新规则版本和上一规则版本。"""
+        return self.version_store.latest_diff()
 
     def rollback_version(self, version_id: str) -> dict | None:
         """把运行时规则回滚到某个已保存版本。"""
@@ -238,11 +269,17 @@ class RuleEngine:
         text: str,
         *,
         contract_type: str = "general_commercial",
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> list[Finding]:
         """用当前规则配置测试一段文本。"""
         from app.parser import split_clauses
 
-        return self.run(text, split_clauses(text), contract_type=contract_type)
+        return self.run(
+            text,
+            split_clauses(text),
+            contract_type=contract_type,
+            review_perspective=review_perspective,
+        )
 
     def _compile_rule(self, rule: dict) -> None:
         rule.pop("_compiled", None)
@@ -303,7 +340,11 @@ class RuleEngine:
     # pattern:风险模式检测
     # ------------------------------------------------------------------ #
     def _check_pattern(
-        self, rule: dict, clauses: list[Clause], seq: "_Counter"
+        self,
+        rule: dict,
+        clauses: list[Clause],
+        seq: "_Counter",
+        role: ReviewRoleProfile,
     ) -> list[Finding]:
         out: list[Finding] = []
         threshold = rule.get("threshold")
@@ -318,6 +359,9 @@ class RuleEngine:
             # matched = (原文命中片段, 规范化命中片段)。数值判断用规范化片段,
             # 展示/引用用原文片段,保证报告忠实于合同原文。
             orig_text, norm_text = matched
+            impacted_side = _party_impact_side(f"{orig_text}。{clause.text}", role)
+            if not _role_allows_pattern_hit(rule, role, impacted_side):
+                continue
 
             # 若配置了数值阈值,做进一步判断(如付款周期 > 60 天才算风险)
             if threshold is not None:
@@ -355,6 +399,12 @@ class RuleEngine:
                         reference=rule.get("reference"),
                         quote=_snippet(orig_text, limit=120),
                     ),
+                    metadata={
+                        "review_role": role.role_code,
+                        "role_label": role.label,
+                        "impacted_side": impacted_side,
+                        "role_adjusted": role.perspective != ReviewPerspective.NEUTRAL,
+                    },
                 )
             )
         return out
@@ -452,6 +502,56 @@ def _rule_applies_to_contract(rule: dict, contract_type: str) -> bool:
     if not scopes:
         return True
     return contract_type in scopes or "all" in scopes
+
+
+def _role_allows_pattern_hit(
+    rule: dict,
+    role: ReviewRoleProfile,
+    impacted_side: str | None,
+) -> bool:
+    if role.perspective == ReviewPerspective.NEUTRAL:
+        return True
+    finding_type = str(rule.get("finding_type", ""))
+    if finding_type != FindingType.UNFAVORABLE.value:
+        return True
+    if impacted_side is None:
+        return True
+    return impacted_side == "self"
+
+
+def _party_impact_side(text: str, role: ReviewRoleProfile) -> str | None:
+    """Return whether a party-specific clause likely hurts self or counterparty.
+
+    The heuristic is intentionally narrow: it only classifies explicit clauses
+    that grant one party unilateral rights or impose clear obligations/liability
+    on one party. Ambiguous or balanced wording remains visible for review.
+    """
+    if role.perspective == ReviewPerspective.NEUTRAL:
+        return None
+    norm = normalize_for_match(text)
+    self_party = _alias_regex(role.self_aliases)
+    counterparty = _alias_regex(role.counterparty_aliases)
+    right_terms = r"(?:有权|可|可以|有权单方|单方|自行|无需.*同意|不经.*同意)"
+    burden_terms = r"(?:不得|应当|应|必须|承担|赔偿|负责|保证|承诺|无权|不得单方)"
+
+    self_has_right = re.search(f"{self_party}.{{0,24}}{right_terms}", norm) is not None
+    counterparty_has_right = re.search(f"{counterparty}.{{0,24}}{right_terms}", norm) is not None
+    self_burdened = re.search(f"{self_party}.{{0,24}}{burden_terms}", norm) is not None
+    counterparty_burdened = re.search(f"{counterparty}.{{0,24}}{burden_terms}", norm) is not None
+
+    if counterparty_has_right and not self_has_right and not counterparty_burdened:
+        return "self"
+    if self_has_right and not counterparty_has_right and not self_burdened:
+        return "counterparty"
+    if self_burdened and not counterparty_burdened and not self_has_right:
+        return "self"
+    if counterparty_burdened and not self_burdened and not counterparty_has_right:
+        return "counterparty"
+    return None
+
+
+def _alias_regex(aliases: tuple[str, ...]) -> str:
+    return "(?:" + "|".join(re.escape(alias) for alias in aliases) + ")"
 
 
 def _fmt_num(value: float) -> str:

@@ -242,6 +242,56 @@ def test_api_appends_clause_for_missing_clause_finding(monkeypatch):
     assert data["findings"][0]["metadata"]["modified_clause"]["clause_id"] == "__append__"
 
 
+def test_api_adds_manual_finding_and_updates_summary(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-manual-finding")
+    report.clauses = [
+        Clause(
+            id="c-001",
+            index=1,
+            text="甲方可随时暂停付款。",
+            char_start=0,
+            char_end=10,
+        )
+    ]
+    store.save_report(report)
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    client = TestClient(api.app)
+
+    resp = client.post(
+        "/report/rpt-manual-finding/findings",
+        json={
+            "title": "人工补充付款风险",
+            "detail": "审查未识别出甲方可随时暂停付款的风险。",
+            "suggestion": "限定暂停付款的触发条件和通知期限。",
+            "risk_level": "medium",
+            "finding_type": "unfavorable",
+            "clause_id": "c-001",
+            "quote": "甲方可随时暂停付款",
+        },
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    manual = data["findings"][-1]
+    assert manual["title"] == "人工补充付款风险"
+    assert manual["review_status"] == "confirmed"
+    assert manual["evidence"]["source_type"] == "manual"
+    assert manual["clause_id"] == "c-001"
+    assert data["summary"]["total"] == 2
+    assert data["summary"]["medium"] == 1
+    assert store.logs[-1].action == "finding.manual_create"
+
+    bad = client.post(
+        "/report/rpt-manual-finding/findings",
+        json={"title": "无效", "detail": "无效", "clause_id": "c-missing"},
+    )
+    assert bad.status_code == 404
+
+
 def test_review_job_success(monkeypatch):
     import app.api as api
 
@@ -250,7 +300,13 @@ def test_review_job_success(monkeypatch):
     monkeypatch.setattr(settings, "app_api_key", "")
     api_state.JOBS.clear()
 
-    def fake_review(data: bytes, filename: str, *, use_span_extraction: bool = False) -> ReviewReport:
+    def fake_review(
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: str = "neutral",
+    ) -> ReviewReport:
         return _report("rpt-job-ok")
 
     monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
@@ -278,7 +334,13 @@ def test_review_job_failure(monkeypatch):
     monkeypatch.setattr(settings, "app_api_key", "")
     api_state.JOBS.clear()
 
-    def boom(data: bytes, filename: str, *, use_span_extraction: bool = False):
+    def boom(
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: str = "neutral",
+    ):
         raise RuntimeError("bad contract")
 
     monkeypatch.setattr(_deps.get_agent(), "review", boom)
@@ -314,8 +376,15 @@ def test_review_endpoint_passes_span_extraction_choice(monkeypatch):
     monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
 
-    def fake_review(data: bytes, filename: str, *, use_span_extraction: bool = False) -> ReviewReport:
+    def fake_review(
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: str = "neutral",
+    ) -> ReviewReport:
         captured["use_span_extraction"] = use_span_extraction
+        captured["review_perspective"] = review_perspective
         return _report("rpt-span-choice")
 
     monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
@@ -323,12 +392,50 @@ def test_review_endpoint_passes_span_extraction_choice(monkeypatch):
     client = TestClient(api.app)
     resp = client.post(
         "/review",
-        data={"span_extraction": "true"},
+        data={"span_extraction": "true", "review_perspective": "party_b"},
         files={"file": ("contract.txt", b"hello", "text/plain")},
     )
 
     assert resp.status_code == 200
     assert captured["use_span_extraction"] is True
+    assert captured["review_perspective"] == "party_b"
+
+
+def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    captured = {}
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    api_state.JOBS.clear()
+
+    def fake_review(
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: str = "neutral",
+    ) -> ReviewReport:
+        captured["review_perspective"] = review_perspective
+        report = _report("rpt-party-a")
+        report.review_perspective = review_perspective
+        return report
+
+    monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
+
+    client = TestClient(api.app)
+    resp = client.post(
+        "/review-jobs",
+        data={"review_perspective": "party_a"},
+        files={"file": ("contract.txt", b"hello", "text/plain")},
+    )
+
+    assert resp.status_code == 200
+    job = client.get(f"/review-jobs/{resp.json()['job_id']}").json()
+    assert job["review_perspective"] == "party_a"
+    assert captured["review_perspective"] == "party_a"
+    assert store.get_report("rpt-party-a").review_perspective == "party_a"
 
 
 def test_agent_converts_span_extraction_to_findings():
@@ -371,10 +478,10 @@ def test_agent_converts_span_extraction_to_findings():
 
 
 def test_agent_infers_dedicated_contract_types():
-    from app.agent import _infer_contract_type
+    from app.contract_taxonomy import infer_contract_type
 
-    assert _infer_contract_type("房屋租赁合同.txt", "承租人应按月支付租金。") == ("lease", "租赁合同")
-    assert _infer_contract_type("劳动合同.txt", "用人单位与劳动者约定试用期和工资。") == ("labor", "劳动合同")
+    assert infer_contract_type("房屋租赁合同.txt", "承租人应按月支付租金。") == ("lease", "租赁合同")
+    assert infer_contract_type("劳动合同.txt", "用人单位与劳动者约定试用期和工资。") == ("labor", "劳动合同")
 
 
 def test_agent_suppresses_low_confidence_span_findings(monkeypatch):
@@ -450,6 +557,11 @@ def test_rule_management_endpoints(monkeypatch):
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
 
+    contract_types = client.get("/contract-types")
+    assert contract_types.status_code == 200
+    assert contract_types.json()[0] == {"value": "all", "label": "全部合同"}
+    assert {"value": "lease", "label": "租赁合同"} in contract_types.json()
+
     rules = client.get("/rules")
     assert rules.status_code == 200
     first_rule = rules.json()[0]
@@ -465,6 +577,225 @@ def test_rule_management_endpoints(monkeypatch):
     test_resp = client.post("/rules/test", json={"text": "应在三十日内付款，逾期每日支付违约金。"})
     assert test_resp.status_code == 200
     assert isinstance(test_resp.json(), list)
+
+
+def test_rule_version_can_be_deleted(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    import app.api as api
+    from app import dependencies
+    from app.rule_engine import RuleEngine
+
+    monkeypatch.setattr(settings, "app_api_key", "")
+    (tmp_path / "patterns.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-DELETE-VERSION
+    name: 删除版本测试
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of: ["测试"]
+    reference: "测试"
+    suggestion: "测试"
+""",
+        encoding="utf-8",
+    )
+    dependencies.set_agent_override(SimpleNamespace(rule_engine=RuleEngine(tmp_path)))
+    client = TestClient(api.app)
+
+    saved = client.post("/rules/versions", json={"message": "待删除版本"})
+    assert saved.status_code == 200
+    version_id = saved.json()["version_id"]
+    assert any(item["version_id"] == version_id for item in client.get("/rules/versions").json())
+
+    deleted = client.delete(f"/rules/versions/{version_id}")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"status": "deleted", "version_id": version_id}
+    assert all(item["version_id"] != version_id for item in client.get("/rules/versions").json())
+    assert client.delete(f"/rules/versions/{version_id}").status_code == 404
+
+
+def test_latest_rule_version_diff_highlights_changes(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    import app.api as api
+    from app import dependencies
+    from app.rule_engine import RuleEngine
+
+    monkeypatch.setattr(settings, "app_api_key", "")
+    (tmp_path / "patterns.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-KEEP
+    name: 保留规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of: ["旧模式"]
+    reference: "测试"
+    suggestion: "旧建议"
+  - id: R-REMOVE
+    name: 待删除规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of: ["删除"]
+    reference: "测试"
+    suggestion: "删除"
+""",
+        encoding="utf-8",
+    )
+    engine = RuleEngine(tmp_path)
+    dependencies.set_agent_override(SimpleNamespace(rule_engine=engine))
+    client = TestClient(api.app)
+
+    first = client.post("/rules/versions", json={"message": "base"})
+    assert first.status_code == 200
+    assert client.patch("/rules/R-KEEP", json={"suggestion": "新建议"}).status_code == 200
+    assert client.delete("/rules/R-REMOVE").status_code == 200
+    engine.rules.append(
+        {
+            "id": "R-ADD",
+            "name": "新增规则",
+            "type": "pattern",
+            "finding_type": "risky_clause",
+            "risk_level": "medium",
+            "any_of": ["新增"],
+            "reference": "测试",
+            "suggestion": "新增",
+        }
+    )
+    engine._compile_rule(engine.rules[-1])
+    second = client.post("/rules/versions", json={"message": "target"})
+    assert second.status_code == 200
+
+    diff = client.get("/rules/versions/latest-diff")
+
+    assert diff.status_code == 200
+    data = diff.json()
+    assert data["base_version_id"] == first.json()["version_id"]
+    assert data["target_version_id"] == second.json()["version_id"]
+    assert data["summary"] == {"added": 1, "removed": 1, "modified": 1}
+    assert data["added"][0]["rule_id"] == "R-ADD"
+    assert data["removed"][0]["rule_id"] == "R-REMOVE"
+    assert data["modified"][0]["rule_id"] == "R-KEEP"
+    assert "suggestion" in data["modified"][0]["fields"]
+
+
+def test_rule_can_be_deleted_from_runtime(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    import app.api as api
+    from app import dependencies
+    from app.rule_engine import RuleEngine
+
+    monkeypatch.setattr(settings, "app_api_key", "")
+    (tmp_path / "patterns.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-DELETE-ME
+    name: 待删除规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of: ["删除命中"]
+    reference: "测试"
+    suggestion: "测试"
+  - id: R-KEEP-ME
+    name: 保留规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    any_of: ["保留命中"]
+    reference: "测试"
+    suggestion: "测试"
+""",
+        encoding="utf-8",
+    )
+    engine = RuleEngine(tmp_path)
+    dependencies.set_agent_override(SimpleNamespace(rule_engine=engine))
+    client = TestClient(api.app)
+
+    deleted = client.delete("/rules/R-DELETE-ME")
+
+    assert deleted.status_code == 200
+    assert deleted.json() == {"status": "deleted", "rule_id": "R-DELETE-ME"}
+    rule_ids = {item["id"] for item in client.get("/rules").json()}
+    assert "R-DELETE-ME" not in rule_ids
+    assert "R-KEEP-ME" in rule_ids
+    assert client.delete("/rules/R-DELETE-ME").status_code == 404
+
+
+def test_rule_test_endpoint_respects_contract_type(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    import app.api as api
+    from app import dependencies
+    from app.rule_engine import RuleEngine
+
+    monkeypatch.setattr(settings, "app_api_key", "")
+    (tmp_path / "patterns.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-LEASE-RENT
+    name: 租金规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    contract_types: ["lease"]
+    any_of: ["租金"]
+    reference: "测试"
+    suggestion: "检查租金"
+  - id: R-GENERAL-RENT
+    name: 通用租金提示
+    type: pattern
+    finding_type: risky_clause
+    risk_level: low
+    exclude_contract_types: ["lease"]
+    any_of: ["租金"]
+    reference: "测试"
+    suggestion: "通用检查"
+""",
+        encoding="utf-8",
+    )
+    dependencies.set_agent_override(SimpleNamespace(rule_engine=RuleEngine(tmp_path)))
+    client = TestClient(api.app)
+
+    lease_resp = client.post(
+        "/rules/test",
+        json={"text": "承租人应按月支付租金。", "contract_type": "lease"},
+    )
+    assert lease_resp.status_code == 200
+    assert {item["evidence"]["rule_id"] for item in lease_resp.json()} == {"R-LEASE-RENT"}
+
+    general_resp = client.post(
+        "/rules/test",
+        json={"text": "双方约定支付租金。", "contract_type": "general_commercial"},
+    )
+    assert general_resp.status_code == 200
+    assert {item["evidence"]["rule_id"] for item in general_resp.json()} == {"R-GENERAL-RENT"}
+
+    auto_resp = client.post(
+        "/rules/test",
+        json={"text": "承租人应按月支付租金。", "contract_type": "auto"},
+    )
+    assert auto_resp.status_code == 200
+    assert {item["evidence"]["rule_id"] for item in auto_resp.json()} == {"R-LEASE-RENT"}
+
+    bad_resp = client.post(
+        "/rules/test",
+        json={"text": "租金", "contract_type": "unknown_type"},
+    )
+    assert bad_resp.status_code == 400
 
 
 def test_evaluation_summary_endpoint(monkeypatch):
@@ -501,22 +832,480 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
             "name": "真实样本",
             "text": "联系人13812345678，甲方应在收到发票后90日内付款。",
             "expected_rule_ids": ["R-PATTERN-PAYMENT-CYCLE"],
-            "must_not_hit": [],
+            "must_not_hit": ["R-PATTERN-UNLIMITED-LIABILITY"],
             "source_label": "pilot",
         },
     )
     assert created.status_code == 200
     assert "[手机号]" in created.json()["redacted_text"]
+    assert created.json()["must_not_hit"] == ["R-PATTERN-UNLIMITED-LIABILITY"]
 
     summary = client.get("/evaluation/real-samples/summary")
     assert summary.status_code == 200
     assert summary.json()["cases"] == 1
     assert summary.json()["missed"] == 0
+    assert summary.json()["violations"] == 0
+    assert summary.json()["results"][0]["file"] == created.json()["sample_id"]
+
+    updated = client.patch(
+        f"/evaluation/real-samples/{created.json()['sample_id']}",
+        json={
+            "name": "真实样本-已编辑",
+            "text": "联系人13900001111，乙方承担无限连带责任。",
+            "expected_rule_ids": ["R-PATTERN-UNLIMITED-LIABILITY"],
+            "must_not_hit": ["R-PATTERN-PAYMENT-CYCLE"],
+            "source_label": "pilot-edited",
+        },
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "真实样本-已编辑"
+    assert updated.json()["source_label"] == "pilot-edited"
+    assert "[手机号]" in updated.json()["redacted_text"]
+    assert updated.json()["expected_rule_ids"] == ["R-PATTERN-UNLIMITED-LIABILITY"]
+    assert updated.json()["must_not_hit"] == ["R-PATTERN-PAYMENT-CYCLE"]
+
+    deleted = client.delete(f"/evaluation/real-samples/{created.json()['sample_id']}")
+    assert deleted.status_code == 200
+    assert client.get("/evaluation/real-samples").json() == []
+    missing = client.delete(f"/evaluation/real-samples/{created.json()['sample_id']}")
+    assert missing.status_code == 404
 
     feedback = client.get("/feedback/summary")
     assert feedback.status_code == 200
     assert feedback.json()["reports"] == 1
     assert feedback.json()["confirmed"] == 1
+
+
+def test_rule_improvements_rank_actionable_feedback(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    noisy_report = _report("rpt-feedback-noisy")
+    noisy_report.findings = [
+        Finding(
+            id="f-noisy-dismissed-1",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="付款周期过长",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-NOISY"),
+            review_status=ReviewStatus.DISMISSED,
+        ),
+        Finding(
+            id="f-noisy-dismissed-2",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="付款周期过长",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-NOISY"),
+            review_status=ReviewStatus.DISMISSED,
+        ),
+        Finding(
+            id="f-noisy-confirmed",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="付款周期过长",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-NOISY"),
+            review_status=ReviewStatus.CONFIRMED,
+        ),
+    ]
+    noisy_report.summary = RiskSummary.from_findings(noisy_report.findings)
+
+    effective_report = _report("rpt-feedback-effective")
+    effective_report.findings = [
+        Finding(
+            id="f-effective-confirmed",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.HIGH,
+            title="责任上限缺失",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-EFFECTIVE"),
+            review_status=ReviewStatus.CONFIRMED,
+        ),
+        Finding(
+            id="f-effective-resolved",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.HIGH,
+            title="责任上限缺失",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-EFFECTIVE"),
+            review_status=ReviewStatus.RESOLVED,
+        ),
+    ]
+    effective_report.summary = RiskSummary.from_findings(effective_report.findings)
+    store.save_report(noisy_report)
+    store.save_report(effective_report)
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+
+    client = TestClient(api.app)
+    resp = client.get("/feedback/rule-improvements")
+
+    assert resp.status_code == 200
+    items = resp.json()
+    assert items[0]["rule_id"] == "R-NOISY"
+    assert items[0]["priority"] == "high"
+    assert items[0]["action"] == "narrow"
+    assert items[0]["total"] == 3
+    assert items[0]["dismissed_rate"] == 0.67
+    assert "收窄" in items[0]["recommendation"]
+    assert items[1]["rule_id"] == "R-EFFECTIVE"
+    assert items[1]["action"] == "promote"
+    assert items[1]["confirmed_rate"] == 1.0
+
+
+def test_rule_feedback_converts_to_real_sample_and_candidate(monkeypatch, tmp_path: Path):
+    import app.api as api
+    import app.evaluation as eval_module
+
+    store = _MemoryStore()
+    report = _report("rpt-feedback-convert")
+    report.full_text = "甲方应在收到发票后90日内付款。乙方应在3日内交付。"
+    report.clauses = [
+        Clause(
+            id="c-001",
+            index=1,
+            text="甲方应在收到发票后90日内付款。",
+            char_start=0,
+            char_end=17,
+        ),
+        Clause(
+            id="c-002",
+            index=2,
+            text="乙方应在3日内交付。",
+            char_start=18,
+            char_end=28,
+        ),
+    ]
+    report.findings = [
+        Finding(
+            id="f-promote-1",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="付款周期过长",
+            detail="测试。",
+            suggestion="修改。",
+            clause_id="c-001",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-FEEDBACK-PROMOTE"),
+            review_status=ReviewStatus.CONFIRMED,
+        ),
+        Finding(
+            id="f-promote-2",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="付款周期过长",
+            detail="测试。",
+            suggestion="修改。",
+            clause_id="c-001",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-FEEDBACK-PROMOTE"),
+            review_status=ReviewStatus.RESOLVED,
+        ),
+        Finding(
+            id="f-narrow-1",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.LOW,
+            title="交付周期误报",
+            detail="测试。",
+            suggestion="修改。",
+            clause_id="c-002",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-FEEDBACK-NARROW"),
+            review_status=ReviewStatus.DISMISSED,
+        ),
+        Finding(
+            id="f-narrow-2",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.LOW,
+            title="交付周期误报",
+            detail="测试。",
+            suggestion="修改。",
+            clause_id="c-002",
+            evidence=Evidence(source_type=SourceType.RULE, rule_id="R-FEEDBACK-NARROW"),
+            review_status=ReviewStatus.DISMISSED,
+        ),
+    ]
+    report.summary = RiskSummary.from_findings(report.findings)
+    store.save_report(report)
+
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
+    monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: tmp_path / "rule_candidates.json")
+
+    client = TestClient(api.app)
+    sample_resp = client.post("/feedback/rule-improvements/R-FEEDBACK-PROMOTE/real-sample")
+    assert sample_resp.status_code == 200
+    sample = sample_resp.json()
+    assert sample["expected_rule_ids"] == ["R-FEEDBACK-PROMOTE"]
+    assert sample["must_not_hit"] == []
+    assert "90日内付款" in sample["redacted_text"]
+
+    candidate_resp = client.post("/feedback/rule-improvements/R-FEEDBACK-NARROW/rule-candidate")
+    assert candidate_resp.status_code == 200
+    candidate = candidate_resp.json()
+    assert candidate["rule_id"] == "R-FEEDBACK-NARROW"
+    assert candidate["action"] == "narrow"
+    assert candidate["examples"] == ["乙方应在3日内交付。"]
+    assert eval_module.load_rule_candidates()[0]["candidate_id"] == candidate["candidate_id"]
+
+    narrow_sample = client.post("/feedback/rule-improvements/R-FEEDBACK-NARROW/real-sample")
+    assert narrow_sample.status_code == 200
+    assert narrow_sample.json()["expected_rule_ids"] == []
+    assert narrow_sample.json()["must_not_hit"] == ["R-FEEDBACK-NARROW"]
+
+
+def test_rule_feedback_real_sample_requires_actionable_examples(monkeypatch, tmp_path: Path):
+    import app.api as api
+    import app.evaluation as eval_module
+
+    store = _MemoryStore()
+    report = _report("rpt-feedback-pending")
+    report.findings[0].evidence.rule_id = "R-FEEDBACK-PENDING"
+    report.findings[0].review_status = ReviewStatus.PENDING
+    store.save_report(report)
+
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
+
+    client = TestClient(api.app)
+    resp = client.post("/feedback/rule-improvements/R-FEEDBACK-PENDING/real-sample")
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "没有可沉淀的人工反馈片段"
+
+
+def test_rule_candidates_endpoint_lists_generated_candidates(monkeypatch, tmp_path: Path):
+    import app.api as api
+    import app.evaluation as eval_module
+
+    candidates_path = tmp_path / "rule_candidates.json"
+    candidates_path.write_text(
+        """
+[
+  {
+    "candidate_id": "cand-old",
+    "rule_id": "R-OLD",
+    "title": "旧候选",
+    "action": "observe",
+    "priority": "low",
+    "recommendation": "继续观察",
+    "examples": [],
+    "status": "open",
+    "created_at": "2026-07-06T00:00:00+00:00"
+  },
+  {
+    "candidate_id": "cand-new",
+    "rule_id": "R-NEW",
+    "title": "新候选",
+    "action": "promote",
+    "priority": "high",
+    "recommendation": "沉淀样本",
+    "examples": ["样例"],
+    "status": "open",
+    "created_at": "2026-07-06T01:00:00+00:00"
+  },
+  {
+    "candidate_id": "cand-done",
+    "rule_id": "R-DONE",
+    "title": "已处理候选",
+    "action": "narrow",
+    "priority": "medium",
+    "recommendation": "已采纳",
+    "examples": ["历史样例"],
+    "status": "accepted",
+    "created_at": "2026-07-06T02:00:00+00:00"
+  }
+]
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
+    monkeypatch.setattr(settings, "app_api_key", "")
+
+    client = TestClient(api.app)
+    resp = client.get("/feedback/rule-candidates")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert [item["candidate_id"] for item in data] == ["cand-new", "cand-old"]
+    assert data[0]["examples"] == ["样例"]
+
+    history = client.get("/feedback/rule-candidates?status=all")
+    assert history.status_code == 200
+    assert [item["candidate_id"] for item in history.json()] == ["cand-done", "cand-new", "cand-old"]
+
+
+def test_rule_candidate_accept_updates_rule_and_saves_version(monkeypatch, tmp_path: Path):
+    from types import SimpleNamespace
+
+    import app.api as api
+    import app.evaluation as eval_module
+    from app.rule_engine import RuleEngine
+
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "patterns.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-FEEDBACK-NARROW
+    name: 误报规则
+    type: pattern
+    finding_type: risky_clause
+    risk_level: medium
+    any_of: ["交付"]
+    none_of: []
+    reference: "测试"
+    suggestion: "检查交付周期"
+""",
+        encoding="utf-8",
+    )
+    candidates_path = tmp_path / "rule_candidates.json"
+    candidates_path.write_text(
+        """
+[
+  {
+    "candidate_id": "cand-narrow",
+    "rule_id": "R-FEEDBACK-NARROW",
+    "title": "误报规则",
+    "action": "narrow",
+    "priority": "high",
+    "recommendation": "收窄误报",
+    "examples": ["乙方应在3日内交付。"],
+    "status": "open",
+    "created_at": "2026-07-06T01:00:00+00:00"
+  }
+]
+""",
+        encoding="utf-8",
+    )
+
+    engine = RuleEngine(rules_dir)
+    monkeypatch.setattr(_deps, "_agent_override", SimpleNamespace(rule_engine=engine))
+    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
+
+    client = TestClient(api.app)
+    resp = client.post("/feedback/rule-candidates/cand-narrow/accept")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["candidate"]["status"] == "accepted"
+    assert data["version"]["version_id"]
+    updated = {rule["id"]: rule for rule in engine.list_rules()}["R-FEEDBACK-NARROW"]
+    assert updated["none_of"]
+    assert "cand-narrow" in updated["suggestion"]
+    assert eval_module.load_rule_candidates()[0]["status"] == "accepted"
+    assert client.get("/feedback/rule-candidates").json() == []
+    assert client.get("/feedback/rule-candidates?status=all").json()[0]["candidate_id"] == "cand-narrow"
+
+
+def test_rule_candidate_accept_narrow_presence_lowers_risk(monkeypatch, tmp_path: Path):
+    # presence 规则匹配不读 none_of,收窄误报应降一档风险等级而非写死字段。
+    from types import SimpleNamespace
+
+    import app.api as api
+    import app.evaluation as eval_module
+    from app.rule_engine import RuleEngine
+
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "presence.yaml").write_text(
+        """
+version: "test"
+contract_type: "测试规则"
+rules:
+  - id: R-PRESENCE-NARROW
+    name: 缺少测试条款
+    type: presence
+    finding_type: missing_clause
+    risk_level: high
+    keywords: ["测试条款"]
+    reference: "测试"
+    suggestion: "补充测试条款"
+""",
+        encoding="utf-8",
+    )
+    candidates_path = tmp_path / "rule_candidates.json"
+    candidates_path.write_text(
+        """
+[
+  {
+    "candidate_id": "cand-presence",
+    "rule_id": "R-PRESENCE-NARROW",
+    "title": "缺少测试条款",
+    "action": "narrow",
+    "priority": "high",
+    "recommendation": "忽略占比较高，建议收窄触发条件或降低风险等级",
+    "examples": ["未检测到「缺少测试条款」相关内容,该合同可能缺失此必备条款。"],
+    "status": "open",
+    "created_at": "2026-07-06T01:00:00+00:00"
+  }
+]
+""",
+        encoding="utf-8",
+    )
+
+    engine = RuleEngine(rules_dir)
+    monkeypatch.setattr(_deps, "_agent_override", SimpleNamespace(rule_engine=engine))
+    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
+
+    client = TestClient(api.app)
+    resp = client.post("/feedback/rule-candidates/cand-presence/accept")
+
+    assert resp.status_code == 200
+    updated = {rule["id"]: rule for rule in engine.list_rules()}["R-PRESENCE-NARROW"]
+    # 风险等级降一档:high -> medium
+    assert updated["risk_level"] == "medium"
+    # 模板文案不应污染 none_of(presence 收窄不写 none_of)
+    assert updated["none_of"] == []
+    assert "cand-presence" in updated["suggestion"]
+
+
+def test_rule_candidate_reject_marks_candidate(monkeypatch, tmp_path: Path):
+    import app.api as api
+    import app.evaluation as eval_module
+
+    candidates_path = tmp_path / "rule_candidates.json"
+    candidates_path.write_text(
+        """
+[
+  {
+    "candidate_id": "cand-reject",
+    "rule_id": "R-TEST",
+    "title": "待驳回",
+    "action": "observe",
+    "priority": "low",
+    "recommendation": "继续观察",
+    "examples": [],
+    "status": "open",
+    "created_at": "2026-07-06T01:00:00+00:00"
+  }
+]
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
+
+    client = TestClient(api.app)
+    resp = client.post("/feedback/rule-candidates/cand-reject/reject")
+
+    assert resp.status_code == 200
+    assert resp.json()["candidate"]["status"] == "rejected"
+    assert eval_module.load_rule_candidates()[0]["status"] == "rejected"
+    assert client.get("/feedback/rule-candidates").json() == []
 
 
 def test_rule_engine_loads_rule_directory(tmp_path: Path):
@@ -549,9 +1338,19 @@ rules:
     type: pattern
     finding_type: ambiguous
     risk_level: low
+    exclude_contract_types: ["lease"]
     any_of: ["尽快"]
     reference: "测试"
     suggestion: "明确时间"
+  - id: R-CUAD-DOCUMENT-NAME
+    name: CUAD Document Name
+    type: pattern
+    finding_type: sensitive
+    risk_level: info
+    contract_types: ["technical_service"]
+    any_of: ["Agreement"]
+    reference: "CUAD"
+    suggestion: "Review document name"
 """,
         encoding="utf-8",
     )
@@ -560,6 +1359,35 @@ rules:
     findings = engine.run("请尽快交付。", split_clauses("请尽快交付。"))
     rule_ids = {f.evidence.rule_id for f in findings}
     assert rule_ids == {"R-NEED-PARTIES", "R-VAGUE"}
+
+    listed = {rule["id"]: rule for rule in engine.list_rules()}
+    assert listed["R-NEED-PARTIES"]["language"] == "zh"
+    assert listed["R-NEED-PARTIES"]["display_id"] == "缺少当事人"
+    assert listed["R-CUAD-DOCUMENT-NAME"]["language"] == "en"
+    assert listed["R-CUAD-DOCUMENT-NAME"]["display_id"] == "CUAD-DOCUMENT-NAME"
+    assert "lease" in listed["R-NEED-PARTIES"]["applicable_contract_types"]
+    assert "lease" not in listed["R-VAGUE"]["applicable_contract_types"]
+    assert listed["R-CUAD-DOCUMENT-NAME"]["applicable_contract_types"] == [
+        "technical_service"
+    ]
+
+
+def test_contract_taxonomy_and_rule_metadata_are_separate_layers():
+    from app.contract_taxonomy import infer_contract_type
+    from app.rule_metadata import applicable_contract_types, rule_display_id
+
+    code, label = infer_contract_type(
+        "商业办公楼房屋租赁合同.txt",
+        "出租人向承租人出租房屋，承租人按月支付租金。",
+    )
+    assert (code, label) == ("lease", "租赁合同")
+
+    assert rule_display_id({"id": "R-PATTERN-AUTO-RENEW", "name": "自动续约条款"}) == "自动续约条款"
+    assert rule_display_id({"id": "R-CUAD-DOCUMENT-NAME", "name": "CUAD Document Name"}) == "CUAD-DOCUMENT-NAME"
+    assert "lease" not in applicable_contract_types({"exclude_contract_types": ["lease"]})
+    assert applicable_contract_types({"contract_types": ["technical_service"]}) == [
+        "technical_service"
+    ]
 
 
 def test_llm_reviewer_caches_same_clause(monkeypatch):

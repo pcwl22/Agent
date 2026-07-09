@@ -13,7 +13,7 @@ from app.auth import require_api_key
 from app.config import settings
 from app.dependencies import get_agent, get_store
 from app.logger import get_logger
-from app.models import JobStatus, ReviewJob
+from app.models import JobStatus, ReviewJob, ReviewPerspective
 from app.upload_utils import delete_job_payload, read_contract_upload, read_job_payload, save_job_payload
 
 logger = get_logger("api")
@@ -25,6 +25,7 @@ async def create_review_job(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     span_extraction: bool = Form(default=settings.span_extraction_default_enabled),
+    review_perspective: ReviewPerspective = Form(default=ReviewPerspective.NEUTRAL),
     store: Any = Depends(get_store),
 ) -> ReviewJob:
     """创建异步审查任务。"""
@@ -35,13 +36,27 @@ async def create_review_job(
         status=JobStatus.QUEUED,
         filename=upload.filename,
         use_span_extraction=span_extraction,
+        review_perspective=review_perspective,
     )
     payload_path = save_job_payload(job.job_id, upload.filename, upload.data)
     job.payload_path = str(payload_path)
     api_state.JOBS[job.job_id] = job
     save_job(job, store=store)
-    audit("job.create", "job", job.job_id, {"filename": upload.filename}, store=store)
-    background_tasks.add_task(run_review_job, job.job_id, None, upload.filename, span_extraction)
+    audit(
+        "job.create",
+        "job",
+        job.job_id,
+        {"filename": upload.filename, "review_perspective": review_perspective.value},
+        store=store,
+    )
+    background_tasks.add_task(
+        run_review_job,
+        job.job_id,
+        None,
+        upload.filename,
+        span_extraction,
+        review_perspective,
+    )
     return job
 
 
@@ -63,6 +78,7 @@ def run_review_job(
     data: bytes | None,
     filename: str,
     span_extraction: bool = False,
+    review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
 ) -> None:
     job = api_state.JOBS.get(job_id) or load_job(job_id)
     if job is None:
@@ -74,15 +90,31 @@ def run_review_job(
     save_job(job)
     try:
         review_data = data if data is not None else read_job_payload(job.payload_path or "")
-        report = get_agent().review(review_data, filename, use_span_extraction=span_extraction)
+        perspective = job.review_perspective if job.review_perspective else ReviewPerspective(review_perspective)
+        report = get_agent().review(
+            review_data,
+            filename,
+            use_span_extraction=span_extraction,
+            review_perspective=perspective,
+        )
         save_report(report)
         job.status = JobStatus.SUCCEEDED
         job.report_id = report.report_id
         job.updated_at = datetime.now(timezone.utc)
         save_job(job)
         delete_job_payload(job.payload_path)
-        audit("job.succeeded", "job", job.job_id, {"report_id": report.report_id})
-        audit("report.create", "report", report.report_id, {"filename": filename, "job_id": job_id})
+        audit(
+            "job.succeeded",
+            "job",
+            job.job_id,
+            {"report_id": report.report_id, "review_perspective": perspective.value},
+        )
+        audit(
+            "report.create",
+            "report",
+            report.report_id,
+            {"filename": filename, "job_id": job_id, "review_perspective": perspective.value},
+        )
     except Exception as e:  # noqa: BLE001
         logger.exception("异步审查任务失败: %s", job_id)
         job.status = JobStatus.FAILED
@@ -101,6 +133,6 @@ def run_queued_jobs_once(limit: int = 10) -> int:
     ran = 0
     candidates = list_jobs(status=JobStatus.QUEUED.value) + list_jobs(status=JobStatus.RUNNING.value)
     for job in candidates[: max(0, limit)]:
-        run_review_job(job.job_id, None, job.filename, job.use_span_extraction)
+        run_review_job(job.job_id, None, job.filename, job.use_span_extraction, job.review_perspective)
         ran += 1
     return ran

@@ -4,7 +4,7 @@
 -->
 <template>
   <section class="content-panel">
-    <div class="panel-head">
+    <div v-if="activeSection === 'span'" class="panel-head">
       <div>
         <h3>{{ sectionTitle }}</h3>
         <p>{{ sectionDescription }}</p>
@@ -84,7 +84,7 @@
       <div class="panel-head compact">
         <div>
           <h4>规则库管理</h4>
-          <p>按中文/英文、通用/专属和合同类型筛选运行时规则，支持启停、编辑建议和样本测试。</p>
+          <p>按中文/英文、通用/专属和合同类型筛选运行时规则，支持启停和编辑建议。</p>
         </div>
         <div class="inline-actions">
           <button class="outline-icon-button" type="button" @click="loadRules">刷新</button>
@@ -103,9 +103,9 @@
               role="radio"
               :aria-checked="ruleLanguageFilter === option.value"
               @click="ruleLanguageFilter = option.value"
-            >
-              {{ option.label }}
-            </button>
+          >
+            {{ option.label }}
+          </button>
           </div>
           <div class="rule-language-filter" role="radiogroup" aria-label="规则范围筛选">
             <button
@@ -120,14 +120,18 @@
               {{ option.label }}
             </button>
           </div>
-          <label class="rule-filter-select">
-            合同类型
-            <select v-model="ruleContractTypeFilter">
-              <option v-for="option in contractTypeOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
+          <div class="rule-type-classifier" aria-label="合同类型分类">
+            <button
+              v-for="item in contractTypeClassifications"
+              :key="item.value"
+              :class="{ active: ruleContractTypeFilter === item.value }"
+              type="button"
+              @click="ruleContractTypeFilter = item.value"
+            >
+              <span>{{ item.label }}</span>
+              <strong>{{ item.count }} 条</strong>
+            </button>
+          </div>
           <button
             v-for="rule in filteredRules"
             :key="rule.id"
@@ -135,8 +139,8 @@
             type="button"
             @click="selectedRuleId = rule.id"
           >
-            <span>{{ rule.id }} / {{ languageText(ruleLanguage(rule)) }} / {{ ruleScopeText(rule) }}</span>
-            <strong>{{ rule.name }}</strong>
+            <span>{{ ruleListMeta(rule) }}</span>
+            <strong>{{ ruleDisplayName(rule) }}</strong>
             <small>{{ categoryText(rule.type) }} / {{ contractTypeSummary(rule) }} / {{ riskText(rule.risk_level) }}</small>
           </button>
           <section v-if="!filteredRules.length" class="empty-results">当前筛选条件下暂无规则。</section>
@@ -145,8 +149,8 @@
         <div v-if="selectedRule" class="rule-editor">
           <div class="rule-editor-head">
             <div>
-              <strong>{{ selectedRule.name }}</strong>
-              <small>{{ selectedRule.id }}</small>
+              <strong>{{ ruleDisplayName(selectedRule) }}</strong>
+              <small>{{ ruleEditorMeta(selectedRule) }}</small>
             </div>
             <label class="switch-line">
               <input type="checkbox" :checked="selectedRule.enabled" @change="toggleSelectedRule" />
@@ -181,24 +185,25 @@
             <textarea :value="patternText(selectedRule)" rows="5" @change="updateSelectedPatterns"></textarea>
           </label>
           <small class="reference">当前编辑为运行时配置，不会直接写回 YAML 文件。</small>
-        </div>
-      </div>
-
-      <div class="rule-test-panel">
-        <label>
-          测试文本
-          <textarea v-model="ruleTestText" rows="5" placeholder="粘贴一段合同条款，测试当前规则库会命中哪些发现。"></textarea>
-        </label>
-        <div class="inline-actions">
-          <button class="primary-button" type="button" :disabled="!ruleTestText.trim()" @click="runRuleTest">测试规则</button>
-          <span class="model-note">{{ ruleTestResults.length }} 条命中</span>
-        </div>
-        <div class="test-result-list">
-          <article v-for="finding in ruleTestResults" :key="finding.id" class="test-result-card">
-            <strong>{{ finding.title }}</strong>
-            <small>{{ riskText(finding.risk_level) }} / {{ finding.evidence.rule_id }}</small>
-            <p>{{ finding.detail }}</p>
-          </article>
+          <section v-if="ruleEditError" class="notice error" role="alert">{{ ruleEditError }}</section>
+          <div class="rule-danger-zone">
+            <div>
+              <strong>删除规则</strong>
+              <small>从当前运行时规则库移除此规则；保存版本后可作为新版本记录，旧版本仍可回滚。</small>
+            </div>
+            <template v-if="pendingDeleteRuleId === selectedRule.id">
+              <button class="text-button danger" type="button" @click="deleteSelectedRule">确认删除</button>
+              <button class="text-button" type="button" @click="pendingDeleteRuleId = null">取消</button>
+            </template>
+            <button
+              v-else
+              class="ghost-button danger"
+              type="button"
+              @click="pendingDeleteRuleId = selectedRule.id"
+            >
+              删除规则
+            </button>
+          </div>
         </div>
       </div>
 
@@ -206,20 +211,141 @@
         <div class="rule-editor-head">
           <div>
             <strong>规则版本</strong>
-            <small>保存当前运行时配置，必要时回滚。</small>
+            <small>保存当前运行时配置，必要时回滚或删除旧版本。</small>
           </div>
           <button class="text-button" type="button" @click="loadRuleVersions">刷新版本</button>
         </div>
+        <section v-if="ruleVersionNotice" class="notice" role="status">{{ ruleVersionNotice }}</section>
+        <section v-if="ruleVersionError" class="notice error" role="alert">{{ ruleVersionError }}</section>
         <div class="test-result-list">
-          <article v-for="version in ruleVersions" :key="version.version_id" class="test-result-card">
-            <strong>{{ version.version_id }}</strong>
+          <article
+            v-for="(version, index) in ruleVersions"
+            :key="version.version_id"
+            :class="['test-result-card', 'rule-version-card', { latest: index === 0 }]"
+          >
+            <div class="rule-version-title">
+              <strong>{{ version.version_id }}</strong>
+              <span v-if="index === 0" class="status-pill succeeded">最新版本</span>
+            </div>
             <small>{{ version.rule_count }} 条规则 / {{ formatDate(version.created_at) }}</small>
             <p>{{ version.message }}</p>
-            <button class="ghost-button" type="button" @click="rollbackRuleVersion(version.version_id)">回滚到此版本</button>
+            <div
+              v-if="index === 0 && latestVersionDiff"
+              class="rule-version-diff"
+              aria-label="最新规则版本差异"
+            >
+              <div class="rule-version-diff-head">
+                <strong>与上一版本对比</strong>
+                <small v-if="latestVersionDiff.base_version_id">
+                  {{ latestVersionDiff.target_version_id }} ← {{ latestVersionDiff.base_version_id }}
+                </small>
+                <small v-else>暂无上一版本可对比</small>
+              </div>
+              <div class="sample-rule-tags">
+                <span class="diff-added">新增 {{ latestVersionDiff.summary.added }}</span>
+                <span class="diff-removed">删除 {{ latestVersionDiff.summary.removed }}</span>
+                <span class="diff-modified">修改 {{ latestVersionDiff.summary.modified }}</span>
+              </div>
+              <div
+                v-if="latestVersionDiff.added.length || latestVersionDiff.removed.length || latestVersionDiff.modified.length"
+                class="rule-version-diff-list"
+              >
+                <span v-for="rule in latestVersionDiff.added.slice(0, 4)" :key="`add-${rule.rule_id}`" class="diff-added">
+                  新增 {{ rule.name }}
+                </span>
+                <span v-for="rule in latestVersionDiff.removed.slice(0, 4)" :key="`remove-${rule.rule_id}`" class="diff-removed">
+                  删除 {{ rule.name }}
+                </span>
+                <span v-for="rule in latestVersionDiff.modified.slice(0, 4)" :key="`modify-${rule.rule_id}`" class="diff-modified">
+                  修改 {{ rule.name }}：{{ rule.fields.map(ruleFieldText).join("、") }}
+                </span>
+              </div>
+              <small v-else class="reference">最新版本与上一版本没有规则差异。</small>
+            </div>
+            <div class="rule-version-actions">
+              <button class="ghost-button" type="button" @click="rollbackRuleVersion(version.version_id)">回滚到此版本</button>
+              <template v-if="pendingDeleteRuleVersionId === version.version_id">
+                <button class="text-button danger" type="button" @click="deleteRuleVersion(version.version_id)">确认删除</button>
+                <button class="text-button" type="button" @click="pendingDeleteRuleVersionId = null">取消</button>
+              </template>
+              <button
+                v-else
+                class="text-button danger"
+                type="button"
+                @click="pendingDeleteRuleVersionId = version.version_id"
+              >
+                删除
+              </button>
+            </div>
           </article>
           <section v-if="!ruleVersions.length" class="empty-results">暂无已保存版本。</section>
         </div>
       </div>
+    </section>
+
+    <RuleTestPage
+      v-if="activeSection === 'test'"
+      :api-base="apiBase"
+      :api-key="apiKey"
+      :contract-types="contractTypes"
+      :rules="rules"
+      @refresh-rules="loadRules"
+    />
+
+    <section v-if="activeSection === 'candidates'" class="subsection-panel">
+      <div class="panel-head compact">
+        <div>
+          <h4>规则候选队列</h4>
+          <p>查看由人工反馈沉淀出的规则候选，作为后续采纳、驳回或写入正式规则库的依据。</p>
+        </div>
+        <button class="outline-icon-button" type="button" @click="loadRuleCandidates">刷新</button>
+      </div>
+      <section v-if="candidateNotice" class="notice" role="status">{{ candidateNotice }}</section>
+      <section v-if="candidateError" class="notice error" role="alert">{{ candidateError }}</section>
+
+      <div v-if="ruleCandidates.length" class="candidate-queue">
+        <article v-for="candidate in ruleCandidates" :key="candidate.candidate_id" class="candidate-card">
+          <div class="feedback-card-head">
+            <div>
+              <strong>{{ candidate.title }}</strong>
+              <small>{{ candidate.candidate_id }} / {{ candidate.rule_id }}</small>
+            </div>
+            <span :class="['feedback-priority', candidate.priority]">{{ feedbackPriorityText(candidate.priority) }}</span>
+          </div>
+          <div class="candidate-meta">
+            <span>{{ feedbackActionText(candidate.action) }}</span>
+            <span>{{ candidateStatusText(candidate.status) }}</span>
+            <span>{{ formatDate(candidate.created_at) }}</span>
+          </div>
+          <p>{{ candidate.recommendation }}</p>
+          <div v-if="candidate.examples.length" class="candidate-examples">
+            <strong>样例片段</strong>
+            <blockquote v-for="example in candidate.examples.slice(0, 3)" :key="example">
+              {{ example }}
+            </blockquote>
+          </div>
+          <section v-else class="empty-results compact">暂无样例片段。</section>
+          <div class="candidate-actions">
+            <button
+              class="primary-button"
+              type="button"
+              :disabled="candidate.status !== 'open' || candidateBusyId === candidate.candidate_id"
+              @click="acceptCandidate(candidate)"
+            >
+              采纳并更新规则
+            </button>
+            <button
+              class="ghost-button"
+              type="button"
+              :disabled="candidate.status !== 'open' || candidateBusyId === candidate.candidate_id"
+              @click="rejectCandidate(candidate)"
+            >
+              驳回
+            </button>
+          </div>
+        </article>
+      </div>
+      <section v-else class="empty-results">暂无规则候选。请先在人工反馈沉淀中点击“转规则候选”。</section>
     </section>
 
     <section v-if="activeSection === 'evaluation'" class="subsection-panel">
@@ -285,8 +411,7 @@
       </details>
     </section>
 
-    <details v-if="activeSection === 'evaluation'" class="subsection-panel fold-section">
-      <summary>真实样本验证</summary>
+    <section v-if="activeSection === 'real-samples'" class="subsection-panel">
       <div class="panel-head compact">
         <div>
           <h4>真实样本验证</h4>
@@ -294,9 +419,24 @@
         </div>
         <button class="outline-icon-button" type="button" @click="loadRealSamples">刷新</button>
       </div>
+      <section v-if="realSampleError" class="notice error" role="alert">{{ realSampleError }}</section>
 
       <div class="real-sample-grid">
         <div class="rule-test-panel">
+          <div class="rule-editor-head">
+            <div>
+              <strong>{{ editingRealSampleId ? "编辑真实样本" : "登记真实样本" }}</strong>
+              <small>{{ editingRealSampleId ? "保存后会重新脱敏并刷新验证结果。" : "新增样本会写入真实样本集。" }}</small>
+            </div>
+            <button
+              v-if="editingRealSampleId"
+              class="text-button"
+              type="button"
+              @click="resetRealSampleForm"
+            >
+              取消编辑
+            </button>
+          </div>
           <label>
             样本名称
             <input v-model="realSampleName" placeholder="例如：技术服务合同 / 付款条款" />
@@ -308,7 +448,7 @@
           <div class="rule-pick-panel">
             <div>
               <strong>期望命中规则</strong>
-              <small>选择中文或英文规则名称，系统会自动提交内部规则 ID。</small>
+              <small>选择应命中的规则标识，用于验证召回。</small>
             </div>
             <div class="rule-language-filter" role="radiogroup" aria-label="期望规则语言筛选">
               <button
@@ -331,15 +471,44 @@
                   @change="toggleExpectedRule(rule.id, ($event.target as HTMLInputElement).checked)"
                 />
                 <span>
-                  <strong>{{ rule.name }}</strong>
-                  <small>{{ riskText(rule.risk_level) }} / {{ rule.id }}</small>
+                  <strong>{{ ruleDisplayName(rule) }}</strong>
+                  <small>{{ expectedRuleMeta(rule) }}</small>
                 </span>
               </label>
             </div>
           </div>
-          <button class="primary-button" type="button" :disabled="!realSampleText.trim()" @click="createRealSample">
-            登记样本
-          </button>
+          <div class="rule-pick-panel">
+            <div>
+              <strong>不应命中规则</strong>
+              <small>选择真实样本中不该触发的规则，用于压制误报。</small>
+            </div>
+            <div class="rule-pick-list compact">
+              <label v-for="rule in filteredExpectedRules" :key="`must-not-${rule.id}`" class="rule-pick-item">
+                <input
+                  type="checkbox"
+                  :checked="realSampleMustNotIds.includes(rule.id)"
+                  @change="toggleMustNotRule(rule.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span>
+                  <strong>{{ ruleDisplayName(rule) }}</strong>
+                  <small>{{ expectedRuleMeta(rule) }}</small>
+                </span>
+              </label>
+            </div>
+          </div>
+          <div class="inline-actions">
+            <button class="primary-button" type="button" :disabled="!realSampleText.trim()" @click="saveRealSample">
+              {{ editingRealSampleId ? "保存样本" : "登记样本" }}
+            </button>
+            <button
+              v-if="editingRealSampleId"
+              class="ghost-button"
+              type="button"
+              @click="resetRealSampleForm"
+            >
+              取消
+            </button>
+          </div>
         </div>
 
         <div class="rule-test-panel">
@@ -356,19 +525,52 @@
             </article>
           </div>
           <div class="test-result-list">
-            <article v-for="sample in realSamples" :key="sample.sample_id" class="test-result-card">
-              <strong>{{ sample.name }}</strong>
-              <small>{{ sample.source_label }} / {{ formatDate(sample.created_at) }}</small>
-              <p>{{ sample.redacted_text.slice(0, 140) }}{{ sample.redacted_text.length > 140 ? "..." : "" }}</p>
+            <article v-for="item in realSampleCards" :key="item.sample.sample_id" class="test-result-card sample-result-card">
+              <div class="sample-result-head">
+                <strong>{{ item.sample.name }}</strong>
+                <span
+                  v-if="item.result"
+                  :class="['status-pill', item.result.passed ? 'succeeded' : 'failed']"
+                >
+                  {{ item.result.passed ? "通过" : "失败" }}
+                </span>
+              </div>
+              <small>
+                {{ item.sample.source_label }} / {{ formatDate(item.sample.created_at) }}
+                <template v-if="item.result">
+                  / recall {{ formatPercent(item.result.recall) }}
+                </template>
+              </small>
+              <p>{{ item.sample.redacted_text.slice(0, 140) }}{{ item.sample.redacted_text.length > 140 ? "..." : "" }}</p>
+              <div class="sample-rule-tags">
+                <span>期望 {{ item.sample.expected_rule_ids.length }}</span>
+                <span>禁止 {{ item.sample.must_not_hit.length }}</span>
+                <span v-if="item.result">漏报 {{ item.result.missed.length }}</span>
+                <span v-if="item.result">违规 {{ item.result.violations.length }}</span>
+                <span v-if="item.result">未标注 {{ item.result.unexpected.length }}</span>
+              </div>
+              <div v-if="item.result && !item.result.passed" class="sample-result-detail">
+                <small v-if="item.result.missed.length">漏报：{{ item.result.missed.map(ruleIdentifierText).join("、") }}</small>
+                <small v-if="item.result.violations.length">违规：{{ item.result.violations.map(ruleIdentifierText).join("、") }}</small>
+              </div>
+              <div class="sample-card-actions">
+                <template v-if="pendingDeleteRealSampleId === item.sample.sample_id">
+                  <button class="text-button danger" type="button" @click="deleteRealSample(item.sample.sample_id)">确认删除</button>
+                  <button class="text-button" type="button" @click="pendingDeleteRealSampleId = null">取消</button>
+                </template>
+                <template v-else>
+                  <button class="text-button" type="button" @click="editRealSample(item.sample)">编辑</button>
+                  <button class="text-button danger" type="button" @click="pendingDeleteRealSampleId = item.sample.sample_id">删除</button>
+                </template>
+              </div>
             </article>
             <section v-if="!realSamples.length" class="empty-results">暂无真实样本。</section>
           </div>
         </div>
       </div>
-    </details>
+    </section>
 
-    <details v-if="activeSection === 'evaluation'" class="subsection-panel fold-section">
-      <summary>人工反馈沉淀</summary>
+    <section v-if="activeSection === 'feedback'" class="subsection-panel">
       <div class="panel-head compact">
         <div>
           <h4>人工反馈沉淀</h4>
@@ -376,6 +578,8 @@
         </div>
         <button class="outline-icon-button" type="button" @click="loadFeedbackSummary">刷新</button>
       </div>
+      <section v-if="feedbackNotice" class="notice" role="status">{{ feedbackNotice }}</section>
+      <section v-if="feedbackError" class="notice error" role="alert">{{ feedbackError }}</section>
 
       <div v-if="feedbackSummary" class="evaluation-grid">
         <article class="mini-metric">
@@ -384,38 +588,77 @@
           <small>{{ feedbackSummary.reports }} 份报告</small>
         </article>
         <article class="mini-metric">
-          <span>修改 / 忽略</span>
-          <strong>{{ feedbackSummary.confirmed }} / {{ feedbackSummary.dismissed }}</strong>
-          <small>人工复核结果</small>
+          <span>待复核</span>
+          <strong>{{ feedbackSummary.pending }}</strong>
+          <small>需继续沉淀的人工判断</small>
+        </article>
+        <article class="mini-metric">
+          <span>规则反馈</span>
+          <strong>{{ feedbackSummary.rule_confirmed }} / {{ feedbackSummary.rule_dismissed }}</strong>
+          <small>确认 / 忽略</small>
         </article>
         <article class="mini-metric">
           <span>Span 反馈</span>
           <strong>{{ feedbackSummary.span_confirmed }} / {{ feedbackSummary.span_dismissed }}</strong>
-          <small>修改 / 忽略</small>
-        </article>
-        <article class="mini-metric">
-          <span>Span 平均置信度</span>
-          <strong>{{ formatPercent(feedbackSummary.span_average_confidence) }}</strong>
-          <small>{{ feedbackSummary.span_findings }} 条 Span 发现</small>
+          <small>{{ feedbackSummary.span_findings }} 条 / 平均置信度 {{ formatPercent(feedbackSummary.span_average_confidence) }}</small>
         </article>
       </div>
-      <div v-if="ruleImprovements.length" class="test-result-list">
-        <article v-for="item in ruleImprovements.slice(0, 5)" :key="item.rule_id" class="test-result-card">
-          <strong>{{ item.title }}</strong>
-          <small>{{ item.rule_id }} / 确认 {{ item.confirmed }} / 忽略 {{ item.dismissed }} / 已处理 {{ item.resolved }}</small>
+      <div v-if="ruleImprovements.length" class="feedback-queue">
+        <article v-for="item in ruleImprovements.slice(0, 8)" :key="item.rule_id" class="feedback-card">
+          <div class="feedback-card-head">
+            <div>
+              <strong>{{ item.title }}</strong>
+              <small>{{ ruleIdentifierText(item.rule_id) }} / 样本 {{ item.total }} / 待复核 {{ item.pending }}</small>
+            </div>
+            <span :class="['feedback-priority', item.priority]">{{ feedbackPriorityText(item.priority) }}</span>
+          </div>
+          <div class="feedback-action-row">
+            <span>{{ feedbackActionText(item.action) }}</span>
+            <small>确认 {{ item.confirmed + item.resolved }} / 忽略 {{ item.dismissed }}</small>
+          </div>
+          <div class="feedback-bars" aria-label="人工反馈比例">
+            <span class="confirmed" :style="{ width: `${Math.max(item.confirmed_rate * 100, item.confirmed || item.resolved ? 8 : 0)}%` }"></span>
+            <span class="dismissed" :style="{ width: `${Math.max(item.dismissed_rate * 100, item.dismissed ? 8 : 0)}%` }"></span>
+          </div>
           <p>{{ item.recommendation }}</p>
+          <div class="feedback-card-actions">
+            <button
+              class="text-button"
+              type="button"
+              :disabled="feedbackBusyId === item.rule_id || !canConvertFeedbackToRealSample(item)"
+              :title="feedbackRealSampleTitle(item)"
+              @click="convertFeedbackToRealSample(item)"
+            >
+              转真实样本
+            </button>
+            <button
+              class="text-button"
+              type="button"
+              :disabled="feedbackBusyId === item.rule_id"
+              @click="convertFeedbackToCandidate(item)"
+            >
+              转规则候选
+            </button>
+          </div>
         </article>
       </div>
-    </details>
+      <section v-else class="empty-results">暂无可沉淀的规则反馈，请先在报告中确认、忽略或修改发现项。</section>
+    </section>
 
-    <details v-if="activeSection === 'evaluation'" class="subsection-panel fold-section">
-      <summary>覆盖矩阵</summary>
+    <section v-if="activeSection === 'coverage'" class="subsection-panel">
       <div class="panel-head compact">
         <div>
           <h4>覆盖矩阵</h4>
-          <p>按风险主题查看当前检测来源与建议的下一步补强方向。</p>
+          <p>按风险主题实时检测当前规则、真实样本和人工反馈状态。</p>
+          <small v-if="coverageLastChecked" class="reference">最近检测：{{ formatDate(coverageLastChecked) }}</small>
+        </div>
+        <div class="inline-actions">
+          <button class="outline-icon-button" type="button" :disabled="coverageRefreshing" @click="refreshCoverageMatrix">
+            {{ coverageRefreshing ? "检测中" : "刷新检测" }}
+          </button>
         </div>
       </div>
+      <section v-if="coverageError" class="notice error" role="alert">{{ coverageError }}</section>
 
       <div class="coverage-table" role="table" aria-label="规则覆盖矩阵">
         <div class="coverage-row header" role="row">
@@ -433,23 +676,38 @@
           <span role="cell">{{ row.next }}</span>
         </div>
       </div>
-    </details>
+    </section>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { ApiClient } from "../api";
+import {
+  categoryText,
+  languageText,
+  riskText,
+  ruleBelongsToContractType,
+  ruleDisplayId,
+  ruleDisplayName,
+  ruleLanguage,
+  ruleScope,
+  ruleScopeText,
+} from "../ruleDisplay";
+import RuleTestPage from "./RuleTestPage.vue";
 import type {
+  ContractTypeOption,
+  EvaluationCaseResult,
   EvaluationSummary,
   FeedbackSummary,
-  Finding,
   HealthResponse,
   RealSample,
   ReviewModelMode,
+  RuleCandidateItem,
   RuleImprovementItem,
   RuleItem,
   RuleVersion,
+  RuleVersionDiff,
 } from "../types";
 
 const props = defineProps<{
@@ -457,7 +715,7 @@ const props = defineProps<{
   apiBase: string;
   apiKey: string;
   health: HealthResponse | null;
-  activeSection: "library" | "span" | "evaluation";
+  activeSection: "library" | "test" | "candidates" | "real-samples" | "feedback" | "coverage" | "span" | "evaluation";
 }>();
 
 const emit = defineEmits<{
@@ -480,32 +738,46 @@ const spanChoiceText = computed(() =>
 );
 
 const rules = ref<RuleItem[]>([]);
+const contractTypes = ref<ContractTypeOption[]>([{ label: "全部合同", value: "all" }]);
 const selectedRuleId = ref<string | null>(null);
-const ruleLanguageFilter = ref<"all" | "zh" | "en" | "mixed">("all");
+const pendingDeleteRuleId = ref<string | null>(null);
+const ruleLanguageFilter = ref<"all" | "zh" | "en">("all");
 const ruleScopeFilter = ref<"all" | "general" | "dedicated">("all");
 const ruleContractTypeFilter = ref("all");
-const expectedRuleLanguageFilter = ref<"all" | "zh" | "en" | "mixed">("all");
-const ruleTestText = ref("");
-const ruleTestResults = ref<Finding[]>([]);
+const expectedRuleLanguageFilter = ref<"all" | "zh" | "en">("all");
 const evaluation = ref<EvaluationSummary | null>(null);
 const realSampleSummary = ref<EvaluationSummary | null>(null);
 const feedbackSummary = ref<FeedbackSummary | null>(null);
 const ruleImprovements = ref<RuleImprovementItem[]>([]);
+const ruleCandidates = ref<RuleCandidateItem[]>([]);
 const realSamples = ref<RealSample[]>([]);
 const realSampleName = ref("");
 const realSampleText = ref("");
 const realSampleExpectedIds = ref<string[]>([]);
+const realSampleMustNotIds = ref<string[]>([]);
+const editingRealSampleId = ref<string | null>(null);
+const pendingDeleteRealSampleId = ref<string | null>(null);
+const realSampleError = ref("");
+const ruleEditError = ref("");
+const feedbackNotice = ref("");
+const feedbackError = ref("");
+const feedbackBusyId = ref<string | null>(null);
+const candidateNotice = ref("");
+const candidateError = ref("");
+const candidateBusyId = ref<string | null>(null);
+const coverageRefreshing = ref(false);
+const coverageError = ref("");
+const coverageLastChecked = ref("");
+const ruleVersionNotice = ref("");
+const ruleVersionError = ref("");
+const pendingDeleteRuleVersionId = ref<string | null>(null);
 const ruleVersions = ref<RuleVersion[]>([]);
+const latestVersionDiff = ref<RuleVersionDiff | null>(null);
 const rulesClient = computed(() => new ApiClient(props.apiBase, props.apiKey));
 const filteredRules = computed(() =>
   rules.value.filter((rule) =>
-    (ruleLanguageFilter.value === "all" || ruleLanguage(rule) === ruleLanguageFilter.value)
-    && (ruleScopeFilter.value === "all" || ruleScope(rule) === ruleScopeFilter.value)
-    && (
-      ruleContractTypeFilter.value === "all"
-      || rule.contract_types?.includes(ruleContractTypeFilter.value)
-      || (ruleContractTypeFilter.value === "general_commercial" && ruleScope(rule) === "general")
-    ),
+    ruleMatchesBaseFilters(rule)
+    && ruleAppliesToFilter(rule, ruleContractTypeFilter.value),
   ),
 );
 const filteredExpectedRules = computed(() =>
@@ -513,16 +785,38 @@ const filteredExpectedRules = computed(() =>
     expectedRuleLanguageFilter.value === "all" || ruleLanguage(rule) === expectedRuleLanguageFilter.value,
   ),
 );
+const realSampleResultMap = computed(() => {
+  const pairs = realSampleSummary.value?.results.map((result) => [result.file, result] as const) ?? [];
+  return new Map<string, EvaluationCaseResult>(pairs);
+});
+const realSampleCards = computed(() =>
+  realSamples.value.map((sample) => ({
+    sample,
+    result: realSampleResultMap.value.get(sample.sample_id)
+      ?? realSampleResultMap.value.get(sample.name)
+      ?? null,
+  })),
+);
 const selectedRule = computed(() =>
   filteredRules.value.find((rule) => rule.id === selectedRuleId.value) ?? filteredRules.value[0] ?? null,
 );
 const sectionTitle = computed(() => {
   if (props.activeSection === "library") return "规则库管理";
+  if (props.activeSection === "test") return "测试文本";
+  if (props.activeSection === "candidates") return "规则候选队列";
+  if (props.activeSection === "real-samples") return "真实样本验证";
+  if (props.activeSection === "feedback") return "人工反馈沉淀";
+  if (props.activeSection === "coverage") return "覆盖矩阵";
   if (props.activeSection === "evaluation") return "评估仪表盘";
   return "Span 抽取模型";
 });
 const sectionDescription = computed(() => {
   if (props.activeSection === "library") return "按语言、合同类型和通用/专属范围管理当前运行时规则库。";
+  if (props.activeSection === "test") return "粘贴条款片段，快速验证当前规则库会命中哪些风险发现。";
+  if (props.activeSection === "candidates") return "查看人工反馈沉淀出的规则候选。";
+  if (props.activeSection === "real-samples") return "登记脱敏后的真实合同片段，持续验证规则在真实场景里的稳定性。";
+  if (props.activeSection === "feedback") return "把修改和忽略结果转成规则与 Span 后续优化依据。";
+  if (props.activeSection === "coverage") return "按风险主题查看当前检测来源与建议的下一步补强方向。";
   if (props.activeSection === "evaluation") return "持续观察样本集召回、漏报、违规命中和 CUAD 数据接入状态。";
   return "选择审查模型并查看 Span 抽取 provider、本地模型和默认执行状态。";
 });
@@ -540,10 +834,19 @@ async function loadRules() {
   await loadRuleVersions();
 }
 
+async function loadContractTypes() {
+  contractTypes.value = await rulesClient.value.listContractTypes();
+}
+
 async function updateSelectedRule(patch: Partial<RuleItem>) {
   if (!selectedRule.value) return;
-  const updated = await rulesClient.value.updateRule(selectedRule.value.id, patch);
-  rules.value = rules.value.map((rule) => (rule.id === updated.id ? updated : rule));
+  ruleEditError.value = "";
+  try {
+    const updated = await rulesClient.value.updateRule(selectedRule.value.id, patch);
+    rules.value = rules.value.map((rule) => (rule.id === updated.id ? updated : rule));
+  } catch (err) {
+    ruleEditError.value = err instanceof Error ? err.message : "更新规则失败";
+  }
 }
 
 async function toggleSelectedRule(event: Event) {
@@ -562,22 +865,27 @@ function contractTypeText(rule: RuleItem): string {
   return (rule.contract_types ?? []).join("\n");
 }
 
-function ruleScope(rule: RuleItem): "general" | "dedicated" {
-  return rule.contract_types?.length ? "dedicated" : "general";
-}
-
-function ruleScopeText(rule: RuleItem): string {
-  return ruleScope(rule) === "general" ? "通用" : "专属";
-}
-
 function contractTypeSummary(rule: RuleItem): string {
   const types = rule.contract_types ?? [];
-  if (!types.length) return "全部合同";
+  if (!types.length) {
+    const excludes = rule.exclude_contract_types ?? [];
+    if (excludes.length) return `全部合同，排除 ${excludes.map(contractTypeLabel).join("、")}`;
+    return "全部合同";
+  }
   return types.map(contractTypeLabel).join("、");
 }
 
 function contractTypeLabel(value: string): string {
-  return contractTypeOptions.find((item) => item.value === value)?.label ?? value;
+  return contractTypes.value.find((item) => item.value === value)?.label ?? value;
+}
+
+function ruleAppliesToFilter(rule: RuleItem, contractType: string): boolean {
+  return ruleBelongsToContractType(rule, contractType);
+}
+
+function ruleMatchesBaseFilters(rule: RuleItem): boolean {
+  return (ruleLanguageFilter.value === "all" || ruleLanguage(rule) === ruleLanguageFilter.value)
+    && (ruleScopeFilter.value === "all" || ruleScope(rule) === ruleScopeFilter.value);
 }
 
 async function updateSelectedPatterns(event: Event) {
@@ -601,51 +909,138 @@ async function updateSelectedContractTypes(event: Event) {
   await updateSelectedRule({ contract_types: values });
 }
 
-async function runRuleTest() {
-  ruleTestResults.value = await rulesClient.value.testRules(ruleTestText.value);
+async function deleteSelectedRule() {
+  if (!selectedRule.value) return;
+  const deletedId = selectedRule.value.id;
+  ruleEditError.value = "";
+  try {
+    await rulesClient.value.deleteRule(deletedId);
+    rules.value = rules.value.filter((rule) => rule.id !== deletedId);
+    pendingDeleteRuleId.value = null;
+    selectedRuleId.value = filteredRules.value[0]?.id ?? rules.value[0]?.id ?? null;
+  } catch (err) {
+    ruleEditError.value = err instanceof Error ? err.message : "删除规则失败";
+  }
 }
 
 async function saveRuleVersion() {
+  ruleVersionNotice.value = "";
+  ruleVersionError.value = "";
   const message = `前端保存: ${new Date().toLocaleString()}`;
-  await rulesClient.value.saveRuleVersion(message);
-  await loadRuleVersions();
+  try {
+    const version = await rulesClient.value.saveRuleVersion(message);
+    ruleVersionNotice.value = `已保存最新规则版本：${version.version_id}`;
+    await loadRuleVersions();
+  } catch (err) {
+    ruleVersionError.value = err instanceof Error ? err.message : "保存规则版本失败";
+  }
 }
 
 async function loadRuleVersions() {
+  ruleVersionError.value = "";
   ruleVersions.value = await rulesClient.value.listRuleVersions();
+  latestVersionDiff.value = await rulesClient.value.latestRuleVersionDiff();
 }
 
 async function rollbackRuleVersion(versionId: string) {
-  await rulesClient.value.rollbackRuleVersion(versionId);
-  await loadRules();
+  ruleVersionNotice.value = "";
+  ruleVersionError.value = "";
+  try {
+    await rulesClient.value.rollbackRuleVersion(versionId);
+    ruleVersionNotice.value = `已回滚到规则版本：${versionId}`;
+    await loadRules();
+  } catch (err) {
+    ruleVersionError.value = err instanceof Error ? err.message : "回滚规则版本失败";
+  }
 }
 
-function riskText(value: string): string {
-  return { high: "高危", medium: "中危", low: "低危", info: "提示" }[value] ?? value;
+async function deleteRuleVersion(versionId: string) {
+  ruleVersionNotice.value = "";
+  ruleVersionError.value = "";
+  try {
+    await rulesClient.value.deleteRuleVersion(versionId);
+    ruleVersionNotice.value = `已删除规则版本：${versionId}`;
+    pendingDeleteRuleVersionId.value = null;
+    await loadRuleVersions();
+  } catch (err) {
+    ruleVersionError.value = err instanceof Error ? err.message : "删除规则版本失败";
+  }
 }
 
-function ruleLanguage(rule: RuleItem): "zh" | "en" | "mixed" {
-  const text = [
-    rule.name,
-    rule.reference,
-    rule.suggestion,
-    rule.capture_hint,
-    ...rule.keywords,
-    ...rule.any_of,
-  ].join(" ");
-  const hasZh = /[\u4e00-\u9fff]/.test(text);
-  const hasEn = /[A-Za-z]/.test(text);
-  if (hasZh && hasEn) return "mixed";
-  if (hasEn) return "en";
-  return "zh";
+function ruleListMeta(rule: RuleItem): string {
+  const lang = ruleLanguage(rule);
+  return `${ruleDisplayId(rule)} / ${languageText(lang)} / ${ruleScopeText(rule)}`;
 }
 
-function languageText(value: "zh" | "en" | "mixed"): string {
-  return { zh: "中文", en: "英文", mixed: "中英" }[value];
+function ruleEditorMeta(rule: RuleItem): string {
+  return `${ruleDisplayId(rule)} / ${categoryText(rule.type)} / ${contractTypeSummary(rule)}`;
 }
 
-function categoryText(value: string): string {
-  return { presence: "必备条款", pattern: "风险模式" }[value] ?? value;
+function expectedRuleMeta(rule: RuleItem): string {
+  return `${riskText(rule.risk_level)} / ${ruleDisplayId(rule)}`;
+}
+
+function ruleIdentifierText(ruleId: string | null | undefined): string {
+  const rule = rules.value.find((item) => item.id === ruleId);
+  if (!rule) return ruleId || "";
+  return ruleDisplayId(rule);
+}
+
+function ruleFieldText(field: string): string {
+  const labels: Record<string, string> = {
+    any_of: "命中模式",
+    none_of: "排除模式",
+    keywords: "关键词",
+    suggestion: "修改建议",
+    risk_level: "风险等级",
+    contract_types: "适用合同类型",
+    exclude_contract_types: "排除合同类型",
+    enabled: "启用状态",
+    name: "规则名称",
+    reference: "依据",
+  };
+  return labels[field] ?? field;
+}
+
+function feedbackPriorityText(priority: RuleImprovementItem["priority"]): string {
+  const labels = {
+    high: "高优先级",
+    medium: "中优先级",
+    low: "低优先级",
+  };
+  return labels[priority];
+}
+
+function feedbackActionText(action: RuleImprovementItem["action"]): string {
+  const labels = {
+    narrow: "收窄误报",
+    promote: "沉淀样本",
+    review: "集中复核",
+    observe: "继续观察",
+  };
+  return labels[action];
+}
+
+function candidateStatusText(status: RuleCandidateItem["status"]): string {
+  const labels = {
+    open: "待评审",
+    accepted: "已采纳",
+    rejected: "已驳回",
+  };
+  return labels[status];
+}
+
+function canConvertFeedbackToRealSample(item: RuleImprovementItem): boolean {
+  return item.action === "narrow"
+    ? item.dismissed > 0
+    : item.confirmed + item.resolved > 0;
+}
+
+function feedbackRealSampleTitle(item: RuleImprovementItem): string {
+  if (canConvertFeedbackToRealSample(item)) return "将人工复核片段写入真实样本集";
+  return item.action === "narrow"
+    ? "需要至少一条已忽略反馈才能生成压制误报样本"
+    : "需要至少一条已确认或已修复反馈才能生成真实样本";
 }
 
 async function loadEvaluation() {
@@ -655,27 +1050,163 @@ async function loadEvaluation() {
 }
 
 async function loadRealSamples() {
+  realSampleError.value = "";
   realSamples.value = await rulesClient.value.listRealSamples();
   realSampleSummary.value = await rulesClient.value.realSamplesSummary();
 }
 
-async function createRealSample() {
-  await rulesClient.value.createRealSample({
+async function saveRealSample() {
+  realSampleError.value = "";
+  const payload = {
     name: realSampleName.value,
     text: realSampleText.value,
     expected_rule_ids: realSampleExpectedIds.value,
-    must_not_hit: [],
+    must_not_hit: realSampleMustNotIds.value,
     source_label: "real_contract",
-  });
+  };
+  try {
+    if (editingRealSampleId.value) {
+      await rulesClient.value.updateRealSample(editingRealSampleId.value, payload);
+    } else {
+      await rulesClient.value.createRealSample(payload);
+    }
+  } catch (err) {
+    realSampleError.value = err instanceof Error ? err.message : "保存真实样本失败";
+    return;
+  }
+  resetRealSampleForm();
+  await loadRealSamples();
+}
+
+function resetRealSampleForm() {
+  editingRealSampleId.value = null;
   realSampleName.value = "";
   realSampleText.value = "";
   realSampleExpectedIds.value = [];
+  realSampleMustNotIds.value = [];
+}
+
+function editRealSample(sample: RealSample) {
+  editingRealSampleId.value = sample.sample_id;
+  realSampleName.value = sample.name;
+  realSampleText.value = sample.redacted_text;
+  realSampleExpectedIds.value = [...sample.expected_rule_ids];
+  realSampleMustNotIds.value = [...sample.must_not_hit];
+}
+
+async function deleteRealSample(sampleId: string) {
+  realSampleError.value = "";
+  try {
+    await rulesClient.value.deleteRealSample(sampleId);
+  } catch (err) {
+    realSampleError.value = err instanceof Error ? err.message : "删除真实样本失败";
+    return;
+  }
+  pendingDeleteRealSampleId.value = null;
+  if (editingRealSampleId.value === sampleId) {
+    resetRealSampleForm();
+  }
   await loadRealSamples();
 }
 
 async function loadFeedbackSummary() {
+  feedbackError.value = "";
   feedbackSummary.value = await rulesClient.value.feedbackSummary();
   ruleImprovements.value = await rulesClient.value.ruleImprovements();
+}
+
+async function refreshCoverageMatrix() {
+  coverageError.value = "";
+  coverageRefreshing.value = true;
+  try {
+    const [latestRules, latestRealSampleSummary, latestFeedbackSummary, latestRuleImprovements] = await Promise.all([
+      rulesClient.value.listRules(),
+      rulesClient.value.realSamplesSummary(),
+      rulesClient.value.feedbackSummary(),
+      rulesClient.value.ruleImprovements(),
+    ]);
+    rules.value = latestRules;
+    realSampleSummary.value = latestRealSampleSummary;
+    feedbackSummary.value = latestFeedbackSummary;
+    ruleImprovements.value = latestRuleImprovements;
+    coverageLastChecked.value = new Date().toISOString();
+  } catch (err) {
+    coverageError.value = err instanceof Error ? err.message : "覆盖矩阵检测失败";
+  } finally {
+    coverageRefreshing.value = false;
+  }
+}
+
+async function loadRuleCandidates() {
+  candidateError.value = "";
+  ruleCandidates.value = await rulesClient.value.listRuleCandidates();
+}
+
+async function acceptCandidate(candidate: RuleCandidateItem) {
+  candidateNotice.value = "";
+  candidateError.value = "";
+  candidateBusyId.value = candidate.candidate_id;
+  try {
+    const result = await rulesClient.value.acceptRuleCandidate(candidate.candidate_id);
+    candidateNotice.value = result.version?.version_id
+      ? `已采纳并保存规则版本：${result.version.version_id}`
+      : result.message;
+    await loadRules();
+    await loadRuleCandidates();
+    await loadRealSamples();
+    await loadEvaluation();
+  } catch (err) {
+    candidateError.value = err instanceof Error ? err.message : "采纳规则候选失败";
+  } finally {
+    candidateBusyId.value = null;
+  }
+}
+
+async function rejectCandidate(candidate: RuleCandidateItem) {
+  candidateNotice.value = "";
+  candidateError.value = "";
+  candidateBusyId.value = candidate.candidate_id;
+  try {
+    const result = await rulesClient.value.rejectRuleCandidate(candidate.candidate_id);
+    candidateNotice.value = result.message;
+    await loadRuleCandidates();
+  } catch (err) {
+    candidateError.value = err instanceof Error ? err.message : "驳回规则候选失败";
+  } finally {
+    candidateBusyId.value = null;
+  }
+}
+
+async function convertFeedbackToRealSample(item: RuleImprovementItem) {
+  feedbackNotice.value = "";
+  feedbackError.value = "";
+  feedbackBusyId.value = item.rule_id;
+  try {
+    const sample = await rulesClient.value.convertRuleFeedbackToRealSample(item.rule_id);
+    feedbackNotice.value = `已生成真实样本：${sample.name}`;
+    await loadRealSamples();
+    await loadFeedbackSummary();
+  } catch (err) {
+    feedbackError.value = err instanceof Error ? err.message : "转换真实样本失败";
+  } finally {
+    feedbackBusyId.value = null;
+  }
+}
+
+async function convertFeedbackToCandidate(item: RuleImprovementItem) {
+  feedbackNotice.value = "";
+  feedbackError.value = "";
+  feedbackBusyId.value = item.rule_id;
+  try {
+    const candidate = await rulesClient.value.convertRuleFeedbackToCandidate(item.rule_id);
+    feedbackNotice.value = `已生成规则候选：${candidate.candidate_id}`;
+    await loadRuleCandidates();
+    await loadFeedbackSummary();
+  } catch (err) {
+    feedbackError.value = err instanceof Error ? err.message : "转换规则候选失败";
+  } finally {
+    feedbackBusyId.value = null;
+  }
 }
 
 function formatPercent(value: number): string {
@@ -689,14 +1220,29 @@ function formatDate(value: string): string {
 function toggleExpectedRule(ruleId: string, checked: boolean) {
   if (checked && !realSampleExpectedIds.value.includes(ruleId)) {
     realSampleExpectedIds.value = [...realSampleExpectedIds.value, ruleId];
+    realSampleMustNotIds.value = realSampleMustNotIds.value.filter((id) => id !== ruleId);
   } else if (!checked) {
     realSampleExpectedIds.value = realSampleExpectedIds.value.filter((id) => id !== ruleId);
   }
 }
 
+function toggleMustNotRule(ruleId: string, checked: boolean) {
+  if (checked && !realSampleMustNotIds.value.includes(ruleId)) {
+    realSampleMustNotIds.value = [...realSampleMustNotIds.value, ruleId];
+    realSampleExpectedIds.value = realSampleExpectedIds.value.filter((id) => id !== ruleId);
+  } else if (!checked) {
+    realSampleMustNotIds.value = realSampleMustNotIds.value.filter((id) => id !== ruleId);
+  }
+}
+
 onMounted(() => {
+  void loadContractTypes();
   void loadRules();
   void loadEvaluation();
+  void loadRuleCandidates();
+  if (props.activeSection === "coverage") {
+    void refreshCoverageMatrix();
+  }
 });
 
 watch([ruleLanguageFilter, ruleScopeFilter, ruleContractTypeFilter], () => {
@@ -704,6 +1250,15 @@ watch([ruleLanguageFilter, ruleScopeFilter, ruleContractTypeFilter], () => {
     selectedRuleId.value = filteredRules.value[0].id;
   }
 });
+
+watch(
+  () => props.activeSection,
+  (section) => {
+    if (section === "coverage" && !coverageLastChecked.value) {
+      void refreshCoverageMatrix();
+    }
+  },
+);
 
 const metrics = computed(() => [
   { label: "规则文件", value: "3", note: "presence / patterns / CUAD" },
@@ -729,11 +1284,10 @@ const runtimeItems = computed(() => [
   },
 ]);
 
-const languageOptions: Array<{ label: string; value: "all" | "zh" | "en" | "mixed" }> = [
+const languageOptions: Array<{ label: string; value: "all" | "zh" | "en" }> = [
   { label: "全部", value: "all" },
   { label: "中文", value: "zh" },
-  { label: "英文", value: "en" },
-  { label: "中英", value: "mixed" },
+  { label: "English", value: "en" },
 ];
 
 const scopeOptions: Array<{ label: string; value: "all" | "general" | "dedicated" }> = [
@@ -742,26 +1296,12 @@ const scopeOptions: Array<{ label: string; value: "all" | "general" | "dedicated
   { label: "专属", value: "dedicated" },
 ];
 
-const contractTypeOptions: Array<{ label: string; value: string }> = [
-  { label: "全部合同", value: "all" },
-  { label: "通用商务合同", value: "general_commercial" },
-  { label: "技术服务合同", value: "technical_service" },
-  { label: "数据处理合同", value: "data_processing" },
-  { label: "租赁合同", value: "lease" },
-  { label: "劳动合同", value: "labor" },
-  { label: "买卖合同", value: "sales" },
-  { label: "采购合同", value: "purchase" },
-  { label: "借款合同", value: "loan" },
-  { label: "担保合同", value: "guarantee" },
-  { label: "保密协议", value: "nda" },
-  { label: "许可合同", value: "license" },
-  { label: "物业服务合同", value: "property_service" },
-  { label: "外包服务合同", value: "outsourcing" },
-  { label: "渠道合作合同", value: "channel" },
-  { label: "结算分成合同", value: "settlement" },
-  { label: "物流运输合同", value: "logistics" },
-  { label: "施工建设合同", value: "construction" },
-];
+const contractTypeClassifications = computed(() =>
+  contractTypes.value.map((option) => ({
+    ...option,
+    count: rules.value.filter((rule) => ruleMatchesBaseFilters(rule) && ruleBelongsToContractType(rule, option.value)).length,
+  })),
+);
 
 const modules = computed(() => [
   {
@@ -798,53 +1338,135 @@ const modules = computed(() => [
   },
 ]);
 
-const coverageRows = [
+const coverageTopics = [
   {
     topic: "付款与最低承诺",
-    source: "patterns + CUAD",
-    level: "较高",
-    levelClass: "good",
-    priority: "P2",
-    priorityClass: "warn",
-    next: "用真实样本补充账期、最低消费、阶梯价表达。",
+    match: ["PAYMENT", "PRICE", "PENALTY", "MINIMUM", "COMMITMENT", "价款", "付款", "违约金"],
+    next: "用真实样本补充账期、最低消费、阶梯价和总额比例表达。",
   },
   {
     topic: "终止、转让、控制权变更",
-    source: "patterns + Span",
-    level: "较高",
-    levelClass: "good",
-    priority: "P1",
-    priorityClass: "risk",
-    next: "已补转让限制和控制权变更规则，继续用真实样本校准。",
+    match: ["TERMINATION", "ASSIGNMENT", "CHANGE-OF-CONTROL", "AUTO-RENEW", "解除", "终止", "转让", "控制权"],
+    next: "继续校准解除限制、自动续期、转让同意和控制权变更触发表达。",
   },
   {
     topic: "知识产权许可",
-    source: "patterns + CUAD",
-    level: "较高",
-    levelClass: "good",
-    priority: "P1",
-    priorityClass: "risk",
-    next: "已补许可范围、反向许可、开源限制，继续补行业表达。",
+    match: ["IP", "LICENSE", "SOURCE", "CODE", "知识产权", "许可", "源代码", "源文件"],
+    next: "补行业化成果归属、反向许可、源文件交付和开源组件表达。",
   },
   {
     topic: "责任上限与赔偿",
-    source: "patterns + presence",
-    level: "较高",
-    levelClass: "good",
-    priority: "P2",
-    priorityClass: "warn",
-    next: "拆分间接损失、惩罚性赔偿、保密/IP 例外责任。",
+    match: ["LIABILITY", "DAMAGES", "INDEMN", "责任", "赔偿", "连带", "损失"],
+    next: "拆分间接损失、可得利益、惩罚性赔偿和保密/IP 例外责任。",
   },
   {
     topic: "保险、审计、第三方受益",
-    source: "presence + patterns + CUAD",
-    level: "中等",
-    levelClass: "warn",
-    priority: "P0",
-    priorityClass: "risk",
-    next: "已补保险、审计 presence 和第三方受益 pattern，继续用真实样本验证误报。",
+    match: ["INSURANCE", "AUDIT", "THIRD-PARTY", "BENEFICIARY", "保险", "审计", "第三方"],
+    next: "结合人工反馈验证保险、审计权和第三方受益规则是否误报或漏报。",
   },
 ];
+
+const coverageRows = computed(() =>
+  coverageTopics.map((topic) => {
+    const topicRules = rules.value.filter((rule) => coverageRuleMatches(rule, topic.match));
+    const enabledRules = topicRules.filter((rule) => rule.enabled);
+    const missed = countCaseMatches(realSampleSummary.value?.results.flatMap((item) => item.missed) ?? [], topic.match);
+    const violations = countCaseMatches(realSampleSummary.value?.results.flatMap((item) => item.violations) ?? [], topic.match);
+    const feedbackStats = coverageFeedbackStats(topic.match);
+    const source = coverageSourceText(enabledRules);
+    const levelState = coverageLevel(enabledRules.length, missed, violations, feedbackStats);
+    const priorityState = coveragePriority(missed, violations, feedbackStats);
+    return {
+      topic: topic.topic,
+      source,
+      level: levelState.label,
+      levelClass: levelState.className,
+      priority: priorityState.label,
+      priorityClass: priorityState.className,
+      next: coverageNextText(topic.next, enabledRules.length, missed, violations, feedbackStats),
+    };
+  }),
+);
+
+function coverageRuleMatches(rule: RuleItem, tokens: string[]): boolean {
+  const haystack = [
+    rule.id,
+    rule.display_id,
+    rule.name,
+    rule.reference,
+    rule.suggestion,
+    ...rule.any_of,
+    ...rule.keywords,
+  ].join(" ").toUpperCase();
+  return tokens.some((token) => haystack.includes(token.toUpperCase()));
+}
+
+function countCaseMatches(ids: string[], tokens: string[]): number {
+  return ids.filter((id) => tokens.some((token) => id.toUpperCase().includes(token.toUpperCase()))).length;
+}
+
+function coverageFeedbackStats(tokens: string[]): { confirmed: number; dismissed: number; pending: number } {
+  return ruleImprovements.value
+    .filter((item) => tokens.some((token) => item.rule_id.toUpperCase().includes(token.toUpperCase()) || item.title.toUpperCase().includes(token.toUpperCase())))
+    .reduce(
+      (acc, item) => ({
+        confirmed: acc.confirmed + item.confirmed + item.resolved,
+        dismissed: acc.dismissed + item.dismissed,
+        pending: acc.pending + item.pending,
+      }),
+      { confirmed: 0, dismissed: 0, pending: 0 },
+    );
+}
+
+function coverageSourceText(rulesForTopic: RuleItem[]): string {
+  if (!rulesForTopic.length) return "未覆盖";
+  const sourceTypes = new Set<string>();
+  for (const rule of rulesForTopic) {
+    if (rule.id.includes("CUAD")) sourceTypes.add("CUAD");
+    if (rule.type === "presence") sourceTypes.add("presence");
+    if (rule.type === "pattern") sourceTypes.add("patterns");
+  }
+  return `${Array.from(sourceTypes).join(" + ")} / ${rulesForTopic.length} 条`;
+}
+
+function coverageLevel(
+  ruleCount: number,
+  missed: number,
+  violations: number,
+  feedbackStats: { confirmed: number; dismissed: number; pending: number },
+): { label: string; className: string } {
+  if (!ruleCount) return { label: "空白", className: "risk" };
+  if (missed || violations || feedbackStats.dismissed > feedbackStats.confirmed) {
+    return { label: "需复核", className: "warn" };
+  }
+  if (ruleCount >= 3 && feedbackStats.pending === 0) return { label: "较高", className: "good" };
+  return { label: "中等", className: "warn" };
+}
+
+function coveragePriority(
+  missed: number,
+  violations: number,
+  feedbackStats: { confirmed: number; dismissed: number; pending: number },
+): { label: string; className: string } {
+  if (missed > 0) return { label: "P0", className: "risk" };
+  if (violations > 0 || feedbackStats.dismissed > 0) return { label: "P1", className: "risk" };
+  if (feedbackStats.pending > 0) return { label: "P2", className: "warn" };
+  return { label: "P2", className: "warn" };
+}
+
+function coverageNextText(
+  base: string,
+  ruleCount: number,
+  missed: number,
+  violations: number,
+  feedbackStats: { confirmed: number; dismissed: number; pending: number },
+): string {
+  const metrics = (
+    `当前 ${ruleCount} 条规则，真实样本漏报 ${missed}，违规命中 ${violations}，`
+    + `人工确认 ${feedbackStats.confirmed}，忽略 ${feedbackStats.dismissed}，待复核 ${feedbackStats.pending}。`
+  );
+  return `${metrics}${base}`;
+}
 </script>
 
 

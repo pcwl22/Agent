@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.parser import extract_text, split_clauses  # noqa: E402
 from app.rule_engine import RuleEngine  # noqa: E402
-from app.agent import _infer_contract_type  # noqa: E402
+from app.contract_taxonomy import infer_contract_type  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parent.parent
 _RULES_PATH = _ROOT / "rules" / "general_commercial"
@@ -38,7 +38,7 @@ def _hit_rule_ids(full_text: str, *, case_name: str = "sample") -> set[str]:
     """跑规则引擎,返回命中的规则 id 集合。"""
     clauses = split_clauses(full_text)
     engine = RuleEngine(_RULES_PATH)
-    contract_type, _ = _infer_contract_type(case_name, full_text)
+    contract_type, _ = infer_contract_type(case_name, full_text)
     findings = engine.run(full_text, clauses, contract_type=contract_type)
     ids = set()
     for f in findings:

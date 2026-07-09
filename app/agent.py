@@ -20,6 +20,7 @@ from pathlib import Path
 
 from app import parser
 from app.config import settings
+from app.contract_taxonomy import infer_contract_type
 from app.cuad_span_extractor import CUADSpanExtraction, build_span_extractor
 from app.llm_reviewer import LLMReviewer
 from app.logger import get_logger
@@ -29,11 +30,18 @@ from app.models import (
     Finding,
     FindingType,
     ReviewReport,
+    ReviewPerspective,
     ReviewStatus,
     RiskLevel,
     RiskSummary,
     SourceType,
     TraceStep,
+)
+from app.review_roles import (
+    ReviewRoleProfile,
+    get_review_role,
+    normalize_review_perspective,
+    role_risk_score,
 )
 from app.rule_engine import RuleEngine
 
@@ -82,6 +90,7 @@ class ContractReviewAgent:
         filename: str,
         *,
         use_span_extraction: bool = False,
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> ReviewReport:
         """
         审查一份合同(从原始字节开始),返回完整报告。
@@ -91,7 +100,16 @@ class ContractReviewAgent:
         """
         report_id = f"rpt-{uuid.uuid4().hex[:8]}"
         trace: list[TraceStep] = []
+        role = get_review_role(review_perspective)
+        perspective = role.perspective
         logger.info("开始审查合同: %s (report_id=%s)", filename, report_id)
+        trace.append(TraceStep(
+            step="review_role",
+            detail=(
+                f"审查角色: {role.label}; "
+                f"我方别名: {('/'.join(role.self_aliases) if role.self_aliases else '无预设')}"
+            ),
+        ))
 
         # 1) 解析文本 --------------------------------------------------- #
         full_text = self._step(
@@ -102,6 +120,7 @@ class ContractReviewAgent:
             trace.append(TraceStep(step="parse", detail="未能提取到有效文本,审查终止"))
             return ReviewReport(
                 report_id=report_id, contract_name=filename,
+                review_perspective=perspective,
                 full_text="", clauses=[], findings=[],
                 summary=RiskSummary(), trace=trace,
             )
@@ -113,7 +132,7 @@ class ContractReviewAgent:
         )
 
         # 3) 规则引擎(确定性护栏) ------------------------------------- #
-        contract_type_code, contract_type_label = _infer_contract_type(filename, full_text)
+        contract_type_code, contract_type_label = infer_contract_type(filename, full_text)
         trace.append(TraceStep(
             step="contract_type",
             detail=f"识别合同类型: {contract_type_label} ({contract_type_code})",
@@ -126,6 +145,7 @@ class ContractReviewAgent:
                 full_text,
                 clauses,
                 contract_type=contract_type_code,
+                review_perspective=perspective,
             ),
             summary=lambda r: f"规则命中 {len(r)} 项",
             default=[],
@@ -133,7 +153,9 @@ class ContractReviewAgent:
 
         # 4) LLM 审查(语义判断) --------------------------------------- #
         llm_findings, llm_meta = self._step(
-            trace, "llm_review", lambda: self.llm_reviewer.review_clauses(clauses),
+            trace,
+            "llm_review",
+            lambda: self.llm_reviewer.review_clauses(clauses, review_perspective=perspective),
             summary=lambda r: (
                 f"LLM 发现 {len(r[0])} 项 "
                 f"(审查 {r[1].get('reviewed', 0)} 条款, "
@@ -148,7 +170,7 @@ class ContractReviewAgent:
             span_findings, span_meta = self._step(
                 trace,
                 "span_extraction",
-                lambda: self._run_span_extraction(full_text, clauses),
+                lambda: self._run_span_extraction(full_text, clauses, role),
                 summary=lambda r: (
                     f"Span 抽取生成 {r[1].get('findings', 0)} 条证据 "
                     f"(类别 {r[1].get('categories', 0)}, "
@@ -163,7 +185,7 @@ class ContractReviewAgent:
         # 6) 去重合并 --------------------------------------------------- #
         merged = self._step(
             trace, "merge",
-            lambda: self._merge_findings(rule_findings, span_findings, llm_findings),
+            lambda: self._merge_findings(rule_findings, span_findings, llm_findings, role),
             summary=lambda r: f"合并去重后共 {len(r)} 项发现",
             default=rule_findings + span_findings + llm_findings,
         )
@@ -182,6 +204,7 @@ class ContractReviewAgent:
             report_id=report_id,
             contract_name=filename,
             contract_type=contract_type_label,
+            review_perspective=perspective,
             full_text=full_text,
             clauses=clauses,
             findings=merged,
@@ -201,8 +224,10 @@ class ContractReviewAgent:
         self,
         full_text: str,
         clauses: list[Clause],
+        role: ReviewRoleProfile | None = None,
     ) -> tuple[list[Finding], dict]:
         """运行 CUAD 风格 Span 抽取,将可定位证据转换为待复核发现。"""
+        role = role or get_review_role(ReviewPerspective.NEUTRAL)
         if not self.span_extractor.enabled:
             return [], {
                 "enabled": False,
@@ -216,7 +241,11 @@ class ContractReviewAgent:
         suppressed_low_confidence = 0
         no_answer_count = 0
         confidence_values: list[float] = []
-        for spec in SPAN_EXTRACTION_CATEGORIES:
+        active_specs = [
+            spec for spec in SPAN_EXTRACTION_CATEGORIES
+            if spec["category"] in role.span_categories
+        ]
+        for spec in active_specs:
             extraction = self.span_extractor.extract(
                 context=full_text,
                 category=spec["category"],
@@ -244,12 +273,14 @@ class ContractReviewAgent:
                     label=spec["label"],
                     clauses=clauses,
                     start_index=len(findings) + 1,
+                    role=role,
                 )
             )
 
         return findings, {
             "enabled": True,
-            "categories": len(SPAN_EXTRACTION_CATEGORIES),
+            "categories": len(active_specs),
+            "role": role.role_code,
             "spans": span_count,
             "findings": len(findings),
             "no_answer_categories": no_answer_count,
@@ -269,6 +300,7 @@ class ContractReviewAgent:
         rule_findings: list[Finding],
         span_findings: list[Finding],
         llm_findings: list[Finding],
+        role: ReviewRoleProfile | None = None,
     ) -> list[Finding]:
         """
         合并规则发现与 LLM 发现,并去重。
@@ -278,9 +310,11 @@ class ContractReviewAgent:
 
         重新分配连续 id,保证报告内 id 唯一有序。
         """
+        role = role or get_review_role(ReviewPerspective.NEUTRAL)
         merged: list[Finding] = []
         for finding in [*rule_findings, *span_findings, *llm_findings]:
-            _attach_rewrite_suggestion(finding)
+            _attach_role_adjustments(finding, role)
+            _attach_rewrite_suggestion(finding, role)
             target = _aggregation_target(finding, merged)
             if target is not None:
                 target.metadata.setdefault("aggregated_findings", []).append(
@@ -336,6 +370,7 @@ def _span_extraction_to_findings(
     label: str,
     clauses: list[Clause],
     start_index: int,
+    role: ReviewRoleProfile,
 ) -> list[Finding]:
     findings: list[Finding] = []
     for offset, span in enumerate(extraction.spans):
@@ -360,6 +395,8 @@ def _span_extraction_to_findings(
                 ),
                 metadata={
                     "span_category": extraction.category,
+                    "review_role": role.role_code,
+                    "role_label": role.label,
                     "answer_start": span.answer_start,
                     "answer_end": span.answer_end,
                     "confidence": span.confidence,
@@ -372,77 +409,39 @@ def _span_extraction_to_findings(
     return findings
 
 
-def _infer_contract_type(filename: str, full_text: str) -> tuple[str, str]:
-    """按加权评分识别合同类型。
-
-    旧实现按固定顺序取第一个关键词命中即返回,导致技术服务→nda、股权转让→labor
-    等大面积误判,进而让按 contract_types 路由的规则失准。
-
-    改为:每个类型对全部关键词计分,**文件名命中权重更高**(合同名往往点题),
-    正文命中权重较低;取最高分类型,全 0 时落到通用商务合同。
-    """
-    name = filename or ""
-    body = full_text[:3000]
-
-    best = ("general_commercial", "通用商务合同", 0)
-    for code, label, keywords in _CONTRACT_TAXONOMY:
-        score = 0
-        for kw in keywords:
-            if kw in name:
-                score += 3          # 文件名命中:强信号
-            elif kw in body:
-                score += 1          # 正文命中:弱信号
-        if score > best[2]:
-            best = (code, label, score)
-    return best[0], best[1]
+def _attach_role_adjustments(finding: Finding, role: ReviewRoleProfile) -> None:
+    score, topic, weight = role_risk_score(finding, role)
+    finding.metadata.setdefault("review_role", role.role_code)
+    finding.metadata.setdefault("role_label", role.label)
+    finding.metadata["base_risk_weight"] = finding.risk_level.weight
+    finding.metadata["role_risk_score"] = score
+    finding.metadata["role_risk_weight"] = weight
+    if topic:
+        finding.metadata["role_risk_topic"] = topic
 
 
-# 合同类型 taxonomy:(code, 中文标签, 判别关键词)。
-# 关键词尽量取该类型的**专属**词(合同名里的点题词 + 特有当事人称谓/标的),
-# 避免用"违约金/保密"等通用词造成串扰。more-specific 类型排在前,便于同分时靠前者优先。
-_CONTRACT_TAXONOMY: list[tuple[str, str, list[str]]] = [
-    ("lease", "租赁合同", ["房屋租赁", "设备租赁", "租赁", "出租", "承租", "租金", "租期", "押金"]),
-    ("labor", "劳动合同", ["劳动合同", "用人单位", "劳动者", "试用期", "劳动报酬", "社会保险", "竞业限制"]),
-    ("sales", "买卖合同", ["买卖合同", "销售合同", "出卖人", "买受人", "标的物", "货物所有权", "销售"]),
-    ("purchase", "采购合同", ["采购合同", "采购", "供应商", "采购订单", "验收入库", "供货", "交货期"]),
-    ("loan", "借款合同", ["借款合同", "借款", "贷款", "借款人", "出借人", "本金", "利息", "还款"]),
-    ("guarantee", "担保合同", ["担保合同", "抵押", "质押", "抵押权", "质权", "保证人", "保证责任", "担保范围", "定金"]),
-    ("factoring", "保理合同", ["保理", "应收账款", "追索权", "保理商", "债权转让"]),
-    ("nda", "保密协议", ["保密协议", "保密合同", "不披露协议", "披露方", "接收方", "相互保密", "单方保密"]),
-    ("license", "许可合同", ["许可合同", "授权使用", "被许可方", "许可方", "许可范围", "知识产权许可"]),
-    ("technical_development", "技术开发合同", ["技术开发", "合作开发", "委托开发", "研究开发", "开发成果", "技术成果"]),
-    ("technical_service", "技术服务合同", ["技术服务", "技术咨询", "技术支持", "运维", "技术运维", "系统开发", "上线", "部署", "软件服务", "软件订阅", "订阅服务", "系统维护", "软件维护", "在线支持", "云服务", "云端软件", "saas"]),
-    ("data_processing", "数据处理合同", ["数据处理", "个人信息", "数据安全", "数据服务", "数据出境"]),
-    ("property_service", "物业服务合同", ["物业服务", "前期物业", "物业费", "业主", "物业管理", "公共区域"]),
-    ("warehousing", "仓储保管合同", ["仓储", "保管", "仓储费", "保管费", "储存", "入库", "出库", "仓单"]),
-    ("utility", "供用电/水气热合同", ["供用电", "供电", "用电", "电费", "供水", "供气", "供热", "用电人"]),
-    ("logistics", "物流运输合同", ["物流", "运输合同", "货物运输", "承运人", "配送", "运费", "托运人"]),
-    ("distribution", "渠道/分销合同", ["渠道合作", "渠道", "分销", "经销", "代理销售", "推广服务", "推广"]),
-    ("construction", "施工建设合同", ["施工", "建设工程", "竣工", "发包人", "承包人", "工程款", "工程质量"]),
-    ("contracting", "承揽合同", ["承揽", "定作", "定作人", "承揽人", "定作物", "加工承揽"]),
-    ("agency", "委托代理合同", ["委托代理", "委托合同", "代理权限", "代理事务", "受托人", "委托人", "代理人"]),
-    ("intermediary", "居间/中介合同", ["居间", "中介", "居间人", "媒介", "订立合同的机会", "居间报酬"]),
-    ("commission", "行纪合同", ["行纪", "行纪人", "以自己的名义", "委托物"]),
-    ("partnership", "合伙合同", ["合伙合同", "合伙协议", "合伙人", "合伙企业", "合伙事务", "出资比例", "合伙财产"]),
-    ("franchise", "特许经营合同", ["特许经营", "加盟", "特许人", "被特许人", "特许权使用费", "加盟费"]),
-    ("investment", "投资/对赌协议", ["对赌", "投资协议", "增资", "估值", "业绩承诺", "股权回购", "投资款"]),
-    ("equity_transfer", "股权转让协议", ["股权转让", "股权", "标的股权", "出资额", "股东", "转让方", "受让方"]),
-    ("gift", "赠与合同", ["赠与", "赠与人", "受赠人", "无偿给予"]),
-]
-
-
-def _attach_rewrite_suggestion(finding: Finding) -> None:
+def _attach_rewrite_suggestion(finding: Finding, role: ReviewRoleProfile | None = None) -> None:
     if finding.metadata.get("rewrite_suggestion"):
         return
-    finding.metadata["rewrite_suggestion"] = _rewrite_template(finding)
+    role = role or get_review_role(ReviewPerspective.NEUTRAL)
+    finding.metadata["rewrite_suggestion"] = _rewrite_template(finding, role)
 
 
-def _rewrite_template(finding: Finding) -> str:
+def _rewrite_template(finding: Finding, role: ReviewRoleProfile | None = None) -> str:
+    role = role or get_review_role(ReviewPerspective.NEUTRAL)
     rule_id = finding.evidence.rule_id or ""
     title = finding.title
     if rule_id == "R-PATTERN-UNILATERAL-CHANGE":
+        if role.perspective == ReviewPerspective.PARTY_A:
+            return "建议条款：乙方不得单方解除、变更或调整服务范围、交付标准、费用或期限；确需调整的，应提前书面说明理由并经甲方书面确认。"
+        if role.perspective == ReviewPerspective.PARTY_B:
+            return "建议条款：甲方不得单方解除、变更或调整需求、验收标准、付款节点或费用；确需调整的，应经双方协商一致，并相应顺延期限或补偿乙方合理成本。"
         return "建议条款：任何一方解除、变更或调整本合同项下权利义务，应提前书面通知对方，并经双方协商一致；法律规定或本合同明确约定的解除情形除外。"
     if rule_id == "R-PATTERN-IP-ASSIGNMENT":
+        if role.perspective == ReviewPerspective.PARTY_A:
+            return "建议条款：项目成果知识产权归属应与付款范围、交付清单和验收结果对应；甲方取得业务使用、维护、审计和必要再许可权利，乙方背景技术另行列明。"
+        if role.perspective == ReviewPerspective.PARTY_B:
+            return "建议条款：乙方保留背景知识产权、通用技术、工具组件和可复用经验；项目成果转让或授权范围以甲方已付款且附件明确列明的交付物为限。"
         return "建议条款：双方各自保留其背景知识产权。项目成果知识产权归属应按双方贡献和付款范围约定；乙方至少保留为履行、维护和复用通用技术所需的非排他使用权。"
     if rule_id == "R-PATTERN-EXCLUSIVE":
         return "建议条款：如需排他合作，应明确排他地域、业务范围、期限和最低采购/业绩条件；未满足条件时，受限方有权恢复与第三方合作。"
@@ -451,6 +450,10 @@ def _rewrite_template(finding: Finding) -> str:
     if rule_id == "R-PRESENCE-AUDIT":
         return "建议条款：甲方可在合理提前通知后，对与本合同履行、费用结算或合规义务相关的记录进行检查；双方应对审计中获悉的信息承担保密义务。"
     if "验收" in title:
+        if role.perspective == ReviewPerspective.PARTY_A:
+            return "建议条款：验收标准、资料清单、整改期限和复验方式应明确；甲方可在发现重大或隐蔽瑕疵后要求整改，并将通过验收作为付款前提。"
+        if role.perspective == ReviewPerspective.PARTY_B:
+            return "建议条款：甲方应在收到交付物后约定期限内一次性提出书面验收意见；逾期未反馈或已投入使用的，视为通过验收。"
         return "建议条款：验收标准、验收流程、整改期限和复验方式以附件《验收标准》为准；甲方应在收到交付物后约定期限内出具书面验收意见，逾期未反馈视为通过验收。"
     if "缺陷" in title:
         return "建议条款：重大缺陷是指导致核心功能不可用、系统无法正常运行、重大数据错误或安全事件的缺陷；一般缺陷不影响上线或付款节点，但乙方应在约定期限内修复。"
@@ -458,6 +461,8 @@ def _rewrite_template(finding: Finding) -> str:
         return "建议条款：因本合同产生的争议，双方应先友好协商；协商不成的，提交被告所在地或合同履行地有管辖权的人民法院处理，或提交双方约定仲裁机构仲裁。"
     if finding.finding_type == FindingType.MISSING_CLAUSE:
         return f"建议条款：请补充“{finding.title.replace('缺少', '')}”相关条款，明确适用范围、触发条件、双方义务、违约后果和例外情形。"
+    if role.perspective != ReviewPerspective.NEUTRAL:
+        return f"{role.suggestion_prefix} 原建议：{finding.suggestion}"
     return f"建议条款：{finding.suggestion}"
 
 
@@ -500,3 +505,7 @@ def _clause_id_for_span(clauses: list[Clause], answer_start: int) -> str | None:
         if clause.char_start <= answer_start < clause.char_end:
             return clause.id
     return None
+
+
+def _normalize_review_perspective(value: ReviewPerspective | str) -> ReviewPerspective:
+    return normalize_review_perspective(value)

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app.agent import _infer_contract_type
+from app.contract_taxonomy import infer_contract_type
 from app.dependencies import get_agent
 from app.schemas import EvaluationCaseResult, EvaluationSummary
 
@@ -46,8 +46,8 @@ def build_summary_from_cases(
                 raise ValueError("samples_dir is required for file-based evaluation cases")
             path = samples_dir / case["file"]
             full_text = path.read_text(encoding="utf-8")
-        case_name = case.get("file") or case.get("name") or case.get("sample_id", "sample")
-        contract_type, _ = _infer_contract_type(case_name, full_text)
+        case_name = case.get("file") or case.get("sample_id") or case.get("name") or "sample"
+        contract_type, _ = infer_contract_type(case_name, full_text)
         findings = rule_agent.rule_engine.test_text(full_text, contract_type=contract_type)
         hit = {finding.evidence.rule_id for finding in findings if finding.evidence.rule_id}
         expected = set(case.get("expected_rule_ids", []))
@@ -146,8 +146,23 @@ def real_samples_path() -> Path:
     return Path(__file__).resolve().parent.parent / "data" / "real_eval_samples.json"
 
 
+def rule_candidates_path() -> Path:
+    return Path(__file__).resolve().parent.parent / "data" / "rule_candidates.json"
+
+
 def load_real_samples() -> list[dict[str, Any]]:
     path = real_samples_path()
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def load_rule_candidates() -> list[dict[str, Any]]:
+    path = rule_candidates_path()
     if not path.exists():
         return []
     try:

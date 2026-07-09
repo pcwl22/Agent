@@ -1,17 +1,30 @@
 """API request/response schemas."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from app.models import ReviewStatus
+from app.models import FindingType, ReviewPerspective, ReviewStatus, RiskLevel
 
 
 class ReviewStatusUpdate(BaseModel):
     """更新单条发现的人工复核状态。"""
 
     status: ReviewStatus
+
+
+class ManualFindingCreate(BaseModel):
+    """人工补充 AI/规则未识别出的审查发现。"""
+
+    title: str
+    detail: str
+    suggestion: str = ""
+    risk_level: RiskLevel = RiskLevel.MEDIUM
+    finding_type: FindingType = FindingType.RISKY_CLAUSE
+    clause_id: str | None = None
+    quote: str | None = None
+    review_status: ReviewStatus = ReviewStatus.CONFIRMED
 
 
 class ClauseUpdate(BaseModel):
@@ -44,8 +57,15 @@ class ReportListItem(BaseModel):
     info: int
 
 
+class ContractTypeOption(BaseModel):
+    value: str
+    label: str
+
+
 class RuleListItem(BaseModel):
     id: str
+    display_id: str
+    language: Literal["zh", "en"]
     name: str
     type: str
     finding_type: str
@@ -55,10 +75,15 @@ class RuleListItem(BaseModel):
     suggestion: str = ""
     keywords: list[str] = []
     any_of: list[str] = []
+    none_of: list[str] = []
     capture_hint: str = ""
+    value_kind: str = ""
+    unit_label: str = ""
     threshold: float | None = None
     compare: str = ""
     contract_types: list[str] = []
+    exclude_contract_types: list[str] = []
+    applicable_contract_types: list[str] = []
 
 
 class RuleUpdate(BaseModel):
@@ -69,10 +94,14 @@ class RuleUpdate(BaseModel):
     suggestion: str | None = None
     keywords: list[str] | None = None
     any_of: list[str] | None = None
+    none_of: list[str] | None = None
     capture_hint: str | None = None
+    value_kind: str | None = None
+    unit_label: str | None = None
     threshold: float | None = None
     compare: str | None = None
     contract_types: list[str] | None = None
+    exclude_contract_types: list[str] | None = None
 
 
 class RuleVersionSaveRequest(BaseModel):
@@ -81,6 +110,8 @@ class RuleVersionSaveRequest(BaseModel):
 
 class RuleTestRequest(BaseModel):
     text: str
+    contract_type: str | None = None
+    review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
 
 
 class RealSampleCreate(BaseModel):
@@ -89,6 +120,14 @@ class RealSampleCreate(BaseModel):
     expected_rule_ids: list[str] = []
     must_not_hit: list[str] = []
     source_label: str = "manual"
+
+
+class RealSampleUpdate(BaseModel):
+    name: str | None = None
+    text: str | None = None
+    expected_rule_ids: list[str] | None = None
+    must_not_hit: list[str] | None = None
+    source_label: str | None = None
 
 
 class RealSampleItem(BaseModel):
@@ -153,8 +192,36 @@ class FeedbackSummary(BaseModel):
 class RuleImprovementItem(BaseModel):
     rule_id: str
     title: str
+    total: int
     confirmed: int
     dismissed: int
     resolved: int
     pending: int
+    confirmed_rate: float
+    dismissed_rate: float
+    priority: Literal["high", "medium", "low"]
+    action: Literal["narrow", "promote", "review", "observe"]
     recommendation: str
+
+
+class FeedbackConvertRequest(BaseModel):
+    action: Literal["narrow", "promote", "review", "observe"] | None = None
+
+
+class RuleCandidateItem(BaseModel):
+    candidate_id: str
+    rule_id: str
+    title: str
+    action: Literal["narrow", "promote", "review", "observe"]
+    priority: Literal["high", "medium", "low"]
+    recommendation: str
+    examples: list[str] = []
+    status: Literal["open", "accepted", "rejected"] = "open"
+    created_at: str
+
+
+class RuleCandidateDecisionResult(BaseModel):
+    candidate: RuleCandidateItem
+    updated_rule: RuleListItem | None = None
+    version: dict[str, Any] | None = None
+    message: str
