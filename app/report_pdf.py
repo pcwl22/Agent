@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 from app.logger import get_logger
-from app.models import ReviewReport, RiskLevel, SourceType
+from app.models import PipelineStatus, ReviewReport, RiskLevel, SourceType
 
 logger = get_logger(__name__)
 
@@ -113,6 +113,7 @@ def render_report_pdf(report: ReviewReport) -> bytes:
     story = []
     story += _title_block(report, styles)
     story += _meta_block(report, styles, font)
+    story += _integrity_block(report, styles)
     story += _summary_block(report, styles, font)
     story += _findings_block(report, styles, font)
     story += _trace_block(report, styles, font)
@@ -170,6 +171,12 @@ def _meta_block(report: ReviewReport, styles, font: str) -> list:
     rows = [
         ["合同名称", _esc(report.contract_name), "合同类型", _esc(report.contract_type)],
         ["报告编号", _esc(report.report_id), "生成时间", created_str],
+        [
+            "规则版本",
+            _esc(report.rule_version or "—"),
+            "规则 Revision",
+            _esc(report.rule_revision if report.rule_revision is not None else "—"),
+        ],
     ]
     t = Table(rows, colWidths=[22 * mm, 62 * mm, 22 * mm, 46 * mm])
     t.setStyle(TableStyle([
@@ -186,6 +193,22 @@ def _meta_block(report: ReviewReport, styles, font: str) -> list:
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
     ]))
     return [t, Spacer(1, 4)]
+
+
+def _integrity_block(report: ReviewReport, styles) -> list:
+    if report.pipeline_status == PipelineStatus.COMPLETE:
+        return []
+    if report.pipeline_status == PipelineStatus.FAILED:
+        message = "本次审查未完成，不能作为完整法律审查结果使用。"
+    elif report.pipeline_status == PipelineStatus.DEGRADED:
+        steps = "、".join(report.degraded_steps) or "部分步骤"
+        message = f"本次审查发生降级（{steps}），请人工复核后再使用。"
+    else:
+        message = "该历史报告缺少执行完整性信息，建议重新审查。"
+    return [
+        Paragraph(f'<font color="#B91C1C"><b>{_esc(message)}</b></font>', styles["body"]),
+        Spacer(1, 4),
+    ]
 
 
 def _summary_block(report: ReviewReport, styles, font: str) -> list:

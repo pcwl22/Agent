@@ -3,11 +3,13 @@
 
 这些用例全部基于 `tests/fixtures/contracts/real/` 25 份真实合同暴露的问题(见 eval/diagnose_rules.py):
 中文数字/全角漏检、日费率阈值错误、当事人称谓写死、presence 误报、
-上下文盲区误报、合同类型误判、CUAD 英文规则在中文合同上空转。
+上下文盲区误报、合同类型误判、英文规则不进入中文运行时规则库。
 
 纯规则引擎 + 文本解析,不依赖 LLM / 数据库,可离线快速回归。
 """
 from __future__ import annotations
+
+import pytest
 
 from app.contract_taxonomy import infer_contract_type
 from app.agent import _attach_rewrite_suggestion
@@ -64,9 +66,11 @@ def test_parse_daily_rate_anchors_to_daily_marker():
 
 
 def test_parse_duration_days_ignores_year_in_dates():
-    # 「2027年6月30日」不应被读成 2027 天;直接挂在天/日上的数才算
+    # 「2027年6月30日」是日期,不应把日号 30 读成 30 天;直接挂在天/日上的数才算
     assert parse_duration_days(normalize_for_match("验收合格后90日内支付")) == 90
-    assert parse_duration_days(normalize_for_match("2027年6月30日前完成交付")) == 30
+    assert parse_duration_days(normalize_for_match("2027年6月30日前完成交付")) is None
+    assert parse_duration_days(normalize_for_match("最迟应于2026年3月31日前支付全部款项")) is None
+    assert parse_duration_days(normalize_for_match("乙方应在30个工作日内交付")) == 30
 
 
 # --------------------------------------------------------------------------- #
@@ -159,18 +163,18 @@ def test_confidentiality_clause_does_not_misclassify_as_nda():
 
 
 # --------------------------------------------------------------------------- #
-# 建议7:CUAD 英文规则仅在 cuad 类型挂载
+# 建议7:运行时规则库不维护并行英文确定性规则
 # --------------------------------------------------------------------------- #
-def test_cuad_rules_do_not_fire_on_chinese_contract():
+def test_english_rules_do_not_fire_on_chinese_contract():
     text = "本协议是一份 agreement,由甲方与乙方签订。"
     chinese_hits = _hits(text, contract_type="technical_service")
-    assert not any(rid.startswith("R-CUAD") for rid in chinese_hits)
+    assert not any(rid.startswith("R-EN") for rid in chinese_hits)
 
 
-def test_cuad_rules_fire_under_cuad_contract_type():
+def test_english_text_does_not_load_legacy_english_rules():
     text = "This Agreement is governed by the laws of New York."
-    cuad_hits = _hits(text, contract_type="cuad")
-    assert "R-CUAD-GOVERNING-LAW" in cuad_hits
+    hits = _hits(text)
+    assert not any(rid.startswith("R-EN") for rid in hits)
 
 
 # --------------------------------------------------------------------------- #
@@ -247,7 +251,6 @@ def test_review_role_profile_centralizes_aliases_and_scope():
     assert role.role_code == "party_b"
     assert "乙方" in role.self_aliases
     assert "甲方" in role.counterparty_aliases
-    assert "Non Compete" in role.span_categories
     assert role.risk_weights["payment"] > 1
 
 
@@ -417,3 +420,102 @@ def test_fifth_round_extends_payment_account_and_deemed_acceptance_forms():
 def test_fifth_round_extends_third_party_dependency_coordination():
     text = "涉及第三方审批、物业配合、银行放款、平台接口或行政备案的，负有协调义务的一方应及时说明进展并保留证明。"
     assert "R-PATTERN-THIRD-PARTY-DEPENDENCY-PROOF" in _hits(text)
+
+
+# --------------------------------------------------------------------------- #
+# 第六轮修复: 实测确认的漏检/误报回归(none_of 矛盾、跨句缝合、presence 大小写、
+# 阈值降级、日期误判、双向解除)
+# --------------------------------------------------------------------------- #
+def test_payment_cycle_flags_acceptance_anchored_long_term():
+    # 修复前: none_of 含「验收/交付…N日」与 any_of 锚词自相矛盾,
+    # 验收/交付锚定的长账期被整条否决,系统性漏检
+    assert "R-PATTERN-PAYMENT-CYCLE" in _hits("甲方应在验收合格后90日内支付合同价款。")
+    assert "R-PATTERN-PAYMENT-CYCLE" in _hits("甲方应在收到交付物后90日内支付款项。")
+
+
+def test_payment_cycle_still_suppresses_delivery_deadline_durations():
+    # 「90日内完成整改」是履行期限而非账期,同句 none_of 应压制
+    assert "R-PATTERN-PAYMENT-CYCLE" not in _hits(
+        "乙方应在收到通知后90日内完成整改，整改费用由乙方支付。"
+    )
+
+
+def test_sentence_scoped_none_of_does_not_leak_across_sentences():
+    # 同一条款里既有交付期限又有真实长账期:句级 none_of 只压制交付句,
+    # 不应连带否决付款句的命中(合成评估样本正是这种单条款混排形态)
+    text = "乙方应在30日内完成交付。甲方应在收到发票后90日内付款。"
+    assert "R-PATTERN-PAYMENT-CYCLE" in _hits(text)
+
+
+def test_proximity_windows_do_not_stitch_across_sentences():
+    # 修复前: .{0,N} + DOTALL 可跨句缝合「…违约金。…合同总额…45%…」造成误报
+    text = "乙方逾期交货的，应支付违约金。第二期合同总额为项目预算的45%，由甲方分期支付。"
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" not in _hits(text)
+
+
+def test_enforcement_costs_borne_by_each_party_not_flagged():
+    # 「诉讼费/律师费各自承担」是中性约定,不属于维权费用转嫁
+    assert "R-PATTERN-BROAD-ENFORCEMENT-COSTS" not in _hits("诉讼费用及律师费由双方各自承担。")
+    assert "R-PATTERN-BROAD-ENFORCEMENT-COSTS" in _hits("违约方应承担守约方的合理维权费用和律师费。")
+
+
+def test_bilateral_termination_restriction_not_flagged():
+    # 「任何一方不得擅自解除」是双向平衡条款,不构成对我方的单方限制
+    assert "R-PATTERN-NO-TERMINATION" not in _hits("未经对方书面同意，任何一方不得擅自解除本合同。")
+    assert "R-PATTERN-NO-TERMINATION" in _hits("合同期限内乙方不得单方解除本合同。")
+
+
+def test_presence_keywords_are_case_insensitive_after_normalization():
+    # 正文以「Confidential」大写形态表达保密义务,不应误报缺失保密条款
+    text = "各方应妥善保管 Confidential Information，未经许可不得对外提供。"
+    assert "R-PRESENCE-CONFIDENTIAL" not in _hits(text, contract_type="technical_service")
+
+
+def test_threshold_undetermined_downgrades_risk_and_marks_metadata():
+    # 命中付款周期模式但提取不到天数(日期形态)时:仍报出,但降一级并带待确认标记
+    engine = RuleEngine(_RULES)
+    text = "付款期限：2026年3月31日前。"
+    findings = engine.run(text, split_clauses(text))
+    finding = next(f for f in findings if f.evidence.rule_id == "R-PATTERN-PAYMENT-CYCLE")
+    assert finding.risk_level == RiskLevel.LOW  # medium 降一级
+    assert finding.metadata.get("threshold_undetermined") is True
+    assert "人工确认" in finding.detail
+
+
+# --------------------------------------------------------------------------- #
+# 规则 schema v2: near 无序邻近 / severity_by_value 数值分档
+# --------------------------------------------------------------------------- #
+def test_near_unordered_matches_any_term_order():
+    # PENALTY-RATE-TOTAL 已迁移到 near unordered:三个词项任意顺序、同句内命中
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" in _hits("违约方应支付合同总额50%的违约金。")
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" in _hits("按合同总金额的35%向守约方支付违约金。")
+    # 逆序表述(比例在前、违约金居中、基数在后)也应命中
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" in _hits("违约金按50%计收，基数为合同总额。")
+
+
+def test_severity_by_value_escalates_extreme_ratio():
+    engine = RuleEngine(_RULES)
+
+    def level(text: str) -> RiskLevel:
+        findings = engine.run(text, split_clauses(text))
+        return next(
+            f.risk_level
+            for f in findings
+            if f.evidence.rule_id == "R-PATTERN-PENALTY-RATE-TOTAL"
+        )
+
+    # 30%-100%:保持规则默认 medium;>100%:分档升为 high
+    assert level("违约方应支付合同总额50%的违约金。") == RiskLevel.MEDIUM
+    assert level("违约方应支付合同总额200%的违约金。") == RiskLevel.HIGH
+
+
+def test_near_rejects_invalid_term_counts():
+    from app.rule_engine import _near_patterns
+
+    with pytest.raises(ValueError, match="至少需要两个"):
+        _near_patterns({"terms": ["单词"]}, "R-TEST")
+    with pytest.raises(ValueError, match="最多支持"):
+        _near_patterns({"terms": ["a", "b", "c", "d", "e"]}, "R-TEST")
+    # 有序模式只生成一条;无序 3 词项生成 6 条排列
+    assert len(_near_patterns({"terms": ["a", "b"]}, "R-TEST")) == 1
+    assert len(_near_patterns({"terms": ["a", "b", "c"], "unordered": True}, "R-TEST")) == 6

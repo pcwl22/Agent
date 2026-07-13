@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import time
 import uuid
 from pathlib import Path
@@ -21,18 +22,15 @@ from pathlib import Path
 from app import parser
 from app.config import settings
 from app.contract_taxonomy import infer_contract_type
-from app.cuad_span_extractor import CUADSpanExtraction, build_span_extractor
-from app.llm_reviewer import LLMReviewer
+from app.llm_reviewer import LLMReviewer, PROMPT_VERSION
 from app.logger import get_logger
 from app.models import (
     Clause,
-    Evidence,
     Finding,
     FindingType,
+    PipelineStatus,
     ReviewReport,
     ReviewPerspective,
-    ReviewStatus,
-    RiskLevel,
     RiskSummary,
     SourceType,
     TraceStep,
@@ -49,37 +47,18 @@ logger = get_logger(__name__)
 
 _RULES_PATH = Path(__file__).resolve().parent.parent / "rules" / "general_commercial"
 
-SPAN_EXTRACTION_CATEGORIES = [
-    {
-        "category": "Price Restrictions",
-        "label": "价格限制证据",
-        "question": "Highlight price restriction language that should be reviewed by a lawyer.",
-    },
-    {
-        "category": "Termination For Convenience",
-        "label": "任意解除证据",
-        "question": "Highlight termination for convenience language that should be reviewed by a lawyer.",
-    },
-    {
-        "category": "Most Favored Nation",
-        "label": "最惠条款证据",
-        "question": "Highlight most favored nation language that should be reviewed by a lawyer.",
-    },
-    {
-        "category": "Non Compete",
-        "label": "竞业限制证据",
-        "question": "Highlight non-compete language that should be reviewed by a lawyer.",
-    },
-]
-
 
 class ContractReviewAgent:
     """合同审查 Agent。一次实例化,可复用于多次审查。"""
 
-    def __init__(self, rules_path: str | Path = _RULES_PATH):
+    def __init__(
+        self,
+        rules_path: str | Path = _RULES_PATH,
+        *,
+        tenant_id: str = "default",
+    ):
         self.rule_engine = RuleEngine(rules_path)
-        self.llm_reviewer = LLMReviewer()
-        self.span_extractor = build_span_extractor()
+        self.llm_reviewer = LLMReviewer(tenant_id=tenant_id)
 
     # ------------------------------------------------------------------ #
     # 对外主入口
@@ -98,11 +77,18 @@ class ContractReviewAgent:
         data     : 上传文件的原始字节
         filename : 原始文件名(用于判断类型与展示)
         """
-        report_id = f"rpt-{uuid.uuid4().hex[:8]}"
+        report_id = f"rpt-{uuid.uuid4().hex}"
         trace: list[TraceStep] = []
+        rule_snapshot = self.rule_engine.capture_execution_snapshot()
+        artifact_identity = dict(rule_snapshot.artifact_identity or {})
         role = get_review_role(review_perspective)
         perspective = role.perspective
-        logger.info("开始审查合同: %s (report_id=%s)", filename, report_id)
+        filename_digest = hashlib.sha256(filename.encode("utf-8")).hexdigest()[:12]
+        logger.info(
+            "开始审查合同: filename_sha256=%s (report_id=%s)",
+            filename_digest,
+            report_id,
+        )
         trace.append(TraceStep(
             step="review_role",
             detail=(
@@ -117,10 +103,25 @@ class ContractReviewAgent:
             summary=lambda r: f"提取正文 {len(r)} 字",
         )
         if not full_text or not full_text.strip():
-            trace.append(TraceStep(step="parse", detail="未能提取到有效文本,审查终止"))
+            trace[-1].status = "failed"
+            trace[-1].error_code = "PARSE_EMPTY"
+            trace[-1].detail = "未能提取到有效文本,审查终止"
             return ReviewReport(
-                report_id=report_id, contract_name=filename,
+                report_id=report_id, schema_version="1.3", contract_name=filename,
                 review_perspective=perspective,
+                source_sha256=hashlib.sha256(data).hexdigest(),
+                current_text_sha256=hashlib.sha256(b"").hexdigest(),
+                rule_version=rule_snapshot.version,
+                rule_revision=rule_snapshot.revision,
+                rule_artifact_sha256=str(artifact_identity.get("manifest_sha256") or ""),
+                rule_artifact_status=str(artifact_identity.get("status") or "legacy"),
+                rule_artifact_key_id=str(artifact_identity.get("key_id") or ""),
+                llm_model=settings.deepseek_model,
+                prompt_version=PROMPT_VERSION,
+                pipeline_status=PipelineStatus.FAILED,
+                degraded_steps=["parse"],
+                error_codes=["PARSE_EMPTY"],
+                rule_engine_executed=False,
                 full_text="", clauses=[], findings=[],
                 summary=RiskSummary(), trace=trace,
             )
@@ -141,7 +142,8 @@ class ContractReviewAgent:
         rule_findings: list[Finding] = self._step(
             trace,
             "rule_engine",
-            lambda: self.rule_engine.run(
+            lambda: self.rule_engine.run_snapshot(
+                rule_snapshot,
                 full_text,
                 clauses,
                 contract_type=contract_type_code,
@@ -149,6 +151,7 @@ class ContractReviewAgent:
             ),
             summary=lambda r: f"规则命中 {len(r)} 项",
             default=[],
+            error_code="RULE_ENGINE_FAILED",
         )
 
         # 4) LLM 审查(语义判断) --------------------------------------- #
@@ -163,31 +166,30 @@ class ContractReviewAgent:
                 f"降级 {r[1].get('degraded', False)})"
             ),
             default=([], {"degraded": True}),
+            error_code="LLM_REVIEW_FAILED",
         )
+        if llm_meta.get("degraded"):
+            _mark_trace_degraded(trace, "llm_review", "LLM_PARTIAL_FAILURE")
+        if int(llm_meta.get("invalid_evidence_quotes", 0) or 0) > 0:
+            _mark_trace_degraded(trace, "llm_evidence", "LLM_EVIDENCE_INVALID")
 
-        # 5) Span 抽取模型(可选证据定位) -------------------------------- #
+        # 5) 外部证据抽取已停用 ---------------------------------------- #
+        span_findings: list[Finding] = []
         if use_span_extraction:
-            span_findings, span_meta = self._step(
-                trace,
-                "span_extraction",
-                lambda: self._run_span_extraction(full_text, clauses, role),
-                summary=lambda r: (
-                    f"Span 抽取生成 {r[1].get('findings', 0)} 条证据 "
-                    f"(类别 {r[1].get('categories', 0)}, "
-                    f"可用 {r[1].get('enabled', False)})"
-                ),
-                default=([], {"enabled": False, "findings": 0, "categories": 0}),
-            )
-        else:
-            span_findings = []
-            trace.append(TraceStep(step="span_extraction", detail="未选择 Span 抽取模型,跳过证据定位"))
+            trace.append(TraceStep(step="span_extraction", detail="外部证据抽取已停用,跳过该步骤"))
 
         # 6) 去重合并 --------------------------------------------------- #
         merged = self._step(
             trace, "merge",
             lambda: self._merge_findings(rule_findings, span_findings, llm_findings, role),
             summary=lambda r: f"合并去重后共 {len(r)} 项发现",
-            default=rule_findings + span_findings + llm_findings,
+            default=lambda: self._fallback_merge_findings(
+                rule_findings,
+                span_findings,
+                llm_findings,
+                role,
+            ),
+            error_code="MERGE_FAILED",
         )
 
         # 7) 汇总 ------------------------------------------------------- #
@@ -200,11 +202,36 @@ class ContractReviewAgent:
             ),
         ))
 
+        degraded_steps = list(
+            dict.fromkeys(item.step for item in trace if item.status in {"degraded", "failed"})
+        )
+        error_codes = list(
+            dict.fromkeys(item.error_code for item in trace if item.error_code)
+        )
+        rule_trace = next((item for item in trace if item.step == "rule_engine"), None)
         report = ReviewReport(
             report_id=report_id,
+            schema_version="1.3",
             contract_name=filename,
             contract_type=contract_type_label,
             review_perspective=perspective,
+            source_sha256=hashlib.sha256(data).hexdigest(),
+            current_text_sha256=hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
+            rule_version=rule_snapshot.version,
+            rule_revision=rule_snapshot.revision,
+            rule_artifact_sha256=str(artifact_identity.get("manifest_sha256") or ""),
+            rule_artifact_status=str(artifact_identity.get("status") or "legacy"),
+            rule_artifact_key_id=str(artifact_identity.get("key_id") or ""),
+            llm_provider=str(llm_meta.get("provider") or "deepseek"),
+            llm_model=str(llm_meta.get("model") or settings.deepseek_model),
+            prompt_version=PROMPT_VERSION,
+            llm_stats=llm_meta,
+            pipeline_status=(
+                PipelineStatus.DEGRADED if degraded_steps else PipelineStatus.COMPLETE
+            ),
+            degraded_steps=degraded_steps,
+            error_codes=error_codes,
+            rule_engine_executed=bool(rule_trace and rule_trace.status == "success"),
             full_text=full_text,
             clauses=clauses,
             findings=merged,
@@ -216,81 +243,6 @@ class ContractReviewAgent:
             report_id, summary.total, summary.high,
         )
         return report
-
-    # ------------------------------------------------------------------ #
-    # Span 抽取
-    # ------------------------------------------------------------------ #
-    def _run_span_extraction(
-        self,
-        full_text: str,
-        clauses: list[Clause],
-        role: ReviewRoleProfile | None = None,
-    ) -> tuple[list[Finding], dict]:
-        """运行 CUAD 风格 Span 抽取,将可定位证据转换为待复核发现。"""
-        role = role or get_review_role(ReviewPerspective.NEUTRAL)
-        if not self.span_extractor.enabled:
-            return [], {
-                "enabled": False,
-                "categories": 0,
-                "spans": 0,
-                "findings": 0,
-            }
-
-        findings: list[Finding] = []
-        span_count = 0
-        suppressed_low_confidence = 0
-        no_answer_count = 0
-        confidence_values: list[float] = []
-        active_specs = [
-            spec for spec in SPAN_EXTRACTION_CATEGORIES
-            if spec["category"] in role.span_categories
-        ]
-        for spec in active_specs:
-            extraction = self.span_extractor.extract(
-                context=full_text,
-                category=spec["category"],
-                question=spec["question"],
-            )
-            if not extraction.has_answer:
-                no_answer_count += 1
-            span_count += len(extraction.spans)
-            confidence_values.extend(span.confidence for span in extraction.spans)
-            accepted_spans = [
-                span
-                for span in extraction.spans
-                if span.confidence >= settings.span_extraction_min_confidence
-            ]
-            suppressed_low_confidence += len(extraction.spans) - len(accepted_spans)
-            visible_extraction = extraction.model_copy(
-                update={
-                    "spans": accepted_spans,
-                    "has_answer": bool(accepted_spans),
-                }
-            )
-            findings.extend(
-                _span_extraction_to_findings(
-                    extraction=visible_extraction,
-                    label=spec["label"],
-                    clauses=clauses,
-                    start_index=len(findings) + 1,
-                    role=role,
-                )
-            )
-
-        return findings, {
-            "enabled": True,
-            "categories": len(active_specs),
-            "role": role.role_code,
-            "spans": span_count,
-            "findings": len(findings),
-            "no_answer_categories": no_answer_count,
-            "min_confidence": settings.span_extraction_min_confidence,
-            "suppressed_low_confidence": suppressed_low_confidence,
-            "average_confidence": (
-                sum(confidence_values) / len(confidence_values)
-                if confidence_values else 0.0
-            ),
-        }
 
     # ------------------------------------------------------------------ #
     # 去重合并
@@ -320,6 +272,13 @@ class ContractReviewAgent:
                 target.metadata.setdefault("aggregated_findings", []).append(
                     _related_finding_payload(finding)
                 )
+                if finding.risk_level.weight > target.risk_level.weight:
+                    target.metadata.setdefault(
+                        "aggregation_original_risk_level",
+                        target.risk_level.value,
+                    )
+                    target.risk_level = finding.risk_level
+                    _attach_role_adjustments(target, role)
                 continue
             merged.append(finding)
 
@@ -335,10 +294,27 @@ class ContractReviewAgent:
             f.id = f"f-{i:03d}"
         return merged
 
+    @staticmethod
+    def _fallback_merge_findings(
+        rule_findings: list[Finding],
+        span_findings: list[Finding],
+        llm_findings: list[Finding],
+        role: ReviewRoleProfile,
+    ) -> list[Finding]:
+        """Preserve every finding with safe metadata/IDs when aggregation fails."""
+        findings = [*rule_findings, *span_findings, *llm_findings]
+        for finding in findings:
+            _attach_role_adjustments(finding, role)
+            _attach_rewrite_suggestion(finding, role)
+        findings.sort(key=lambda item: item.risk_level.weight, reverse=True)
+        for index, finding in enumerate(findings, start=1):
+            finding.id = f"f-{index:03d}"
+        return findings
+
     # ------------------------------------------------------------------ #
     # 单步执行封装:计时 + trace + 异常隔离
     # ------------------------------------------------------------------ #
-    def _step(self, trace, name, fn, summary, default=None):
+    def _step(self, trace, name, fn, summary, default=None, error_code=None):
         """
         执行一个流水线步骤:记录耗时、写 trace、隔离异常。
 
@@ -349,64 +325,46 @@ class ContractReviewAgent:
         try:
             result = fn()
             dur = (time.perf_counter() - t0) * 1000
-            trace.append(TraceStep(step=name, detail=summary(result), duration_ms=round(dur, 1)))
+            trace.append(TraceStep(
+                step=name,
+                detail=summary(result),
+                status="success",
+                duration_ms=round(dur, 1),
+            ))
             return result
         except Exception as e:  # noqa: BLE001
             dur = (time.perf_counter() - t0) * 1000
             logger.exception("步骤 %s 失败", name)
             trace.append(TraceStep(
                 step=name,
-                detail=f"执行失败: {type(e).__name__}: {e}",
+                detail="步骤执行失败，详细信息已记录到服务端日志",
+                status="degraded" if default is not None else "failed",
+                error_code=error_code,
                 duration_ms=round(dur, 1),
             ))
             if default is not None:
-                return default
+                return default() if callable(default) else default
             raise
 
 
-def _span_extraction_to_findings(
-    *,
-    extraction: CUADSpanExtraction,
-    label: str,
-    clauses: list[Clause],
-    start_index: int,
-    role: ReviewRoleProfile,
-) -> list[Finding]:
-    findings: list[Finding] = []
-    for offset, span in enumerate(extraction.spans):
-        clause_id = _clause_id_for_span(clauses, span.answer_start)
-        findings.append(
-            Finding(
-                id=f"span-{start_index + offset:03d}",
-                finding_type=FindingType.SPAN_EVIDENCE,
-                risk_level=RiskLevel.INFO,
-                title=label,
-                detail=(
-                    f"Span 抽取模型在「{extraction.category}」类别下定位到相关证据。"
-                    f"置信度 {span.confidence:.2f}。{span.rationale}"
-                ).strip(),
-                suggestion="请结合业务立场复核该证据片段,必要时转为正式风险项或补充规则。",
-                clause_id=clause_id,
-                evidence=Evidence(
-                    source_type=SourceType.SPAN,
-                    rule_id=extraction.category,
-                    reference=f"Span 抽取模型 / CUAD: {extraction.category}",
-                    quote=span.text,
-                ),
-                metadata={
-                    "span_category": extraction.category,
-                    "review_role": role.role_code,
-                    "role_label": role.label,
-                    "answer_start": span.answer_start,
-                    "answer_end": span.answer_end,
-                    "confidence": span.confidence,
-                    "has_answer": extraction.has_answer,
-                    "rationale": span.rationale,
-                },
-                review_status=ReviewStatus.PENDING,
+def _mark_trace_degraded(
+    trace: list[TraceStep],
+    step: str,
+    error_code: str,
+) -> None:
+    item = next((entry for entry in reversed(trace) if entry.step == step), None)
+    if item is None:
+        trace.append(
+            TraceStep(
+                step=step,
+                detail="步骤发生降级，详细信息见统计字段",
+                status="degraded",
+                error_code=error_code,
             )
         )
-    return findings
+        return
+    item.status = "degraded"
+    item.error_code = item.error_code or error_code
 
 
 def _attach_role_adjustments(finding: Finding, role: ReviewRoleProfile) -> None:
@@ -472,9 +430,11 @@ def _aggregation_target(finding: Finding, merged: list[Finding]) -> Finding | No
     for target in merged:
         if target.evidence.source_type == SourceType.SPAN:
             continue
+        if target.evidence.source_type == finding.evidence.source_type:
+            continue
         if target.clause_id != finding.clause_id:
             continue
-        if target.finding_type == finding.finding_type or _same_topic(target, finding):
+        if _same_topic(target, finding):
             return target
     return None
 
@@ -496,15 +456,6 @@ def _related_finding_payload(finding: Finding) -> dict:
         "quote": finding.evidence.quote,
         "rewrite_suggestion": finding.metadata.get("rewrite_suggestion", ""),
     }
-
-
-def _clause_id_for_span(clauses: list[Clause], answer_start: int) -> str | None:
-    if answer_start < 0:
-        return None
-    for clause in clauses:
-        if clause.char_start <= answer_start < clause.char_end:
-            return clause.id
-    return None
 
 
 def _normalize_review_perspective(value: ReviewPerspective | str) -> ReviewPerspective:

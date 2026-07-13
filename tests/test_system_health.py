@@ -1,0 +1,121 @@
+"""System capability flags exposed to operator consoles."""
+
+import hashlib
+import json
+
+from app.agent import ContractReviewAgent
+from app.config import settings
+from app.routers.system import health
+from app.storage import InMemoryStore
+
+
+def test_health_exposes_iteration_auto_promote_as_read_only_capability(monkeypatch, inmemory_store):
+    monkeypatch.setattr(settings, "iteration_auto_promote_enabled", True)
+
+    response = health(store=inmemory_store, agent=ContractReviewAgent())
+
+    assert response.iteration_auto_promote_enabled is True
+
+
+def test_health_and_security_report_hashed_multi_credential_auth(monkeypatch, inmemory_store):
+    from app.routers.system import security_policy
+
+    credential = {
+        "credential_id": "operator-1",
+        "actor_id": "operator-1",
+        "tenant_id": "tenant-a",
+        "roles": ["auditor"],
+        "scopes": ["audit:read"],
+        "key_sha256": hashlib.sha256(b"secret").hexdigest(),
+        "revoked": False,
+    }
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "app_api_credentials_json", json.dumps([credential]))
+
+    assert health(store=inmemory_store, agent=ContractReviewAgent()).auth_enabled is True
+    assert security_policy().auth_enabled is True
+
+
+def test_security_policy_reports_postgresql_tenant_and_hash_chain_capabilities(monkeypatch):
+    from app.routers.system import security_policy
+
+    monkeypatch.setattr(settings, "database_url", "postgresql://example")
+
+    policy = security_policy()
+
+    assert policy.tenant_isolation == "postgresql_rls_from_actor_context"
+    assert policy.audit_logging == "tenant_hash_chain_append_only"
+
+
+def test_health_does_not_write_shared_rule_state_and_reports_from_engine():
+    # /health 无认证:探活绝不能触发 DB 写。规则状态缺失时不初始化,
+    # readiness 从引擎自身已加载的规则读取(安全修复:未认证 GET 不再写库)。
+    agent = ContractReviewAgent()
+
+    class EmptySharedStore(InMemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.runtime_state = None
+            self.initialization_calls = 0
+
+        def get_rule_runtime_state(self):
+            return self.runtime_state
+
+        def save_rule_runtime_state(
+            self,
+            snapshot,
+            *,
+            expected_revision,
+            active_version_id=None,
+        ):
+            self.initialization_calls += 1
+            self.runtime_state = dict(
+                snapshot,
+                revision=1,
+                active_version_id=active_version_id,
+            )
+            return dict(self.runtime_state)
+
+    store = EmptySharedStore()
+
+    response = health(store=store, agent=agent)
+
+    assert store.initialization_calls == 0
+    assert store.runtime_state is None
+    assert response.status == "ok"
+    assert response.rule_count == len(agent.rule_engine.list_rules())
+    assert response.rule_count > 0
+    assert response.rules_ready is True
+
+
+def test_health_reports_existing_zero_rule_state_as_degraded():
+    agent = ContractReviewAgent()
+    empty_snapshot = agent.rule_engine.snapshot()
+    empty_snapshot["rules"] = []
+
+    class ExistingEmptySharedStore(InMemoryStore):
+        def get_rule_runtime_state(self):
+            return dict(empty_snapshot, revision=3, active_version_id=None)
+
+    response = health(store=ExistingEmptySharedStore(), agent=agent)
+
+    assert response.status == "degraded"
+    assert response.rule_count == 0
+    assert response.rules_ready is False
+
+
+def test_health_reports_all_disabled_rules_as_degraded():
+    agent = ContractReviewAgent()
+    disabled_snapshot = agent.rule_engine.snapshot()
+    for rule in disabled_snapshot["rules"]:
+        rule["enabled"] = False
+
+    class DisabledSharedStore(InMemoryStore):
+        def get_rule_runtime_state(self):
+            return dict(disabled_snapshot, revision=4, active_version_id=None)
+
+    response = health(store=DisabledSharedStore(), agent=agent)
+
+    assert response.status == "degraded"
+    assert response.rule_count == len(disabled_snapshot["rules"])
+    assert response.rules_ready is False

@@ -1,0 +1,111 @@
+{
+  "artifacts": {
+    "regression": {
+      "count": 50,
+      "format": "jsonl",
+      "path": "eval/suites/enterprise_v1/cases.jsonl",
+      "sha256": "3cf1f3260f134bea96295e1800d59d648981b9fe9467d9ee7ecdc8f587d405df"
+    },
+    "smoke": {
+      "count": 250,
+      "format": "jsonl",
+      "path": "eval/suites/enterprise_v1/smoke_manifest.jsonl",
+      "sha256": "f7be1cc5be3bde214eb6b205a750f79c1ead3c0e41c96319ed8b3a27e22278ce"
+    }
+  },
+  "content_policy": {
+    "curated_contracts": "project-root relative path reference only",
+    "observed_model_outputs_as_labels": false,
+    "real_fixtures": "path/hash/size metadata only; no contract text copy",
+    "synthetic_contracts": "deterministic non-real text may be embedded"
+  },
+  "description": "Versioned enterprise contract-review evaluation data: complete-label deterministic regression plus reference-only real-fixture smoke coverage.",
+  "determinism": {
+    "encoding": "UTF-8",
+    "jsonl": "one compact JSON object per LF-terminated line",
+    "record_order": "case_id ascending for regression; source.path ascending for smoke"
+  },
+  "label_policies": {
+    "complete": {
+      "explicit_negative_field": "labels.must_not_hit",
+      "metrics_allowed": true,
+      "positive_field": "labels.expected_rule_ids",
+      "unlisted_rule_semantics": "negative"
+    },
+    "partial_unlabeled": {
+      "label_status": "unlabeled",
+      "labels": null,
+      "metrics_allowed": false,
+      "purpose": "parse/routing/performance/crash smoke only",
+      "unlisted_rule_semantics": "unknown"
+    }
+  },
+  "quality_gates": {
+    "max_failed_cases": 0,
+    "max_must_not_violations": 0,
+    "min_micro_precision": 1.0,
+    "min_micro_recall": 1.0
+  },
+  "schema_version": "contract-agent-eval-suite/v1",
+  "source_inventory": {
+    "curated": {
+      "count": 5,
+      "formats": {
+        "txt": 5
+      },
+      "root": "samples"
+    },
+    "real_fixture_smoke": {
+      "contract_types": {
+        "agency": 10,
+        "commission": 10,
+        "construction": 10,
+        "contracting": 10,
+        "equity_transfer": 10,
+        "factoring": 10,
+        "franchise": 10,
+        "gift": 10,
+        "guarantee": 20,
+        "intermediary": 10,
+        "investment": 10,
+        "labor": 10,
+        "lease": 20,
+        "loan": 10,
+        "logistics": 10,
+        "partnership": 10,
+        "property_service": 10,
+        "purchase": 10,
+        "sales": 10,
+        "technical_development": 10,
+        "technical_service": 10,
+        "utility": 10,
+        "warehousing": 10
+      },
+      "count": 250,
+      "formats": {
+        "docx": 4,
+        "txt": 246
+      },
+      "root": "tests/fixtures/contracts/real"
+    },
+    "synthetic": {
+      "count": 45,
+      "generator": "eval.run_eval._synthetic_eval_cases"
+    }
+  },
+  "splits": {
+    "regression": {
+      "count": 50,
+      "curated_count": 5,
+      "label_policy": "complete",
+      "synthetic_count": 45
+    },
+    "smoke": {
+      "count": 250,
+      "label_policy": "partial_unlabeled",
+      "label_status": "unlabeled"
+    }
+  },
+  "suite_id": "enterprise_v1",
+  "version": "1.0.0"
+}

@@ -9,28 +9,46 @@ from app.api_helpers import store_name
 from app.auth import require_api_key
 from app.config import settings
 from app.contract_taxonomy import contract_type_options
-from app.cuad_span_extractor import span_extraction_health
-from app.dependencies import get_store
+from app.dependencies import get_agent, get_store, get_tenant_store
 from app.models import AuditLogEntry
 from app.schemas import ContractTypeOption, HealthResponse, SecurityPolicyResponse
+from app.services import rules as rule_service
+from app.services.exceptions import ConflictError
 
 router = APIRouter()
 
 
 @router.get("/health", response_model=HealthResponse)
-def health(store: Any = Depends(get_store)) -> HealthResponse:
-    """健康检查。llm_enabled 反映是否配置了 API key。"""
-    span_health = span_extraction_health()
+def health(
+    store: Any = Depends(get_store),
+    agent: Any = Depends(get_agent),
+) -> HealthResponse:
+    """Report infrastructure and default-tenant contract-review readiness.
+
+    /health 无认证(供 LB/K8s 探活),因此必须保持轻量且只读:
+    - allow_initialize=False:未初始化的规则状态不会因探活被写库;
+    - revision 未变化时 sync 走短路,单次轻量 SELECT 即返回。
+    """
+    try:
+        rule_service.sync_rule_state(agent, store, allow_initialize=False)
+    except ConflictError:
+        rule_count = 0
+        rules_ready = False
+    else:
+        runtime_rules = agent.rule_engine.list_rules()
+        rule_count = len(runtime_rules)
+        rules_ready = any(rule.get("enabled", True) for rule in runtime_rules)
     return HealthResponse(
-        llm_enabled=bool(settings.deepseek_api_key),
-        span_extraction_available=bool(span_health["available"]),
-        span_extraction_default_enabled=settings.span_extraction_default_enabled,
-        span_extraction_provider=settings.span_extraction_provider,
-        span_extraction_local_model=settings.span_extraction_local_model,
-        span_extraction_status=str(span_health["status"]),
-        span_extraction_error=str(span_health["error"]),
-        auth_enabled=bool(settings.app_api_key),
+        status="ok" if rules_ready else "degraded",
+        llm_enabled=(
+            bool(settings.deepseek_api_key)
+            and settings.llm_policy_for_tenant("default") == "allow_raw"
+        ),
+        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
         persistent_store=store_name(store),
+        iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        rule_count=rule_count,
+        rules_ready=rules_ready,
     )
 
 
@@ -52,11 +70,20 @@ def list_contract_types() -> list[ContractTypeOption]:
 def security_policy() -> SecurityPolicyResponse:
     """返回当前企业试点安全策略状态。"""
     return SecurityPolicyResponse(
-        auth_enabled=bool(settings.app_api_key),
-        tenant_isolation="single_tenant_workspace",
+        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
+        tenant_isolation=(
+            "postgresql_rls_from_actor_context"
+            if settings.database_url
+            else "local_single_tenant_legacy"
+        ),
         data_redaction="report_export_and_logs_should_use_redacted_text",
         retention_policy="local_reports_retained_until_operator_deletes",
-        audit_logging="enabled_when_store_supports_audit_logs",
+        audit_logging=(
+            "tenant_hash_chain_append_only"
+            if settings.database_url
+            else "best_effort_local_audit"
+        ),
+        external_llm_processing=settings.llm_policy_for_tenant("default"),
     )
 
 
@@ -67,7 +94,7 @@ def security_policy() -> SecurityPolicyResponse:
 )
 def list_audit_logs(
     limit: int = Query(default=50, ge=1, le=500),
-    store: Any = Depends(get_store),
+    store: Any = Depends(get_tenant_store),
 ) -> list[AuditLogEntry]:
     """查看最近审计日志。"""
     if not hasattr(store, "list_audit_logs"):

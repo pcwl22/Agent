@@ -56,12 +56,13 @@
     },
     {
       "file": "restrictive_contract.txt",
-      "note": "渠道合作协议(distribution),覆盖解除限制、排他合作、高违约金总额比例、渠道方审计权",
+      "note": "渠道合作协议(distribution),覆盖解除限制、排他合作、高违约金总额比例、渠道方审计权和敏感资料保护",
       "expected_rule_ids": [
         "R-PRESENCE-AUDIT",
         "R-PATTERN-NO-TERMINATION",
         "R-PATTERN-PENALTY-RATE-TOTAL",
-        "R-PATTERN-EXCLUSIVE"
+        "R-PATTERN-EXCLUSIVE",
+        "R-PATTERN-SENSITIVE-DATA-ACCOUNT-PERMISSION"
       ],
       "must_not_hit": [
         "R-PRESENCE-PARTIES",

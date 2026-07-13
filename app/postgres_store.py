@@ -1,89 +1,274 @@
 """PostgreSQL-backed platform store.
 
-Uses psycopg 3 and JSONB payloads for reports. The store owns schema creation
-for the current app version so local deployments can bootstrap with only a
-DATABASE_URL.
+Uses psycopg 3, psycopg_pool, and JSONB payloads. Schema changes are owned by
+Alembic migrations; this store validates the active database revision.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
+from app.config import settings
+from app.db_schema import SCHEMA_REVISION
+from app.logger import get_logger
 from app.models import AuditLogEntry, ReviewJob, ReviewReport
+from app.rule_artifacts import verify_rule_version_artifact
+from app.services.exceptions import ConflictError
+
+logger = get_logger(__name__)
+
+
+class _RuleStateConflict(RuntimeError):
+    pass
+
+
+class AuditWriteError(RuntimeError):
+    """A compliance audit could not be appended to the governing transaction."""
 
 
 class PostgresStore:
     """Persistent store for reports, async jobs, and audit logs."""
 
-    def __init__(self, database_url: str) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        *,
+        pool: Any | None = None,
+        validate_schema: bool = True,
+        pool_min_size: int = 1,
+        pool_max_size: int = 10,
+        pool_timeout: float = 10.0,
+        tenant_id: str = "default",
+        _owns_pool: bool = True,
+        _pool_owner: Any | None = None,
+    ) -> None:
         if not database_url:
             raise ValueError("DATABASE_URL is required for PostgresStore")
+        tenant_id = tenant_id.strip() if isinstance(tenant_id, str) else ""
+        if not tenant_id:
+            raise ValueError("tenant_id must be a non-empty string")
         self.database_url = database_url
-        self._ensure_schema()
+        self.tenant_id = tenant_id
+        self._owns_pool = _owns_pool
+        self._pool_owner = _pool_owner
+        # 运行时角色存在性在迁移后不变;缓存在池 owner 上,避免每次取连接都探测 pg_roles。
+        self._runtime_role_exists: bool | None = None
+        self._pool = pool or self._create_pool(
+            min_size=pool_min_size,
+            max_size=pool_max_size,
+            timeout=pool_timeout,
+        )
+        if validate_schema:
+            try:
+                self._validate_schema()
+            except Exception:
+                self.close()
+                raise
 
-    def _connect(self):
+    def _create_pool(self, *, min_size: int, max_size: int, timeout: float):
         try:
-            import psycopg
+            from psycopg_pool import ConnectionPool
         except ModuleNotFoundError as e:  # pragma: no cover - environment guard
             raise RuntimeError(
-                "psycopg is required for PostgreSQL storage. "
+                "psycopg_pool is required for PostgreSQL storage. "
                 "Install dependencies with: pip install -r requirements.txt"
             ) from e
+        return ConnectionPool(
+            conninfo=self.database_url,
+            min_size=max(0, min_size),
+            max_size=max(1, max_size),
+            timeout=max(0.1, timeout),
+            # 有界生命周期:数据库重启/网络切换后陈旧连接最长存活 30 分钟,
+            # 空闲连接 5 分钟内回收,避免半开连接在池里滞留。
+            max_lifetime=1800.0,
+            max_idle=300.0,
+            open=True,
+        )
 
-        return psycopg.connect(self.database_url)
+    def for_tenant(self, tenant_id: str) -> PostgresStore:
+        """Return a tenant-bound view over this store's shared connection pool."""
+        if self._pool is None:
+            raise RuntimeError("PostgresStore is closed")
+        return type(self)(
+            self.database_url,
+            pool=self._pool,
+            validate_schema=False,
+            tenant_id=tenant_id,
+            _owns_pool=False,
+            _pool_owner=self._pool_owner or self,
+        )
 
-    def _ensure_schema(self) -> None:
+    @contextmanager
+    def _connect(self):
+        if self._pool is None:
+            raise RuntimeError("PostgresStore is closed")
+        owner = self._pool_owner or self
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                role_exists = owner._runtime_role_exists
+                if role_exists is None:
+                    cur.execute(
+                        "SELECT EXISTS ("
+                        "SELECT 1 FROM pg_roles "
+                        "WHERE rolname = 'contract_agent_runtime'"
+                        ")"
+                    )
+                    runtime_role = cur.fetchone()
+                    role_exists = bool(runtime_role and runtime_role[0])
+                    owner._runtime_role_exists = role_exists
+                    if not role_exists:
+                        logger.warning(
+                            "contract_agent_runtime 角色不存在,连接将以登录用户执行,RLS 可能不生效"
+                        )
+                if not role_exists and settings.is_production:
+                    # fail-closed:生产环境绝不允许静默绕过 RLS 运行
+                    raise RuntimeError(
+                        "生产环境要求 contract_agent_runtime 角色存在(RLS 强制);"
+                        "请先执行 alembic upgrade head"
+                    )
+                if role_exists:
+                    # set_config('role', ...) 等价 SET LOCAL ROLE;与租户上下文合并为单次往返
+                    cur.execute(
+                        "SELECT set_config('role', 'contract_agent_runtime', true), "
+                        "set_config('app.tenant_id', %s, true)",
+                        (self.tenant_id,),
+                    )
+                else:
+                    cur.execute(
+                        "SELECT set_config('app.tenant_id', %s, true)",
+                        (self.tenant_id,),
+                    )
+            yield conn
+
+    def close(self) -> None:
+        pool = self._pool
+        self._pool = None
+        self._pool_owner = None
+        if pool is not None and self._owns_pool:
+            pool.close()
+
+    def __del__(self) -> None:  # pragma: no cover - defensive interpreter cleanup
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def _validate_schema(self) -> None:
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT version_num FROM alembic_version")
+                    row = cur.fetchone()
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(
+                "PostgreSQL schema is not migrated; run: alembic upgrade head"
+            ) from exc
+        if not row or row[0] != SCHEMA_REVISION:
+            actual = row[0] if row else "missing"
+            raise RuntimeError(
+                f"PostgreSQL schema revision {actual!r} is not supported; "
+                "run: alembic upgrade head"
+            )
+
+    def save_report(self, report: ReviewReport) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._save_report_with_cursor(cur, report)
+
+    def _save_report_with_cursor(self, cur: Any, report: ReviewReport) -> None:
+        payload = _json(report.model_dump(mode="json"))
+        summary = _json(report.summary.model_dump(mode="json"))
+        now = datetime.now(timezone.utc)
+        cur.execute(
+            """
+            INSERT INTO reports (
+                report_id, contract_name, contract_type,
+                created_at, summary, payload, updated_at
+            )
+            VALUES (%s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+            ON CONFLICT (report_id) DO NOTHING
+            RETURNING report_id
+            """,
+            (
+                report.report_id,
+                report.contract_name,
+                report.contract_type,
+                report.created_at,
+                summary,
+                payload,
+                now,
+            ),
+        )
+        if cur.fetchone() is None:
+            raise ConflictError("报告 ID 已存在，拒绝覆盖已有报告")
+
+    def complete_job_with_report(
+        self,
+        job: ReviewJob,
+        report: ReviewReport,
+        worker_id: str,
+    ) -> bool:
+        """Atomically persist a report and complete a currently owned job."""
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    CREATE TABLE IF NOT EXISTS reports (
-                        report_id TEXT PRIMARY KEY,
-                        contract_name TEXT NOT NULL,
-                        contract_type TEXT NOT NULL,
-                        created_at TIMESTAMPTZ NOT NULL,
-                        summary JSONB NOT NULL,
-                        payload JSONB NOT NULL,
-                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                    )
-                    """
+                    UPDATE review_jobs
+                    SET status = %s,
+                        filename = %s,
+                        payload_path = %s,
+                        use_span_extraction = %s,
+                        review_perspective = %s,
+                        report_id = %s,
+                        error = %s,
+                        attempts = %s,
+                        max_attempts = %s,
+                        next_run_at = %s,
+                        last_error_code = %s,
+                        last_error_at = %s,
+                        dead_lettered_at = %s,
+                        lease_owner = %s,
+                        lease_expires_at = %s,
+                        heartbeat_at = %s,
+                        updated_at = %s
+                    WHERE job_id = %s
+                      AND status = %s
+                      AND lease_owner = %s
+                      AND lease_expires_at > now()
+                    RETURNING job_id
+                    """,
+                    (
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.updated_at,
+                        job.job_id,
+                        "running",
+                        worker_id,
+                    ),
                 )
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS review_jobs (
-                        job_id TEXT PRIMARY KEY,
-                        status TEXT NOT NULL,
-                        filename TEXT NOT NULL,
-                        payload_path TEXT,
-                        use_span_extraction BOOLEAN NOT NULL DEFAULT false,
-                        report_id TEXT,
-                        error TEXT,
-                        created_at TIMESTAMPTZ NOT NULL,
-                        updated_at TIMESTAMPTZ NOT NULL
-                    )
-                    """
-                )
-                cur.execute(
-                    "ALTER TABLE review_jobs ADD COLUMN IF NOT EXISTS payload_path TEXT"
-                )
-                cur.execute(
-                    "ALTER TABLE review_jobs ADD COLUMN IF NOT EXISTS use_span_extraction BOOLEAN NOT NULL DEFAULT false"
-                )
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS audit_logs (
-                        id BIGSERIAL PRIMARY KEY,
-                        action TEXT NOT NULL,
-                        resource_type TEXT NOT NULL,
-                        resource_id TEXT NOT NULL,
-                        detail JSONB NOT NULL DEFAULT '{}'::jsonb,
-                        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                    )
-                    """
-                )
+                if cur.fetchone() is None:
+                    return False
+                self._save_report_with_cursor(cur, report)
+                return True
 
-    def save_report(self, report: ReviewReport) -> None:
+    def save_report_if_revision(self, report: ReviewReport, expected_revision: int) -> bool:
         payload = _json(report.model_dump(mode="json"))
         summary = _json(report.summary.model_dump(mode="json"))
         now = datetime.now(timezone.utc)
@@ -91,29 +276,29 @@ class PostgresStore:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO reports (
-                        report_id, contract_name, contract_type,
-                        created_at, summary, payload, updated_at
-                    )
-                    VALUES (%s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
-                    ON CONFLICT (report_id) DO UPDATE SET
-                        contract_name = EXCLUDED.contract_name,
-                        contract_type = EXCLUDED.contract_type,
-                        created_at = EXCLUDED.created_at,
-                        summary = EXCLUDED.summary,
-                        payload = EXCLUDED.payload,
-                        updated_at = EXCLUDED.updated_at
+                    UPDATE reports
+                    SET contract_name = %s,
+                        contract_type = %s,
+                        created_at = %s,
+                        summary = %s::jsonb,
+                        payload = %s::jsonb,
+                        updated_at = %s
+                    WHERE report_id = %s
+                      AND COALESCE((payload ->> %s)::integer, 1) = %s
                     """,
                     (
-                        report.report_id,
                         report.contract_name,
                         report.contract_type,
                         report.created_at,
                         summary,
                         payload,
                         now,
+                        report.report_id,
+                        "revision",
+                        expected_revision,
                     ),
                 )
+                return bool(cur.rowcount)
 
     def get_report(self, report_id: str) -> ReviewReport | None:
         with self._connect() as conn:
@@ -131,6 +316,35 @@ class PostgresStore:
                 rows = cur.fetchall()
         return [ReviewReport.model_validate(_maybe_json(row[0])) for row in rows]
 
+    def list_report_summaries(self, limit: int | None = None) -> list[dict[str, Any]]:
+        """归档列表专用投影:只读 summary 列,不反序列化整份报告 payload。
+
+        列表页只需要 9 个汇总字段;全量 payload(合同全文+条款+trace)的读放大
+        随报告数量线性恶化,summary 列本来就是为此写入的。
+        """
+        query = (
+            "SELECT report_id, contract_name, contract_type, created_at, summary "
+            "FROM reports ORDER BY created_at DESC"
+        )
+        params: tuple[Any, ...] = ()
+        if limit is not None:
+            query += " LIMIT %s"
+            params = (max(0, int(limit)),)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(query, params)
+                rows = cur.fetchall()
+        return [
+            {
+                "report_id": row[0],
+                "contract_name": row[1],
+                "contract_type": row[2],
+                "created_at": row[3],
+                "summary": dict(_maybe_json(row[4]) or {}),
+            }
+            for row in rows
+        ]
+
     def delete_report(self, report_id: str) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -143,22 +357,67 @@ class PostgresStore:
                 cur.execute("DELETE FROM review_jobs WHERE report_id = %s", (report_id,))
                 return int(cur.rowcount)
 
+    def delete_report_with_jobs(
+        self,
+        report_id: str,
+        *,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+    ) -> bool:
+        """单事务删除报告与其关联任务,并原子追加审计。
+
+        旧路径是两个独立事务,中间崩溃会留下指向已删报告的孤儿任务;
+        且 report.delete 的审计走 best-effort,可静默丢失。这里三者同事务:
+        审计写入失败时删除一并回滚(与规则治理的 *_with_audit 语义一致)。
+        """
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM review_jobs WHERE report_id = %s", (report_id,))
+                cur.execute("DELETE FROM reports WHERE report_id = %s", (report_id,))
+                if not cur.rowcount:
+                    return False
+                self._append_audit_with_cursor(
+                    cur,
+                    "report.delete",
+                    "report",
+                    report_id,
+                    audit_detail or {},
+                    actor_id=actor_id,
+                    credential_id=credential_id,
+                )
+                return True
+
     def save_job(self, job: ReviewJob) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     INSERT INTO review_jobs (
-                        job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                        lease_expires_at, heartbeat_at, created_at, updated_at
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (job_id) DO UPDATE SET
                         status = EXCLUDED.status,
                         filename = EXCLUDED.filename,
                         payload_path = EXCLUDED.payload_path,
                         use_span_extraction = EXCLUDED.use_span_extraction,
+                        review_perspective = EXCLUDED.review_perspective,
                         report_id = EXCLUDED.report_id,
                         error = EXCLUDED.error,
+                        attempts = EXCLUDED.attempts,
+                        max_attempts = EXCLUDED.max_attempts,
+                        next_run_at = EXCLUDED.next_run_at,
+                        last_error_code = EXCLUDED.last_error_code,
+                        last_error_at = EXCLUDED.last_error_at,
+                        dead_lettered_at = EXCLUDED.dead_lettered_at,
+                        lease_owner = EXCLUDED.lease_owner,
+                        lease_expires_at = EXCLUDED.lease_expires_at,
+                        heartbeat_at = EXCLUDED.heartbeat_at,
                         updated_at = EXCLUDED.updated_at
                     """,
                     (
@@ -167,8 +426,18 @@ class PostgresStore:
                         job.filename,
                         job.payload_path,
                         job.use_span_extraction,
+                        job.review_perspective.value,
                         job.report_id,
                         job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
                         job.created_at,
                         job.updated_at,
                     ),
@@ -179,7 +448,10 @@ class PostgresStore:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
+                    SELECT job_id, status, filename, payload_path, use_span_extraction,
+                           review_perspective, report_id, error, attempts, max_attempts,
+                           next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                           lease_expires_at, heartbeat_at, created_at, updated_at
                     FROM review_jobs WHERE job_id = %s
                     """,
                     (job_id,),
@@ -187,21 +459,14 @@ class PostgresStore:
                 row = cur.fetchone()
         if not row:
             return None
-        return ReviewJob(
-            job_id=row[0],
-            status=row[1],
-            filename=row[2],
-            payload_path=row[3],
-            use_span_extraction=bool(row[4]),
-            report_id=row[5],
-            error=row[6],
-            created_at=row[7],
-            updated_at=row[8],
-        )
+        return _job_from_row(row)
 
     def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
         sql = """
-            SELECT job_id, status, filename, payload_path, use_span_extraction, report_id, error, created_at, updated_at
+            SELECT job_id, status, filename, payload_path, use_span_extraction,
+                   review_perspective, report_id, error, attempts, max_attempts,
+                   next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                   lease_expires_at, heartbeat_at, created_at, updated_at
             FROM review_jobs
         """
         params: tuple = ()
@@ -213,20 +478,1842 @@ class PostgresStore:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 rows = cur.fetchall()
+        return [_job_from_row(row) for row in rows]
+
+    def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = %s,
+                        attempts = attempts + 1,
+                        next_run_at = NULL,
+                        lease_owner = %s,
+                        lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    WHERE job_id = %s
+                      AND attempts < max_attempts
+                      AND (
+                          (status = %s AND (next_run_at IS NULL OR next_run_at <= now()))
+                          OR (status = %s AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
+                      )
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                              lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    ("running", worker_id, max(1, lease_seconds), job_id, "queued", "running"),
+                )
+                row = cur.fetchone()
+        return _job_from_row(row) if row else None
+
+    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> list[ReviewJob]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    WITH candidates AS (
+                        SELECT job_id
+                        FROM review_jobs
+                        WHERE attempts < max_attempts
+                          AND (
+                              (status = %s AND (next_run_at IS NULL OR next_run_at <= now()))
+                              OR (status = %s AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
+                          )
+                        ORDER BY COALESCE(next_run_at, created_at) ASC, created_at ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT %s
+                    )
+                    UPDATE review_jobs AS jobs
+                    SET status = %s,
+                        attempts = jobs.attempts + 1,
+                        next_run_at = NULL,
+                        lease_owner = %s,
+                        lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    FROM candidates
+                    WHERE jobs.job_id = candidates.job_id
+                    RETURNING jobs.job_id, jobs.status, jobs.filename, jobs.payload_path,
+                              jobs.use_span_extraction, jobs.review_perspective, jobs.report_id,
+                              jobs.error, jobs.attempts, jobs.max_attempts, jobs.next_run_at,
+                              jobs.last_error_code, jobs.last_error_at, jobs.dead_lettered_at,
+                              jobs.lease_owner, jobs.lease_expires_at,
+                              jobs.heartbeat_at, jobs.created_at, jobs.updated_at
+                    """,
+                    ("queued", "running", max(0, limit), "running", worker_id, max(1, lease_seconds)),
+                )
+                rows = cur.fetchall()
+        return sorted((_job_from_row(row) for row in rows), key=lambda item: item.created_at)
+
+    def sweep_exhausted_jobs(self) -> int:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'dead_letter',
+                        error = %s,
+                        last_error_code = COALESCE(last_error_code, 'retry_exhausted'),
+                        last_error_at = now(),
+                        dead_lettered_at = now(),
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE status = 'running'
+                      AND attempts >= max_attempts
+                      AND (lease_expires_at IS NULL OR lease_expires_at <= now())
+                    """,
+                    ("审查任务多次重试后仍失败",),
+                )
+                return int(cur.rowcount)
+
+    def create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        scope: str = "global",
+    ) -> tuple[ReviewJob, bool]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO review_jobs (
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                        idempotency_scope, idempotency_key_hash, request_fingerprint
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    ON CONFLICT DO NOTHING
+                    RETURNING job_id
+                    """,
+                    (
+                        job.job_id,
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.created_at,
+                        job.updated_at,
+                        scope,
+                        key_hash,
+                        fingerprint,
+                    ),
+                )
+                if cur.fetchone() is not None:
+                    return job, True
+                cur.execute(
+                    """
+                    SELECT request_fingerprint,
+                           job_id, status, filename, payload_path, use_span_extraction,
+                           review_perspective, report_id, error, attempts, max_attempts,
+                           next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                           lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    FROM review_jobs
+                    WHERE idempotency_scope = %s AND idempotency_key_hash = %s
+                    """,
+                    (scope, key_hash),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise RuntimeError("idempotent job insert conflicted without an existing row")
+                if row[0] != fingerprint:
+                    raise ValueError("idempotency key conflicts with another request")
+                return _job_from_row(row[1:]), False
+
+    def requeue_job(self, job_id: str, additional_attempts: int = 3) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'queued',
+                        max_attempts = attempts + %s,
+                        next_run_at = now(),
+                        error = NULL,
+                        dead_lettered_at = NULL,
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE job_id = %s AND status = 'dead_letter'
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    (max(1, additional_attempts), job_id),
+                )
+                row = cur.fetchone()
+        return _job_from_row(row) if row else None
+
+    def heartbeat_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> bool:
+        """Renew a running job lease only while ``worker_id`` still owns it."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    WHERE job_id = %s
+                      AND status = %s
+                      AND lease_owner = %s
+                      AND lease_expires_at > now()
+                    """,
+                    (max(1, lease_seconds), job_id, "running", worker_id),
+                )
+                return bool(cur.rowcount)
+
+    def update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
+        """Persist a worker result only if the current running lease is still owned."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = %s,
+                        filename = %s,
+                        payload_path = %s,
+                        use_span_extraction = %s,
+                        review_perspective = %s,
+                        report_id = %s,
+                        error = %s,
+                        attempts = %s,
+                        max_attempts = %s,
+                        next_run_at = %s,
+                        last_error_code = %s,
+                        last_error_at = %s,
+                        dead_lettered_at = %s,
+                        lease_owner = %s,
+                        lease_expires_at = %s,
+                        heartbeat_at = %s,
+                        updated_at = %s
+                    WHERE job_id = %s
+                      AND status = %s
+                      AND lease_owner = %s
+                      AND lease_expires_at > now()
+                    """,
+                    (
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.updated_at,
+                        job.job_id,
+                        "running",
+                        worker_id,
+                    ),
+                )
+                return bool(cur.rowcount)
+
+    # -- evaluation samples, candidates, and runs -- #
+    def create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(sample)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO real_eval_samples (sample_id, payload, created_at, updated_at)
+                    VALUES (%s, %s::jsonb, %s, now())
+                    ON CONFLICT (sample_id) DO UPDATE SET
+                        payload = EXCLUDED.payload,
+                        updated_at = now()
+                    RETURNING payload
+                    """,
+                    (payload["sample_id"], _json(payload), payload["created_at"]),
+                )
+                return _maybe_json(cur.fetchone()[0])
+
+    def list_real_samples(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT payload FROM real_eval_samples ORDER BY created_at ASC")
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def update_real_sample(
+        self,
+        sample_id: str,
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM real_eval_samples WHERE sample_id = %s FOR UPDATE",
+                    (sample_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                payload = dict(_maybe_json(row[0]))
+                payload.update(updates)
+                cur.execute(
+                    """
+                    UPDATE real_eval_samples
+                    SET payload = %s::jsonb, updated_at = now()
+                    WHERE sample_id = %s
+                    RETURNING payload
+                    """,
+                    (_json(payload), sample_id),
+                )
+                return _maybe_json(cur.fetchone()[0])
+
+    def update_real_sample_if_label_fingerprint(
+        self,
+        sample_id: str,
+        expected_label_fingerprint: str,
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Atomically apply verification fields if the governed label is unchanged."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload
+                    FROM real_eval_samples
+                    WHERE sample_id = %s
+                      AND payload #>> '{label_provenance,label_fingerprint}' = %s
+                    FOR UPDATE
+                    """,
+                    (sample_id, expected_label_fingerprint),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                payload = dict(_maybe_json(row[0]))
+                payload.update(updates)
+                cur.execute(
+                    """
+                    UPDATE real_eval_samples
+                    SET payload = %s::jsonb, updated_at = now()
+                    WHERE sample_id = %s
+                      AND payload #>> '{label_provenance,label_fingerprint}' = %s
+                    RETURNING payload
+                    """,
+                    (
+                        _json(payload),
+                        sample_id,
+                        expected_label_fingerprint,
+                    ),
+                )
+                updated = cur.fetchone()
+                return _maybe_json(updated[0]) if updated is not None else None
+
+    def delete_real_sample(self, sample_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM real_eval_samples WHERE sample_id = %s", (sample_id,))
+                return bool(cur.rowcount)
+
+    def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(candidate)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO rule_candidates (
+                        candidate_id, status, created_by, payload, created_at, updated_at
+                    ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
+                    ON CONFLICT (candidate_id) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        created_by = COALESCE(EXCLUDED.created_by, rule_candidates.created_by),
+                        payload = EXCLUDED.payload,
+                        updated_at = now()
+                    RETURNING payload
+                    """,
+                    (
+                        payload["candidate_id"],
+                        payload.get("status", "open"),
+                        payload.get("created_by"),
+                        _json(payload),
+                        payload["created_at"],
+                    ),
+                )
+                return _maybe_json(cur.fetchone()[0])
+
+    def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
+        sql = "SELECT payload FROM rule_candidates"
+        params: tuple[Any, ...] = ()
+        if status != "all":
+            sql += " WHERE status = %s"
+            params = (status,)
+        sql += " ORDER BY created_at DESC"
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def transition_rule_candidate(
+        self,
+        candidate_id: str,
+        expected_status: str,
+        new_status: str,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE rule_candidates
+                    SET status = %s,
+                        payload = jsonb_set(payload, '{status}', to_jsonb(%s::text), true),
+                        updated_at = now()
+                    WHERE candidate_id = %s AND status = %s
+                    RETURNING payload
+                    """,
+                    (new_status, new_status, candidate_id, expected_status),
+                )
+                row = cur.fetchone()
+                return _maybe_json(row[0]) if row else None
+
+    def delete_rule_candidate(self, candidate_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM rule_candidates WHERE candidate_id = %s", (candidate_id,))
+                return bool(cur.rowcount)
+
+    def record_evaluation_run(self, run: dict[str, Any]) -> None:
+        payload = dict(run)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO evaluation_runs (payload, created_at)
+                    VALUES (%s::jsonb, %s)
+                    """,
+                    (_json(payload), payload["created_at"]),
+                )
+
+    def list_evaluation_runs(self, limit: int = 12) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload FROM evaluation_runs
+                    WHERE archived_at IS NULL
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s
+                    """,
+                    (max(1, min(limit, 100)),),
+                )
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def reset_evaluation_runs(self) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE evaluation_runs SET archived_at = now() WHERE archived_at IS NULL"
+                )
+
+    # -- runtime rule state and immutable versions -- #
+    def get_rule_runtime_revision(self, scope: str = "default") -> int | None:
+        """轻量读取当前规则 revision,供热路径在版本未变时短路全量同步。"""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT revision FROM rule_runtime_state WHERE scope = %s",
+                    (scope,),
+                )
+                row = cur.fetchone()
+        return int(row[0]) if row else None
+
+    def get_rule_runtime_state(self, scope: str = "default") -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT revision, payload, active_version_id FROM rule_runtime_state WHERE scope = %s",
+                    (scope,),
+                )
+                row = cur.fetchone()
+        if row is None:
+            return None
+        payload = dict(_maybe_json(row[1]))
+        payload["revision"] = int(row[0])
+        payload["active_version_id"] = row[2]
+        return payload
+
+    def save_rule_runtime_state(
+        self,
+        snapshot: dict[str, Any],
+        *,
+        expected_revision: int,
+        active_version_id: str | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        payload = dict(snapshot)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                if expected_revision == 0:
+                    cur.execute(
+                        """
+                        INSERT INTO rule_runtime_state (
+                            scope, revision, payload, active_version_id, updated_at
+                        ) VALUES (%s, 1, %s::jsonb, %s, now())
+                        ON CONFLICT (tenant_id, scope) DO NOTHING
+                        RETURNING revision
+                        """,
+                        (scope, _json(payload), active_version_id),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        UPDATE rule_runtime_state
+                        SET revision = revision + 1,
+                            payload = %s::jsonb,
+                            active_version_id = %s,
+                            updated_at = now()
+                        WHERE scope = %s AND revision = %s
+                        RETURNING revision
+                        """,
+                        (_json(payload), active_version_id, scope, expected_revision),
+                    )
+                row = cur.fetchone()
+        if row is None:
+            return None
+        payload["revision"] = int(row[0])
+        payload["active_version_id"] = active_version_id
+        return payload
+
+    def save_rule_runtime_state_with_audit(
+        self,
+        snapshot: dict[str, Any],
+        *,
+        expected_revision: int,
+        audit_action: str,
+        audit_resource_type: str,
+        audit_resource_id: str,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+        active_version_id: str | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        """CAS-update shared rules and append compliance audit in one transaction."""
+        payload = dict(snapshot)
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    if expected_revision == 0:
+                        cur.execute(
+                            """
+                            INSERT INTO rule_runtime_state (
+                                scope, revision, payload, active_version_id, updated_at
+                            ) VALUES (%s, 1, %s::jsonb, %s, now())
+                            ON CONFLICT (tenant_id, scope) DO NOTHING
+                            RETURNING revision
+                            """,
+                            (scope, _json(payload), active_version_id),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            UPDATE rule_runtime_state
+                            SET revision = revision + 1,
+                                payload = %s::jsonb,
+                                active_version_id = %s,
+                                updated_at = now()
+                            WHERE scope = %s AND revision = %s
+                            RETURNING revision
+                            """,
+                            (_json(payload), active_version_id, scope, expected_revision),
+                        )
+                    row = cur.fetchone()
+                    if row is None:
+                        raise _RuleStateConflict()
+                    self._append_audit_with_cursor(
+                        cur,
+                        audit_action,
+                        audit_resource_type,
+                        audit_resource_id,
+                        audit_detail or {},
+                        actor_id=actor_id,
+                        credential_id=credential_id,
+                        request_id=request_id,
+                        request_method=request_method,
+                        request_path=request_path,
+                    )
+                    revision = int(row[0])
+        except _RuleStateConflict:
+            return None
+        payload["revision"] = revision
+        payload["active_version_id"] = active_version_id
+        return payload
+
+    def save_rule_version_record(
+        self,
+        version_id: str,
+        payload: dict[str, Any],
+        *,
+        parent_version_id: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO rule_versions (
+                        version_id, payload, created_at, parent_version_id
+                    ) VALUES (%s, %s::jsonb, %s, %s)
+                    ON CONFLICT (version_id) DO NOTHING
+                    """,
+                    (
+                        version_id,
+                        _json(payload),
+                        payload["created_at"],
+                        parent_version_id,
+                    ),
+                )
+
+    def get_rule_version_record(self, version_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM rule_versions WHERE version_id = %s",
+                    (version_id,),
+                )
+                row = cur.fetchone()
+        return _maybe_json(row[0]) if row else None
+
+    def list_rule_version_records(self) -> list[dict[str, Any]]:
+        active = self.get_rule_runtime_state()
+        active_version_id = active.get("active_version_id") if active else None
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT payload FROM rule_versions ORDER BY created_at DESC")
+                rows = cur.fetchall()
+        versions = []
+        for row in rows:
+            payload = dict(_maybe_json(row[0]))
+            payload["is_active"] = payload.get("version_id") == active_version_id
+            versions.append(payload)
+        return versions
+
+    def save_rule_version_and_activate(
+        self,
+        version: dict[str, Any],
+        snapshot: dict[str, Any],
+        *,
+        expected_revision: int,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        version_id = str(version["version_id"])
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO rule_versions (
+                            version_id, payload, created_at, parent_version_id
+                        ) VALUES (%s, %s::jsonb, %s, %s)
+                        ON CONFLICT (version_id) DO NOTHING
+                        """,
+                        (
+                            version_id,
+                            _json(version),
+                            version["created_at"],
+                            version.get("parent_version_id"),
+                        ),
+                    )
+                    if expected_revision == 0:
+                        cur.execute(
+                            """
+                            INSERT INTO rule_runtime_state (
+                                scope, revision, payload, active_version_id, updated_at
+                            ) VALUES (%s, 1, %s::jsonb, %s, now())
+                            ON CONFLICT (tenant_id, scope) DO NOTHING
+                            RETURNING revision
+                            """,
+                            (scope, _json(snapshot), version_id),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            UPDATE rule_runtime_state
+                            SET revision = revision + 1,
+                                payload = %s::jsonb,
+                                active_version_id = %s,
+                                updated_at = now()
+                            WHERE scope = %s AND revision = %s
+                            RETURNING revision
+                            """,
+                            (_json(snapshot), version_id, scope, expected_revision),
+                        )
+                    row = cur.fetchone()
+                    if row is None:
+                        raise _RuleStateConflict()
+                    return {
+                        "revision": int(row[0]),
+                        "active_version_id": version_id,
+                    }
+        except _RuleStateConflict:
+            return None
+
+    def save_rule_version_and_activate_with_audit(
+        self,
+        version: dict[str, Any],
+        snapshot: dict[str, Any],
+        *,
+        expected_revision: int,
+        audit_action: str,
+        audit_resource_type: str,
+        audit_resource_id: str,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        """Persist a verified version, activate it, and audit in one transaction."""
+        version_id = str(version["version_id"])
+        verify_rule_version_artifact(version, snapshot)
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO rule_versions (
+                            version_id, payload, created_at, parent_version_id
+                        ) VALUES (%s, %s::jsonb, %s, %s)
+                        ON CONFLICT (version_id) DO NOTHING
+                        """,
+                        (
+                            version_id,
+                            _json(version),
+                            version["created_at"],
+                            version.get("parent_version_id"),
+                        ),
+                    )
+                    if expected_revision == 0:
+                        cur.execute(
+                            """
+                            INSERT INTO rule_runtime_state (
+                                scope, revision, payload, active_version_id, updated_at
+                            ) VALUES (%s, 1, %s::jsonb, %s, now())
+                            ON CONFLICT (tenant_id, scope) DO NOTHING
+                            RETURNING revision
+                            """,
+                            (scope, _json(snapshot), version_id),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            UPDATE rule_runtime_state
+                            SET revision = revision + 1,
+                                payload = %s::jsonb,
+                                active_version_id = %s,
+                                updated_at = now()
+                            WHERE scope = %s AND revision = %s
+                            RETURNING revision
+                            """,
+                            (_json(snapshot), version_id, scope, expected_revision),
+                        )
+                    row = cur.fetchone()
+                    if row is None:
+                        raise _RuleStateConflict()
+                    self._append_audit_with_cursor(
+                        cur,
+                        audit_action,
+                        audit_resource_type,
+                        audit_resource_id,
+                        audit_detail or {},
+                        actor_id=actor_id,
+                        credential_id=credential_id,
+                        request_id=request_id,
+                        request_method=request_method,
+                        request_path=request_path,
+                    )
+                    return {
+                        "revision": int(row[0]),
+                        "active_version_id": version_id,
+                    }
+        except _RuleStateConflict:
+            return None
+
+    def delete_rule_version_record(self, version_id: str, scope: str = "default") -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT active_version_id FROM rule_runtime_state WHERE scope = %s",
+                    (scope,),
+                )
+                row = cur.fetchone()
+                if row and row[0] == version_id:
+                    return False
+                cur.execute("DELETE FROM rule_versions WHERE version_id = %s", (version_id,))
+                return bool(cur.rowcount)
+
+    def delete_rule_version_record_with_audit(
+        self,
+        version_id: str,
+        *,
+        audit_action: str,
+        audit_resource_type: str,
+        audit_resource_id: str,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+        scope: str = "default",
+    ) -> bool:
+        """Delete a non-active rule version and append its audit atomically."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT version_id FROM rule_versions WHERE version_id = %s FOR UPDATE",
+                    (version_id,),
+                )
+                if cur.fetchone() is None:
+                    return False
+                cur.execute(
+                    "SELECT active_version_id FROM rule_runtime_state WHERE scope = %s FOR UPDATE",
+                    (scope,),
+                )
+                row = cur.fetchone()
+                if row and row[0] == version_id:
+                    return False
+                cur.execute(
+                    "DELETE FROM rule_versions WHERE version_id = %s RETURNING version_id",
+                    (version_id,),
+                )
+                if cur.fetchone() is None:  # guarded by the locked lookup above
+                    raise _RuleStateConflict()
+                self._append_audit_with_cursor(
+                    cur,
+                    audit_action,
+                    audit_resource_type,
+                    audit_resource_id,
+                    audit_detail or {},
+                    actor_id=actor_id,
+                    credential_id=credential_id,
+                    request_id=request_id,
+                    request_method=request_method,
+                    request_path=request_path,
+                )
+                return True
+
+    def rollback_rule_runtime_with_audit(
+        self,
+        version_id: str,
+        *,
+        expected_revision: int,
+        audit_action: str,
+        audit_resource_type: str,
+        audit_resource_id: str,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        """Verify and activate an existing version with compliance audit atomically."""
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT payload FROM rule_versions WHERE version_id = %s FOR SHARE",
+                        (version_id,),
+                    )
+                    version_row = cur.fetchone()
+                    if version_row is None:
+                        raise _RuleStateConflict()
+                    version = dict(_maybe_json(version_row[0]))
+                    snapshot = version.get("snapshot")
+                    if not isinstance(snapshot, dict):
+                        verify_rule_version_artifact(version, {})
+                    verify_rule_version_artifact(version, snapshot)
+                    cur.execute(
+                        """
+                        UPDATE rule_runtime_state
+                        SET revision = revision + 1,
+                            payload = %s::jsonb,
+                            active_version_id = %s,
+                            updated_at = now()
+                        WHERE scope = %s AND revision = %s
+                        RETURNING revision
+                        """,
+                        (_json(snapshot), version_id, scope, expected_revision),
+                    )
+                    state_row = cur.fetchone()
+                    if state_row is None:
+                        raise _RuleStateConflict()
+                    self._append_audit_with_cursor(
+                        cur,
+                        audit_action,
+                        audit_resource_type,
+                        audit_resource_id,
+                        audit_detail or {},
+                        actor_id=actor_id,
+                        credential_id=credential_id,
+                        request_id=request_id,
+                        request_method=request_method,
+                        request_path=request_path,
+                    )
+                    return {
+                        "revision": int(state_row[0]),
+                        "active_version_id": version_id,
+                        "snapshot": snapshot,
+                    }
+        except _RuleStateConflict:
+            return None
+
+    def accept_rule_candidate_and_activate(
+        self,
+        candidate_id: str,
+        version: dict[str, Any],
+        snapshot: dict[str, Any],
+        *,
+        expected_revision: int,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        version_id = str(version["version_id"])
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE rule_candidates
+                        SET status = 'accepted',
+                            payload = jsonb_set(payload, '{status}', '"accepted"'::jsonb, true),
+                            updated_at = now()
+                        WHERE candidate_id = %s AND status = 'open'
+                        RETURNING payload
+                        """,
+                        (candidate_id,),
+                    )
+                    candidate_row = cur.fetchone()
+                    if candidate_row is None:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        INSERT INTO rule_versions (
+                            version_id, payload, created_at, parent_version_id
+                        ) VALUES (%s, %s::jsonb, %s, %s)
+                        ON CONFLICT (version_id) DO NOTHING
+                        """,
+                        (
+                            version_id,
+                            _json(version),
+                            version["created_at"],
+                            version.get("parent_version_id"),
+                        ),
+                    )
+                    if expected_revision == 0:
+                        cur.execute(
+                            """
+                            INSERT INTO rule_runtime_state (
+                                scope, revision, payload, active_version_id, updated_at
+                            ) VALUES (%s, 1, %s::jsonb, %s, now())
+                            ON CONFLICT (tenant_id, scope) DO NOTHING
+                            RETURNING revision
+                            """,
+                            (scope, _json(snapshot), version_id),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            UPDATE rule_runtime_state
+                            SET revision = revision + 1,
+                                payload = %s::jsonb,
+                                active_version_id = %s,
+                                updated_at = now()
+                            WHERE scope = %s AND revision = %s
+                            RETURNING revision
+                            """,
+                            (_json(snapshot), version_id, scope, expected_revision),
+                        )
+                    state_row = cur.fetchone()
+                    if state_row is None:
+                        raise _RuleStateConflict()
+                    return {
+                        "candidate": _maybe_json(candidate_row[0]),
+                        "revision": int(state_row[0]),
+                        "active_version_id": version_id,
+                    }
+        except _RuleStateConflict:
+            return None
+
+    # -- autonomous iteration control plane -- #
+    def create_iteration_run(self, run: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(run)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO iteration_runs (
+                        iteration_id, candidate_id, mode, status,
+                        baseline_revision, target_version_id, proposer_actor, payload,
+                        created_at, updated_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
+                    RETURNING payload
+                    """,
+                    (
+                        payload["iteration_id"],
+                        payload["candidate_id"],
+                        payload["mode"],
+                        payload["status"],
+                        payload["baseline_revision"],
+                        payload.get("target_version_id"),
+                        payload.get("proposer_actor"),
+                        _json(payload),
+                        payload["created_at"],
+                        payload["updated_at"],
+                    ),
+                )
+                return _maybe_json(cur.fetchone()[0])
+
+    def get_iteration_run(self, iteration_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM iteration_runs WHERE iteration_id = %s",
+                    (iteration_id,),
+                )
+                row = cur.fetchone()
+        return _maybe_json(row[0]) if row else None
+
+    def list_iteration_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM iteration_runs ORDER BY created_at DESC LIMIT %s",
+                    (max(1, min(limit, 500)),),
+                )
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def update_iteration_run_if_status(
+        self,
+        iteration_id: str,
+        expected_status: str,
+        updates: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload FROM iteration_runs
+                    WHERE iteration_id = %s AND status = %s
+                    FOR UPDATE
+                    """,
+                    (iteration_id, expected_status),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                payload = dict(_maybe_json(row[0]))
+                payload.update(updates)
+                payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+                cur.execute(
+                    """
+                    UPDATE iteration_runs
+                    SET status = %s,
+                        target_version_id = %s,
+                        payload = %s::jsonb,
+                        updated_at = %s
+                    WHERE iteration_id = %s AND status = %s
+                    RETURNING payload
+                    """,
+                    (
+                        payload["status"],
+                        payload.get("target_version_id"),
+                        _json(payload),
+                        payload["updated_at"],
+                        iteration_id,
+                        expected_status,
+                    ),
+                )
+                result = cur.fetchone()
+                return _maybe_json(result[0]) if result else None
+
+    def add_iteration_event(
+        self,
+        iteration_id: str,
+        event_type: str,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO iteration_events (iteration_id, event_type, detail)
+                    VALUES (%s, %s, %s::jsonb)
+                    """,
+                    (iteration_id, event_type, _json(detail or {})),
+                )
+
+    def list_iteration_events(self, iteration_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, event_type, detail, created_at
+                    FROM iteration_events
+                    WHERE iteration_id = %s
+                    ORDER BY id ASC
+                    """,
+                    (iteration_id,),
+                )
+                rows = cur.fetchall()
         return [
-            ReviewJob(
-                job_id=row[0],
-                status=row[1],
-                filename=row[2],
-                payload_path=row[3],
-                use_span_extraction=bool(row[4]),
-                report_id=row[5],
-                error=row[6],
-                created_at=row[7],
-                updated_at=row[8],
-            )
+            {
+                "id": row[0],
+                "event_type": row[1],
+                "detail": _maybe_json(row[2]),
+                "created_at": row[3].isoformat(),
+            }
             for row in rows
         ]
+
+    def list_iteration_approvals(self, iteration_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT actor_id, artifact_sha256, created_at
+                    FROM iteration_approvals
+                    WHERE iteration_id = %s
+                    ORDER BY created_at ASC, actor_id ASC
+                    """,
+                    (iteration_id,),
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "actor_id": row[0],
+                "artifact_sha256": row[1],
+                "created_at": row[2].isoformat(),
+            }
+            for row in rows
+        ]
+
+    # -- observation-only canary deployments -- #
+    def create_canary_deployment(self, deployment: dict[str, Any]) -> dict[str, Any]:
+        payload = dict(deployment)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO deployments (
+                        deployment_id, iteration_id, deployment_type, status,
+                        traffic_percent, min_observations, max_regression_rate,
+                        max_latency_increase_ms, observation_count,
+                        regression_count, failure_count, payload,
+                        created_at, updated_at
+                    ) VALUES (
+                        %s, %s, 'observation_canary', %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s
+                    )
+                    RETURNING payload
+                    """,
+                    (
+                        payload["deployment_id"],
+                        payload["iteration_id"],
+                        payload["status"],
+                        payload["traffic_percent"],
+                        payload["min_observations"],
+                        payload["max_regression_rate"],
+                        payload["max_latency_increase_ms"],
+                        payload.get("observation_count", 0),
+                        payload.get("regression_count", 0),
+                        payload.get("failure_count", 0),
+                        _json(payload),
+                        payload["created_at"],
+                        payload["updated_at"],
+                    ),
+                )
+                return _maybe_json(cur.fetchone()[0])
+
+    def get_canary_deployment(self, deployment_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM deployments WHERE deployment_id = %s",
+                    (deployment_id,),
+                )
+                row = cur.fetchone()
+        return _maybe_json(row[0]) if row else None
+
+    def list_canary_deployments(self, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM deployments "
+                    "ORDER BY created_at DESC LIMIT %s",
+                    (max(1, min(int(limit), 500)),),
+                )
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def list_active_canary_deployments(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload FROM deployments
+                    WHERE status IN ('observing', 'ready')
+                    ORDER BY created_at ASC
+                    """
+                )
+                rows = cur.fetchall()
+        return [_maybe_json(row[0]) for row in rows]
+
+    def list_shadow_observations(
+        self,
+        deployment_id: str,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT report_id, routing_key_hash,
+                           baseline_finding_count, candidate_finding_count,
+                           added_findings, removed_findings,
+                           baseline_latency_ms, candidate_latency_ms,
+                           latency_delta_ms, regression, error_code,
+                           detail, created_at
+                    FROM shadow_observations
+                    WHERE deployment_id = %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s
+                    """,
+                    (deployment_id, max(1, min(int(limit), 500))),
+                )
+                rows = cur.fetchall()
+        return [
+            {
+                "report_id": row[0],
+                "routing_key_hash": row[1],
+                "baseline_finding_count": row[2],
+                "candidate_finding_count": row[3],
+                "added_findings": _maybe_json(row[4]),
+                "removed_findings": _maybe_json(row[5]),
+                "baseline_latency_ms": row[6],
+                "candidate_latency_ms": row[7],
+                "latency_delta_ms": row[8],
+                "regression": bool(row[9]),
+                "error_code": row[10],
+                "detail": _maybe_json(row[11]),
+                "created_at": row[12].isoformat(),
+            }
+            for row in rows
+        ]
+
+    def record_shadow_observation(
+        self,
+        deployment_id: str,
+        observation: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        payload = dict(observation)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT iteration_id, status, min_observations,
+                           max_regression_rate, observation_count,
+                           regression_count, failure_count, payload
+                    FROM deployments
+                    WHERE deployment_id = %s
+                      AND status IN ('observing', 'ready')
+                    FOR UPDATE
+                    """,
+                    (deployment_id,),
+                )
+                deployment_row = cur.fetchone()
+                if deployment_row is None:
+                    return None
+                deployment = dict(_maybe_json(deployment_row[7]))
+                cur.execute(
+                    """
+                    INSERT INTO shadow_observations (
+                        deployment_id, report_id, routing_key_hash,
+                        baseline_finding_count, candidate_finding_count,
+                        added_findings, removed_findings,
+                        baseline_latency_ms, candidate_latency_ms,
+                        latency_delta_ms, regression, error_code, detail
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb,
+                        %s, %s, %s, %s, %s, %s::jsonb
+                    )
+                    ON CONFLICT (tenant_id, deployment_id, routing_key_hash)
+                    DO NOTHING
+                    RETURNING id, created_at
+                    """,
+                    (
+                        deployment_id,
+                        payload["report_id"],
+                        payload["routing_key_hash"],
+                        payload.get("baseline_finding_count", 0),
+                        payload.get("candidate_finding_count", 0),
+                        _json(payload.get("added_findings", [])),
+                        _json(payload.get("removed_findings", [])),
+                        payload.get("baseline_latency_ms"),
+                        payload.get("candidate_latency_ms", 0.0),
+                        payload.get("latency_delta_ms"),
+                        bool(payload.get("regression")),
+                        payload.get("error_code"),
+                        _json(payload.get("detail", {})),
+                    ),
+                )
+                inserted = cur.fetchone()
+                if inserted is None:
+                    return {"recorded": False, "deployment": deployment}
+
+                observation_count = int(deployment_row[4]) + 1
+                regression_count = int(deployment_row[5]) + int(
+                    bool(payload.get("regression"))
+                )
+                failure_count = int(deployment_row[6]) + int(
+                    bool(payload.get("error_code"))
+                )
+                regression_rate = regression_count / observation_count
+                previous_status = str(deployment_row[1])
+                if observation_count < int(deployment_row[2]):
+                    status = "observing"
+                elif regression_rate > float(deployment_row[3]):
+                    status = "rollback_recommended"
+                else:
+                    status = "ready"
+                updated_at = datetime.now(timezone.utc).isoformat()
+                deployment.update(
+                    {
+                        "status": status,
+                        "observation_count": observation_count,
+                        "regression_count": regression_count,
+                        "failure_count": failure_count,
+                        "regression_rate": regression_rate,
+                        "updated_at": updated_at,
+                    }
+                )
+                cur.execute(
+                    """
+                    UPDATE deployments
+                    SET status = %s,
+                        observation_count = %s,
+                        regression_count = %s,
+                        failure_count = %s,
+                        payload = %s::jsonb,
+                        updated_at = %s
+                    WHERE deployment_id = %s
+                    RETURNING payload
+                    """,
+                    (
+                        status,
+                        observation_count,
+                        regression_count,
+                        failure_count,
+                        _json(deployment),
+                        updated_at,
+                        deployment_id,
+                    ),
+                )
+                updated = _maybe_json(cur.fetchone()[0])
+                if (
+                    status == "rollback_recommended"
+                    and previous_status != "rollback_recommended"
+                ):
+                    cur.execute(
+                        """
+                        INSERT INTO iteration_events (iteration_id, event_type, detail)
+                        VALUES (
+                            %s,
+                            'iteration.canary.rollback_recommended',
+                            %s::jsonb
+                        )
+                        """,
+                        (
+                            deployment_row[0],
+                            _json(
+                                {
+                                    "deployment_id": deployment_id,
+                                    "observation_count": observation_count,
+                                    "regression_count": regression_count,
+                                    "regression_rate": regression_rate,
+                                    "threshold": float(deployment_row[3]),
+                                }
+                            ),
+                        ),
+                    )
+                payload["created_at"] = inserted[1].isoformat()
+                return {
+                    "recorded": True,
+                    "deployment": updated,
+                    "observation": payload,
+                }
+
+    def get_iteration_canary_gate(self, iteration_id: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT status FROM deployments "
+                    "WHERE iteration_id = %s "
+                    "ORDER BY created_at DESC LIMIT 1",
+                    (iteration_id,),
+                )
+                statuses = [str(row[0]) for row in cur.fetchall()]
+        return {
+            "has_canary": bool(statuses),
+            "passed": bool(statuses) and all(status == "ready" for status in statuses),
+            "statuses": statuses,
+        }
+
+    def promote_iteration_and_candidate(
+        self,
+        iteration_id: str,
+        *,
+        expected_status: str,
+        candidate_id: str,
+        version: dict[str, Any],
+        snapshot: dict[str, Any],
+        expected_revision: int,
+        actor: str,
+        artifact_sha256: str,
+        credential_id: str | None = None,
+        audit_detail: dict[str, Any] | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        version_id = str(version["version_id"])
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT payload, proposer_actor FROM iteration_runs
+                        WHERE iteration_id = %s AND status = %s
+                        FOR UPDATE
+                        """,
+                        (iteration_id, expected_status),
+                    )
+                    iteration_row = cur.fetchone()
+                    if iteration_row is None:
+                        raise _RuleStateConflict()
+                    iteration = dict(_maybe_json(iteration_row[0]))
+                    if str(iteration.get("candidate_id") or "") != str(candidate_id):
+                        raise _RuleStateConflict()
+                    evaluated_sha256 = str(
+                        dict(iteration.get("result") or {}).get("artifact_sha256") or ""
+                    )
+                    if not evaluated_sha256 or evaluated_sha256 != artifact_sha256:
+                        raise _RuleStateConflict()
+                    evaluated_snapshot = dict(
+                        dict(iteration.get("artifacts") or {}).get("candidate_snapshot") or {}
+                    )
+                    if not evaluated_snapshot or _payload_sha256(evaluated_snapshot) != artifact_sha256:
+                        raise _RuleStateConflict()
+                    evaluation_artifact = dict(
+                        dict(iteration.get("artifacts") or {}).get("evaluation_artifact") or {}
+                    )
+                    evaluation_artifact_sha256 = str(
+                        dict(iteration.get("result") or {}).get(
+                            "evaluation_artifact_sha256"
+                        )
+                        or ""
+                    )
+                    if (
+                        not evaluation_artifact
+                        or not evaluation_artifact_sha256
+                        or _payload_sha256(evaluation_artifact) != evaluation_artifact_sha256
+                    ):
+                        raise _RuleStateConflict()
+                    if int(iteration.get("baseline_revision", -1)) != int(expected_revision):
+                        raise _RuleStateConflict()
+                    if int(version.get("base_revision", -1)) != int(expected_revision):
+                        raise _RuleStateConflict()
+                    if str(version.get("iteration_id") or "") != iteration_id:
+                        raise _RuleStateConflict()
+                    if version.get("parent_version_id") != iteration.get("baseline_version_id"):
+                        raise _RuleStateConflict()
+                    if version.get("evaluation_artifact_sha256") != evaluation_artifact_sha256:
+                        raise _RuleStateConflict()
+                    expected_promoted_snapshot = dict(evaluated_snapshot)
+                    expected_promoted_snapshot["version"] = version_id
+                    if _canonical_json(snapshot) != _canonical_json(expected_promoted_snapshot):
+                        raise _RuleStateConflict()
+                    if _canonical_json(version.get("snapshot")) != _canonical_json(snapshot):
+                        raise _RuleStateConflict()
+                    artifact_identity = verify_rule_version_artifact(version, snapshot)
+                    cur.execute(
+                        """
+                        SELECT payload, created_by FROM rule_candidates
+                        WHERE candidate_id = %s AND status = 'open'
+                        FOR UPDATE
+                        """,
+                        (candidate_id,),
+                    )
+                    candidate_locked = cur.fetchone()
+                    if candidate_locked is None:
+                        raise _RuleStateConflict()
+                    candidate_payload = dict(_maybe_json(candidate_locked[0]))
+                    proposer_actor = (
+                        iteration_row[1]
+                        or iteration.get("proposer_actor")
+                        or candidate_locked[1]
+                        or candidate_payload.get("created_by")
+                    )
+                    if proposer_actor and str(proposer_actor) == actor:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        INSERT INTO iteration_approvals (
+                            iteration_id, actor_id, artifact_sha256
+                        ) VALUES (%s, %s, %s)
+                        ON CONFLICT (iteration_id, actor_id, artifact_sha256) DO NOTHING
+                        """,
+                        (iteration_id, actor, artifact_sha256),
+                    )
+                    cur.execute(
+                        """
+                        SELECT 1 FROM iteration_approvals
+                        WHERE iteration_id = %s
+                          AND artifact_sha256 = %s
+                          AND actor_id <> COALESCE(%s::text, '')
+                        LIMIT 1
+                        """,
+                        (iteration_id, artifact_sha256, proposer_actor),
+                    )
+                    if cur.fetchone() is None:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        UPDATE rule_candidates
+                        SET status = 'accepted',
+                            payload = jsonb_set(payload, '{status}', '"accepted"'::jsonb, true),
+                            updated_at = now()
+                        WHERE candidate_id = %s AND status = 'open'
+                        RETURNING payload
+                        """,
+                        (candidate_id,),
+                    )
+                    candidate_row = cur.fetchone()
+                    if candidate_row is None:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        INSERT INTO rule_versions (
+                            version_id, payload, created_at, parent_version_id
+                        ) VALUES (%s, %s::jsonb, %s, %s)
+                        """,
+                        (
+                            version_id,
+                            _json(version),
+                            version["created_at"],
+                            version.get("parent_version_id"),
+                        ),
+                    )
+                    if expected_revision == 0:
+                        cur.execute(
+                            """
+                            INSERT INTO rule_runtime_state (
+                                scope, revision, payload, active_version_id, updated_at
+                            ) VALUES (%s, 1, %s::jsonb, %s, now())
+                            ON CONFLICT (tenant_id, scope) DO NOTHING
+                            RETURNING revision
+                            """,
+                            (scope, _json(snapshot), version_id),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            UPDATE rule_runtime_state
+                            SET revision = revision + 1,
+                                payload = %s::jsonb,
+                                active_version_id = %s,
+                                updated_at = now()
+                            WHERE scope = %s AND revision = %s
+                            RETURNING revision
+                            """,
+                            (_json(snapshot), version_id, scope, expected_revision),
+                        )
+                    state_row = cur.fetchone()
+                    if state_row is None:
+                        raise _RuleStateConflict()
+                    promoted_at = datetime.now(timezone.utc).isoformat()
+                    iteration.update(
+                        {
+                            "status": "promoted",
+                            "target_version_id": version_id,
+                            "approved_by": actor,
+                            "promoted_at": promoted_at,
+                            "updated_at": promoted_at,
+                            "artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                            "artifact_signature_status": artifact_identity["status"],
+                            "artifact_key_id": artifact_identity["key_id"],
+                        }
+                    )
+                    cur.execute(
+                        """
+                        UPDATE iteration_runs
+                        SET status = 'promoted',
+                            target_version_id = %s,
+                            payload = %s::jsonb,
+                            updated_at = %s
+                        WHERE iteration_id = %s AND status = %s
+                        RETURNING payload
+                        """,
+                        (
+                            version_id,
+                            _json(iteration),
+                            promoted_at,
+                            iteration_id,
+                            expected_status,
+                        ),
+                    )
+                    updated_iteration = cur.fetchone()
+                    if updated_iteration is None:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        INSERT INTO iteration_events (iteration_id, event_type, detail)
+                        VALUES (%s, 'iteration.promoted', %s::jsonb)
+                        """,
+                        (
+                            iteration_id,
+                            _json(
+                                {
+                                    "actor": actor,
+                                    "version_id": version_id,
+                                    "runtime_revision": int(state_row[0]),
+                                    "artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                                }
+                            ),
+                        ),
+                    )
+                    compliance_detail = dict(audit_detail or {})
+                    compliance_detail.update(
+                        {
+                            "candidate_id": candidate_id,
+                            "status": "promoted",
+                            "target_version_id": version_id,
+                            "artifact_sha256": artifact_sha256,
+                            "artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                            "artifact_signature_status": artifact_identity["status"],
+                            "artifact_key_id": artifact_identity["key_id"],
+                            "runtime_revision": int(state_row[0]),
+                        }
+                    )
+                    self._append_audit_with_cursor(
+                        cur,
+                        "iteration.approve",
+                        "iteration",
+                        iteration_id,
+                        compliance_detail,
+                        actor_id=actor,
+                        credential_id=credential_id,
+                    )
+                    return {
+                        "iteration": _maybe_json(updated_iteration[0]),
+                        "candidate": _maybe_json(candidate_row[0]),
+                        "revision": int(state_row[0]),
+                    }
+        except _RuleStateConflict:
+            return None
+
+    def rollback_iteration_run(
+        self,
+        iteration_id: str,
+        *,
+        version: dict[str, Any],
+        snapshot: dict[str, Any],
+        expected_revision: int,
+        actor: str,
+        reason: str,
+        credential_id: str | None = None,
+        audit_detail: dict[str, Any] | None = None,
+        scope: str = "default",
+    ) -> dict[str, Any] | None:
+        version_id = str(version["version_id"])
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT payload FROM iteration_runs
+                        WHERE iteration_id = %s AND status = 'promoted'
+                        FOR UPDATE
+                        """,
+                        (iteration_id,),
+                    )
+                    iteration_row = cur.fetchone()
+                    if iteration_row is None:
+                        raise _RuleStateConflict()
+                    iteration = dict(_maybe_json(iteration_row[0]))
+                    target_version_id = str(iteration.get("target_version_id") or "")
+                    if not target_version_id:
+                        raise _RuleStateConflict()
+                    baseline_snapshot = dict(
+                        dict(iteration.get("artifacts") or {}).get("baseline_snapshot") or {}
+                    )
+                    expected_rollback_snapshot = dict(baseline_snapshot)
+                    expected_rollback_snapshot["version"] = version_id
+                    if (
+                        not baseline_snapshot
+                        or _canonical_json(snapshot) != _canonical_json(expected_rollback_snapshot)
+                        or _canonical_json(version.get("snapshot")) != _canonical_json(snapshot)
+                    ):
+                        raise _RuleStateConflict()
+                    if int(version.get("base_revision", -1)) != int(expected_revision):
+                        raise _RuleStateConflict()
+                    if str(version.get("iteration_id") or "") != iteration_id:
+                        raise _RuleStateConflict()
+                    if str(version.get("parent_version_id") or "") != target_version_id:
+                        raise _RuleStateConflict()
+                    if version.get("evaluation_artifact_sha256") != (
+                        dict(iteration.get("result") or {}).get(
+                            "evaluation_artifact_sha256"
+                        )
+                        or None
+                    ):
+                        raise _RuleStateConflict()
+                    artifact_identity = verify_rule_version_artifact(version, snapshot)
+                    cur.execute(
+                        """
+                        INSERT INTO rule_versions (
+                            version_id, payload, created_at, parent_version_id
+                        ) VALUES (%s, %s::jsonb, %s, %s)
+                        """,
+                        (
+                            version_id,
+                            _json(version),
+                            version["created_at"],
+                            version.get("parent_version_id"),
+                        ),
+                    )
+                    cur.execute(
+                        """
+                        UPDATE rule_runtime_state
+                        SET revision = revision + 1,
+                            payload = %s::jsonb,
+                            active_version_id = %s,
+                            updated_at = now()
+                        WHERE scope = %s AND revision = %s
+                          AND active_version_id = %s
+                        RETURNING revision
+                        """,
+                        (
+                            _json(snapshot),
+                            version_id,
+                            scope,
+                            expected_revision,
+                            target_version_id,
+                        ),
+                    )
+                    state_row = cur.fetchone()
+                    if state_row is None:
+                        raise _RuleStateConflict()
+                    rolled_back_at = datetime.now(timezone.utc).isoformat()
+                    iteration.update(
+                        {
+                            "status": "rolled_back",
+                            "rollback_version_id": version_id,
+                            "rollback_actor": actor,
+                            "rollback_reason": reason,
+                            "rolled_back_at": rolled_back_at,
+                            "updated_at": rolled_back_at,
+                            "rollback_artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                            "rollback_artifact_signature_status": artifact_identity["status"],
+                            "rollback_artifact_key_id": artifact_identity["key_id"],
+                        }
+                    )
+                    cur.execute(
+                        """
+                        UPDATE iteration_runs
+                        SET status = 'rolled_back',
+                            payload = %s::jsonb,
+                            updated_at = %s
+                        WHERE iteration_id = %s AND status = 'promoted'
+                        RETURNING payload
+                        """,
+                        (_json(iteration), rolled_back_at, iteration_id),
+                    )
+                    updated = cur.fetchone()
+                    if updated is None:
+                        raise _RuleStateConflict()
+                    cur.execute(
+                        """
+                        INSERT INTO iteration_events (iteration_id, event_type, detail)
+                        VALUES (%s, 'iteration.rolled_back', %s::jsonb)
+                        """,
+                        (
+                            iteration_id,
+                            _json(
+                                {
+                                    "actor": actor,
+                                    "reason": reason,
+                                    "version_id": version_id,
+                                    "runtime_revision": int(state_row[0]),
+                                    "artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                                }
+                            ),
+                        ),
+                    )
+                    compliance_detail = dict(audit_detail or {})
+                    compliance_detail.update(
+                        {
+                            "reason": reason,
+                            "status": "rolled_back",
+                            "rollback_version_id": version_id,
+                            "artifact_manifest_sha256": artifact_identity["manifest_sha256"],
+                            "artifact_signature_status": artifact_identity["status"],
+                            "artifact_key_id": artifact_identity["key_id"],
+                            "runtime_revision": int(state_row[0]),
+                        }
+                    )
+                    self._append_audit_with_cursor(
+                        cur,
+                        "iteration.rollback",
+                        "iteration",
+                        iteration_id,
+                        compliance_detail,
+                        actor_id=actor,
+                        credential_id=credential_id,
+                    )
+                    return {
+                        "iteration": _maybe_json(updated[0]),
+                        "revision": int(state_row[0]),
+                    }
+        except _RuleStateConflict:
+            return None
 
     def add_audit(
         self,
@@ -236,24 +2323,115 @@ class PostgresStore:
         detail: dict[str, Any] | None = None,
     ) -> AuditLogEntry:
         payload = detail or {}
+        return self.append_audit(
+            action,
+            resource_type,
+            resource_id,
+            payload,
+            actor_id=_optional_text(payload.get("actor_id")),
+            credential_id=_optional_text(payload.get("credential_id")),
+            request_id=_optional_text(payload.get("request_id")),
+            request_method=_optional_text(payload.get("request_method")),
+            request_path=_optional_text(payload.get("request_path")),
+        )
+
+    def append_audit(
+        self,
+        action: str,
+        resource_type: str,
+        resource_id: str,
+        detail: dict[str, Any] | None = None,
+        *,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+    ) -> AuditLogEntry:
+        payload = detail or {}
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO audit_logs (action, resource_type, resource_id, detail)
-                    VALUES (%s, %s, %s, %s::jsonb)
-                    RETURNING id, created_at
-                    """,
-                    (action, resource_type, resource_id, _json(payload)),
+                row = self._append_audit_with_cursor(
+                    cur,
+                    action,
+                    resource_type,
+                    resource_id,
+                    payload,
+                    actor_id=actor_id,
+                    credential_id=credential_id,
+                    request_id=request_id,
+                    request_method=request_method,
+                    request_path=request_path,
                 )
-                row = cur.fetchone()
+        return self._audit_entry_from_row(row)
+
+    def _append_audit_with_cursor(
+        self,
+        cur: Any,
+        action: str,
+        resource_type: str,
+        resource_id: str,
+        detail: dict[str, Any] | None = None,
+        *,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+        request_id: str | None = None,
+        request_method: str | None = None,
+        request_path: str | None = None,
+    ) -> Any:
+        """Append using an existing transaction; failures must abort its caller."""
+        try:
+            cur.execute(
+                """
+                SELECT id, tenant_id, tenant_sequence, prev_hash, event_hash,
+                       action, resource_type, resource_id, detail,
+                       actor_id, credential_id, request_id, request_method,
+                       request_path, created_at
+                FROM append_audit_event(
+                    %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s
+                )
+                """,
+                (
+                    action,
+                    resource_type,
+                    resource_id,
+                    _json(detail or {}),
+                    actor_id,
+                    credential_id,
+                    request_id,
+                    request_method,
+                    request_path,
+                ),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise RuntimeError("append_audit_event returned no row")
+            return row
+        except AuditWriteError:
+            raise
+        except Exception as exc:
+            raise AuditWriteError(
+                "关键审计日志写入失败，状态变更已回滚"
+            ) from exc
+
+    @staticmethod
+    def _audit_entry_from_row(row: Any) -> AuditLogEntry:
         return AuditLogEntry(
             id=row[0],
-            action=action,
-            resource_type=resource_type,
-            resource_id=resource_id,
-            detail=payload,
-            created_at=row[1],
+            tenant_id=row[1],
+            tenant_sequence=row[2],
+            prev_hash=row[3],
+            event_hash=row[4],
+            action=row[5],
+            resource_type=row[6],
+            resource_id=row[7],
+            detail=_maybe_json(row[8]),
+            actor_id=row[9],
+            credential_id=row[10],
+            request_id=row[11],
+            request_method=row[12],
+            request_path=row[13],
+            created_at=row[14],
         )
 
     def list_audit_logs(self, limit: int = 50) -> list[AuditLogEntry]:
@@ -262,8 +2440,11 @@ class PostgresStore:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id, action, resource_type, resource_id, detail, created_at
-                    FROM audit_logs ORDER BY id DESC LIMIT %s
+                    SELECT id, tenant_id, tenant_sequence, prev_hash, event_hash,
+                           action, resource_type, resource_id, detail,
+                           actor_id, credential_id, request_id, request_method,
+                           request_path, created_at
+                    FROM audit_logs ORDER BY tenant_sequence DESC LIMIT %s
                     """,
                     (limit,),
                 )
@@ -271,21 +2452,134 @@ class PostgresStore:
         return [
             AuditLogEntry(
                 id=row[0],
-                action=row[1],
-                resource_type=row[2],
-                resource_id=row[3],
-                detail=_maybe_json(row[4]),
-                created_at=row[5],
+                tenant_id=row[1],
+                tenant_sequence=row[2],
+                prev_hash=row[3],
+                event_hash=row[4],
+                action=row[5],
+                resource_type=row[6],
+                resource_id=row[7],
+                detail=_maybe_json(row[8]),
+                actor_id=row[9],
+                credential_id=row[10],
+                request_id=row[11],
+                request_method=row[12],
+                request_path=row[13],
+                created_at=row[14],
             )
             for row in rows
         ]
+
+    def verify_audit_chain(self) -> dict[str, Any]:
+        """Recompute this tenant's full chain and compare its locked head."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT tenant_sequence, prev_hash, event_hash,
+                           compute_audit_event_hash(
+                               tenant_id, tenant_sequence, prev_hash, action,
+                               resource_type, resource_id, detail, actor_id,
+                               credential_id, request_id, request_method,
+                               request_path, created_at
+                           ) AS computed_hash
+                    FROM audit_logs
+                    ORDER BY tenant_sequence
+                    """
+                )
+                rows = cur.fetchall()
+                cur.execute(
+                    """
+                    SELECT last_sequence, last_event_hash
+                    FROM audit_chain_heads
+                    WHERE tenant_id = current_setting('app.tenant_id', true)
+                    """
+                )
+                head = cur.fetchone()
+
+        errors: list[str] = []
+        expected_sequence = 1
+        expected_previous = "0" * 64
+        for sequence, previous_hash, event_hash, computed_hash in rows:
+            if sequence != expected_sequence:
+                errors.append(
+                    f"sequence gap: expected {expected_sequence}, found {sequence}"
+                )
+            if previous_hash != expected_previous:
+                errors.append(f"previous hash mismatch at sequence {sequence}")
+            if event_hash != computed_hash:
+                errors.append(f"event hash mismatch at sequence {sequence}")
+            expected_sequence = sequence + 1
+            expected_previous = event_hash
+
+        expected_head = (len(rows), expected_previous)
+        actual_head = tuple(head) if head else (0, "0" * 64)
+        if actual_head != expected_head:
+            errors.append(
+                "chain head mismatch: "
+                f"expected {expected_head[0]}:{expected_head[1]}, "
+                f"found {actual_head[0]}:{actual_head[1]}"
+            )
+        return {
+            "tenant_id": self.tenant_id,
+            "valid": not errors,
+            "event_count": len(rows),
+            "last_sequence": actual_head[0],
+            "last_event_hash": actual_head[1],
+            "errors": errors,
+        }
 
 
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _canonical_json(value: Any) -> str:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+
+
+def _payload_sha256(value: Any) -> str:
+    return hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
+
+
 def _maybe_json(value: Any) -> Any:
     if isinstance(value, str):
         return json.loads(value)
     return value
+
+
+def _optional_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _job_from_row(row) -> ReviewJob:
+    return ReviewJob(
+        job_id=row[0],
+        status=row[1],
+        filename=row[2],
+        payload_path=row[3],
+        use_span_extraction=bool(row[4]),
+        review_perspective=row[5],
+        report_id=row[6],
+        error=row[7],
+        attempts=row[8],
+        max_attempts=row[9],
+        next_run_at=row[10],
+        last_error_code=row[11],
+        last_error_at=row[12],
+        dead_lettered_at=row[13],
+        lease_owner=row[14],
+        lease_expires_at=row[15],
+        heartbeat_at=row[16],
+        created_at=row[17],
+        updated_at=row[18],
+    )

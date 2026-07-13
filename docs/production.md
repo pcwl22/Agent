@@ -4,36 +4,134 @@
 
 ## 1. 配置
 
-复制 `.env.example` 为 `.env`，至少配置：
+复制仓库根目录 `.env.example` 为 `.env`，生产环境至少配置：
 
 ```bash
 DEEPSEEK_API_KEY=sk-...
 DATABASE_URL=postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent
-APP_API_KEY=replace-with-a-long-random-secret
+APP_ENVIRONMENT=production
+APP_API_CREDENTIALS_JSON=[{"credential_id":"automation-prod","actor_id":"automation-1","tenant_id":"tenant-a","roles":["automation"],"scopes":["iteration:evaluate"],"key_sha256":"<64-character-sha256-hex>","expires_at":"2027-01-01T00:00:00Z","revoked":false}]
+CORS_ALLOW_ORIGINS=https://review.example.com
+TRUSTED_HOSTS=api.review.example.com
+MAX_UPLOAD_MB=10
+JOB_LEASE_SECONDS=300
+JOB_RUN_INLINE=false
+WORKER_TENANT_IDS=tenant-a
 ```
 
-`APP_API_KEY` 留空时关闭鉴权，适合本地演示；设置后，除 `/health` 外的报告与审查接口都需要认证。
+`APP_API_KEY` 是旧版单一管理员 Key，仅用于兼容。新部署应使用
+`APP_API_CREDENTIALS_JSON` 配置企业多凭证；其中只能保存 SHA-256 摘要和身份元数据，
+禁止保存明文 Key。两种配置都为空时仅开发环境关闭鉴权；`APP_ENVIRONMENT=production`
+必须至少配置一种认证方式，且 CORS 禁止使用通配符 `*`。配置不安全会在应用启动时直接失败。
+
+可在 PowerShell 7 中生成随机 Key 及其摘要。只把第一行 Key 交付给凭证持有人，并把第二行
+摘要写入配置或密钥管理系统；不要把 Key 写入仓库、镜像或环境配置：
+
+```powershell
+$key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($key))).ToLowerInvariant()
+$key
+$sha256
+```
+
+每个凭证必须包含唯一的 `credential_id`、`actor_id`、`tenant_id`、`roles`、`scopes` 和
+`key_sha256`。`expires_at` 可为 `null`，否则必须是带时区的 ISO 8601 时间；`revoked=true`
+会立即拒绝该凭证。撤销、过期和未知 Key 均返回 HTTP 401，不向客户端泄露具体原因。
+
+生产环境推荐 `JOB_RUN_INLINE=false`，使 API 只负责持久化入队，长任务交给独立 worker。`MAX_UPLOAD_MB` 是压缩文件本身的上传上限。
+
+上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，且解压总体积不能超过保护上限；包含 NUL 字节的 TXT 会作为明显二进制内容拒绝。扩展名不能替代内容校验。
 
 ## 2. 启动 PostgreSQL
 
 ```powershell
 docker compose up -d postgres
+$env:DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
+python -m alembic upgrade head
 ```
 
-本项目使用 `psycopg` 连接 PostgreSQL，API 启动时会自动创建所需表：
+本项目使用 psycopg_pool 连接 PostgreSQL，数据库结构由 Alembic 管理。应用启动时只校验 revision，不再自动创建或修改表：
 
 - `reports`
 - `review_jobs`
 - `audit_logs`
+- `real_eval_samples`
+- `rule_candidates`
+- `evaluation_runs`
+- `rule_runtime_state`
+- `rule_versions`
+- `iteration_runs`
+- `iteration_events`
 
-## 3. 启动应用
+## 3. 启动应用与 worker
 
-Windows PowerShell：
+Windows 上优先使用 PowerShell 7 (`pwsh`)：
 
 ```powershell
-$env:API_BASE="http://127.0.0.1:18080"
-$env:APP_API_KEY="replace-with-a-long-random-secret"
+$env:APP_API_CREDENTIALS_JSON='[{"credential_id":"automation-prod","actor_id":"automation-1","tenant_id":"tenant-a","roles":["automation"],"scopes":["iteration:evaluate"],"key_sha256":"<64-character-sha256-hex>","expires_at":"2027-01-01T00:00:00Z","revoked":false}]'
+$env:JOB_RUN_INLINE="false"
+$env:WORKER_TENANT_IDS="tenant-a"
+$env:JOB_MAX_ATTEMPTS="3"
+$env:ITERATION_AUTO_PROMOTE_ENABLED="false"
+$env:RULE_ARTIFACT_SIGNING_KEY_ID="rules-prod-2026-07"
+$env:RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE="E:\Agent\data\secrets\rules-prod-private.pem"
+$env:RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE="E:\Agent\data\secrets\rules-prod-public.pem"
+$env:DATABASE_POOL_MIN_SIZE="1"
+$env:DATABASE_POOL_MAX_SIZE="10"
 python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
+```
+
+生产规则晋级和回滚采用 Ed25519 artifact 签名。可使用 raw key Base64，也可使用 PEM 文件；
+同一种密钥的 Base64 与文件配置互斥，生产部署优先使用文件。签名 manifest 覆盖完整规则 snapshot、
+父版本、基线 revision、iteration id 和评估 artifact 摘要；PostgreSQL 在晋级事务内验签后
+才写入版本和 runtime。三个签名配置缺失、部分配置、密钥不匹配或签名无效时晋级 fail
+closed。私钥只应注入可执行审批/回滚的控制面进程，不写入仓库、数据库、镜像或日志；
+只消费规则的 worker 可仅配置相同 key id 和 public key。开发环境三个配置全部为空时生成
+明确的 `unsigned` 信封，生产环境不会接受该信封。详细契约见
+`docs/spec_enterprise_artifact_signing.md`。
+
+可使用项目 Python 环境附带的 OpenSSL 生成 PEM 密钥；命令不会输出私钥正文：
+
+```powershell
+New-Item -ItemType Directory -Force E:\Agent\data\secrets | Out-Null
+$openssl="C:\Users\14659\anaconda3\Library\bin\openssl.exe"
+& $openssl genpkey -algorithm Ed25519 -out E:\Agent\data\secrets\rules-prod-private.pem
+& $openssl pkey -in E:\Agent\data\secrets\rules-prod-private.pem -pubout -out E:\Agent\data\secrets\rules-prod-public.pem
+```
+
+`data/secrets/` 必须被 Git 忽略。Windows 上应移除继承 ACL，并仅授予服务账号和 SYSTEM；
+公钥可分发给只消费规则的 API/worker，私钥只部署到执行晋级或回滚的控制面。
+
+从历史 unsigned 版本迁移时必须按以下顺序操作：先保持 development，配置签名密钥并重启；
+通过 maker-checker 迭代生成和晋级 signed 版本；从数据库读取 active version/runtime 独立验签；
+最后切换 `APP_ENVIRONMENT=production` 并重启。禁止让 production 直接加载 unsigned active
+version，运行时会按 fail-closed 契约拒绝该版本。
+
+在独立进程中启动 worker：
+
+```powershell
+python -m app.worker
+```
+
+worker 默认每 5 秒轮询一次，且只轮询 `WORKER_TENANT_IDS` 中显式列出的租户；默认值
+为 `default`。每个租户使用独立的 PostgreSQL RLS store、Agent 缓存和稳定 worker ID
+后缀，因此不能领取其他租户的任务。`--limit` 是每轮每租户最多处理的任务数。运维或
+调度场景可使用：
+
+```powershell
+python -m app.worker --once --limit 10
+python -m app.worker --poll-seconds 2
+```
+
+API 和 worker 必须使用相同的 `DATABASE_URL`，并能访问相同的
+`REPORT_STORE_DIR/job_payloads/<tenant_id>`。新任务载荷按租户分目录存放，worker 仍可读取
+升级前直接位于 `job_payloads` 下的旧路径。如果部署在不同主机，应把该目录放在受控的
+共享持久化存储，或在后续版本中改用对象存储。多租户 worker 必须使用 PostgreSQL；本地
+JSON store 只兼容 `default` 租户的单进程演示，不提供跨进程事务或租户隔离保证。
+
+启动前端：
+
+```powershell
 cd frontend
 npm run dev
 ```
@@ -42,49 +140,162 @@ npm run dev
 
 Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，Vue 是唯一维护的前端。
 
+前端把 API 地址和审查视角保存在 `localStorage`，但 API Key 只保存在 `sessionStorage`。关闭当前标签页后 API Key 失效；应用启动和保存设置时都会清除旧版本可能遗留在 `localStorage` 的 API Key。该机制降低长期明文残留风险，但不能替代 HTTPS、短期凭证和服务端权限控制。
+
+前端导航遵循以下一致性约定：
+
+- 从其他菜单进入“报告归档”时自动重新请求报告列表；重复点击当前归档菜单不重复请求，显式刷新按钮仍可用。
+- 切换菜单会推进导航作用域并清除全局错误。旧页面尚未完成的异步请求即使稍后失败，也不能把错误写到新页面。
+- “真实样本验证”的期望命中和禁止命中规则默认折叠，通过共享搜索框按规则名称、展示标识、稳定 ID、依据和风险等级筛选；输入搜索词时两组面板自动展开。
+
+详细前端契约见 `docs/spec_frontend_navigation_and_real_sample_picker.md`。
+
 ## 4. 权限体系
 
-启用 `APP_API_KEY` 后，客户端必须提供任一方式：
+启用 `APP_API_CREDENTIALS_JSON` 或旧版 `APP_API_KEY` 后，客户端必须提供任一方式：
 
 ```http
-X-API-Key: replace-with-a-long-random-secret
-Authorization: Bearer replace-with-a-long-random-secret
+X-API-Key: credential-plaintext-known-only-to-the-caller
+Authorization: Bearer credential-plaintext-known-only-to-the-caller
 ```
 
-受保护接口：
+服务端对请求 Key 计算 SHA-256，并对所有配置摘要执行常量时间比较。命中的身份上下文包含
+`actor_id`、`tenant_id`、`credential_id`、角色和 scope。旧 `APP_API_KEY` 仍映射为
+`legacy-api-key` 的 `system_admin`，便于滚动迁移；迁移完成后应移除旧配置。
 
+客户端认证后应先调用 `GET /auth/me`。响应中的 `capabilities` 是后端按角色与 scope
+共同计算的权威前端能力清单，不包含 Key 或 `key_sha256`。前端可据此隐藏治理按钮，但每个
+写接口仍会独立执行服务端授权。
+
+规则与迭代治理 scope：
+
+- `rules:read`：读取规则和版本；`rules:test`：运行规则文本测试。
+- `rules:break_glass`：仅与 `system_admin` 组合后允许直接修改、删除、删除版本或回滚生产规则。
+- `rules:version:write`：仅与 `system_admin` 组合后允许保存并激活规则版本。
+- `iteration:evaluate`：与 `rule_proposer`、`automation` 或 `system_admin` 组合后创建评估；
+  自主循环只接受 `automation` 或 `system_admin`。
+- `iteration:deploy`：与 `release_manager` 或 `system_admin` 组合后创建 observation Canary。
+- `iteration:approve`：与 `rule_approver` 或 `system_admin` 组合后审批。
+- `iteration:rollback`：与 `release_manager` 或 `system_admin` 组合后回滚。
+
+`system_admin` 本身不会绕过 scope；本地免认证身份和 legacy API key 因具有 `*` scope 保持
+兼容。生产多凭证应按最小权限分配上述 scope。
+
+受保护接口包括：
+
+- `GET /auth/me`
 - `POST /review`
+- `POST /review-jobs`
+- `GET /review-jobs/{job_id}`
 - `GET /reports`
 - `GET /report/{report_id}`
 - `GET /report/{report_id}/pdf`
+- `GET /report/{report_id}/pdf-data`
+- `DELETE /report/{report_id}`
+- `POST /report/{report_id}/findings`
 - `PATCH /report/{report_id}/finding/{finding_id}`
+- `PATCH /report/{report_id}/clause/{clause_id}`
+- `GET /contract-types`
+- `GET /rules`
+- `PATCH /rules/{rule_id}`
+- `DELETE /rules/{rule_id}`
+- `POST /rules/test`
+- `GET /rules/versions`
+- `POST /rules/versions`
+- `GET /rules/versions/latest-diff`
+- `DELETE /rules/versions/{version_id}`
+- `POST /rules/versions/{version_id}/rollback`
+- `GET /evaluation/summary`
+- `POST /evaluation/runs`
+- `DELETE /evaluation/runs`
+- `POST /evaluation/real-samples`
+- `GET /evaluation/real-samples`
+- `PATCH /evaluation/real-samples/{sample_id}`
+- `DELETE /evaluation/real-samples/{sample_id}`
+- `GET /evaluation/real-samples/summary`
+- `GET /feedback/summary`
+- `GET /feedback/rule-improvements`
+- `POST /feedback/rule-improvements/{rule_id}/real-sample`
+- `POST /feedback/rule-improvements/{rule_id}/rule-candidate`
+- `GET /feedback/rule-candidates`
+- `POST /feedback/rule-candidates/{candidate_id}/reject`
+- `POST /iterations`
+- `GET /iterations`
+- `GET /iterations/{iteration_id}`
+- `POST /iterations/{iteration_id}/approve`
+- `POST /iterations/{iteration_id}/rollback`
+- `POST /iterations/autonomous-cycle`
+- `GET /security/policy`
+- `GET /audit-logs`
 
 公开接口：
 
 - `GET /health`
 
+`GET /health` 不只检查进程和数据库连接，还会初始化 default tenant 缺失的共享规则快照，并返回 `rule_count`、`rules_ready`。只有至少一条启用中的运行时规则时 `status` 才为 `ok`；空规则库或全部停用时返回 `status=degraded`，部署就绪探针和运维告警应检查该字段。
+
+`GET /evaluation/summary` 只生成预览，不写入趋势；只有 `POST /evaluation/runs` 会执行评估并记录趋势快照。报告状态、人工发现和条款修改接口支持 `expected_revision`，版本冲突返回 HTTP 409，前端应刷新报告后再重试。
+
+规则候选不能通过旧的 accept 入口直接修改生产 runtime。候选必须先创建 iteration，在隔离 RuleEngine 快照中完成基线/候选对比和质量门禁；manual 模式通过后由审批接口晋级，shadow 模式只记录评估结果。自主循环默认使用 shadow，只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 时才允许请求 auto 模式。auto 只自动完成候选生成和隔离评估，仍须由不同于提议者的审批主体对匹配的 artifact 摘要审批后才能晋级。
+
 ## 5. 持久化
 
-报告、异步任务和审计日志写入 PostgreSQL。`reports.payload` 使用 JSONB 保存完整 `ReviewReport`，便于快速迭代 schema。
+报告、异步任务和审计日志写入 PostgreSQL。`reports.payload` 使用 JSONB 保存完整 `ReviewReport`，并记录源文件哈希、解析器版本、规则版本、模型与提示词版本，便于复现审查结果。
 
-未设置 `DATABASE_URL` 时，API 会降级使用本地 JSON store，适合临时演示；生产部署必须设置 PostgreSQL。
+未设置 `DATABASE_URL` 时，API 会降级使用本地 JSON store，适合临时演示；生产部署建议设置 PostgreSQL。
+
+异步任务通过原子 claim、所有权检查和租约控制执行权。PostgreSQL 路径在同一事务中写入报告并完成任务，事务失败时两者同时回滚。可重试异常按指数退避重新排队，达到 JOB_MAX_ATTEMPTS 后进入 dead_letter；POST /review-jobs/{job_id}/retry 可在载荷仍存在时增加重试预算并重新入队。不可重试失败进入 failed 并清理载荷。
+
+POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/参数返回原任务；相同键用于不同请求返回 HTTP 409。前端会在同一文件提交和网络重试之间复用该键。
+
+`source_sha256` 固定表示原始上传内容，`current_text_sha256` 表示当前合同文本；在线修改条款会增加 `revision`、更新 `updated_at` 和当前文本哈希，并在 `modification_history` 中记录条款 ID、修改前后文本及对应 revision。基于旧条款文本的自动发现会被处理或失效，避免修改后继续显示为有效风险。加载缺少版本字段的历史报告时，兼容层会标记为 schema `1.1`，用 `created_at` 回填 `updated_at`，并根据当前全文回填当前文本哈希。
+
+新生成报告 schema 为 `1.3`，并增加 `pipeline_status`、`degraded_steps`、`error_codes`、
+`rule_engine_executed` 与 `rule_revision`。规则命中、版本、revision 和签名 artifact 来自同一次
+不可变执行快照；在途审查不会被规则晋级或回滚污染。规则或 LLM 降级会在 API、前端和
+报告数据中显式标识，不能被当作完整审查结果。
+
+外部 LLM 原文处理在开发环境保持兼容，但生产环境默认 `deny`。生产租户必须通过
+`LLM_TENANT_POLICIES_JSON` 显式配置 `allow_raw` 才会调用外部模型；未授权租户继续只运行
+确定性规则护栏。LLM 缓存使用 `LLM_CACHE_MAX_ENTRIES` 控制 LRU 容量，设置为 `0` 可禁用缓存。
+租户 Agent 单例缓存由 `AGENT_CACHE_MAX_TENANTS` 限制，超过上限按最近最少使用顺序回收，
+避免长期 worker 随租户数量无界增长。
+
+规则版本快照保存在 `data/rule_versions/`，运行时规则的启停、编辑、删除不会直接改写 `rules/*.yaml`。需要保留某次调整时，应调用 `POST /rules/versions` 或在前端“规则库管理”中保存版本。
+
+真实样本和规则候选分别保存在 PostgreSQL JSONB payload；未配置数据库的本地模式使用 `data/real_eval_samples.json` 与 `data/rule_candidates.json`。所有 manual feedback、feedback real sample 和 autonomous candidate 在调用存储前统一经过 `app/services/dlp.py`：身份证、银行卡、统一社会信用代码、手机号、邮箱、金额和账号按格式检测，姓名、企业名称和地址仅在明确字段标签上下文中脱敏。候选只保存 redacted examples、基于脱敏内容的 `example_fingerprints` 与不含合同正文的 `source_refs`，原始合同条款不得复制到候选、规则版本 artifact 或审计 detail。
+
+脱敏占位符在候选应用阶段会编译为同时支持原始格式和占位符的安全正则，因此生产合同和脱敏评估样本使用同一候选时仍可执行。DLP 详细数据契约与测试要求见 `docs/spec_enterprise_dlp.md`。
+
+共享或生产部署的自主迭代控制面只支持 PostgreSQL。本地 JSON/InMemory store 调用 iteration API 会返回 HTTP 503，避免在不具备事务、CAS 和事件流保证时误执行晋级或回滚。自主候选使用反馈指纹去重；自动发现只处理高优先级且有已裁决证据的 narrow/promote 建议，并限制单次循环候选数量。
 
 ## 6. 验证
 
 ```bash
 python -m pytest -q
 python -m eval.run_eval
+python -m eval.run_eval --mode production --private-suite <private-holdout.json> --fail-on-gate
 python -m eval.smoke_e2e
 cd frontend
 npm run test
 npm run build
 ```
 
+pytest 在导入应用配置前会强制使用隔离的 development 配置，不读取本机 production
+鉴权或签名状态；生产安全行为由测试显式构造配置验证。详见
+`docs/spec_test_environment_isolation.md`。
+
+第一条离线评估命令用于开发回归，保持无需私有数据的兼容入口。发布流水线必须使用
+`--mode release` 或 `--mode production` 并提供至少一个可加载、含人工标签的私有 holdout；
+缺失、损坏或仅含 unlabeled smoke 时 runner 返回退出码 2。私有 holdout 在 JSON report 中
+只贡献聚合计数和指标，不输出 case/suite 标识、正文、标签、source/artifact 元数据或逐项
+复核队列。
+
 运行 PostgreSQL 集成测试：
 
 ```powershell
-$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
-python -m pytest tests/test_platform_upgrade.py -q
+$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent_test"
+python -m pytest -q tests/test_iteration_service.py tests/test_postgres_iteration_store.py tests/test_iteration_api.py
 ```
 
 当前测试覆盖：
@@ -94,16 +305,54 @@ python -m pytest tests/test_platform_upgrade.py -q
 - API key 鉴权
 - PostgreSQL 报告持久化
 - API 从 PostgreSQL 恢复报告
-- 异步审查任务
+- 异步审查任务 claim、heartbeat、所有权保护和独立 worker
+- 上传大小、文件签名和 DOCX 解压体积校验
+- 报告 schema 1.3、执行完整性、条款修改历史和 revision 冲突
+- 前端统一错误、超时/取消、后台任务轮询和 sessionStorage 密钥存储
+- 前端菜单导航策略、迟到异步错误隔离和报告归档进入自动刷新
+- 真实样本规则搜索、默认折叠和空结果展示
 - 审计日志
+- 自主迭代状态机、隔离评估、质量门禁、审批、事务化晋级与回滚
+- 高优先级反馈候选去重和默认 shadow 自主循环
+
+### 6.1 浏览器用户模拟测试注意事项
+
+使用 Codex Chrome 扩展执行本地文件上传前，在 `chrome://extensions` 中打开 Codex 扩展详情，
+启用 `Allow access to file URLs`。否则扩展会拒绝 `fileChooser.setFiles`；此限制属于浏览器扩展
+权限，不应记录为后端上传失败。
+
+启用权限后，应实际选择一份 TXT/DOCX/PDF，并确认文件名显示、同步/后台审查按钮启用；
+仅看到权限开关开启不算完成上传验收。
+
+扩展也可能对本地 PDF 端点或 Blob 下载返回 `ERR_BLOCKED_BY_CLIENT`。遇到该情况时按三层验证：
+
+1. 直接请求 `GET /report/{report_id}/pdf`，确认 HTTP 200。
+2. 确认响应头为 `Content-Type: application/pdf`，响应以 `%PDF` 开头且长度非零。
+3. 使用不受自动化扩展拦截的普通 Chrome 手工点击“下载 PDF”。
+
+应用前端还会在二进制 `fetch` 出现浏览器级 `TypeError` 时自动请求
+`GET /report/{report_id}/pdf-data`。该端点返回 JSON/Base64、长度和 SHA-256，受相同 API Key
+与租户上下文保护；HTTP 业务错误、超时和用户取消不会触发或吞掉回退。Base64 仅用于兼容
+受限浏览器自动化，正常浏览器继续使用二进制端点。
+
+maker-checker 真实样本验证必须准备两个不同 `actor_id` 的评估管理员凭证。样本标注者不能
+验证自己的标签快照；仅使用本地免认证身份只能验证“禁止自验”的提示，不能完成
+validation/holdout 晋级验收。
+
+本地双账号示例可把 plaintext Key 单独保存在 gitignored `.env` 的 `LOCAL_MAKER_API_KEY` 和
+`LOCAL_CHECKER_API_KEY`，`APP_API_CREDENTIALS_JSON` 只能保存对应 SHA-256。maker 至少需要
+`contract_reviewer`/`rule_proposer` 和 `iteration:evaluate`；checker 至少需要
+`evaluation_curator`/`rule_approver`、`evaluation:verify` 与 `iteration:approve`。生产环境应由
+密钥管理系统注入明文，不能沿用仓库中的本地示例。
 
 ## 7. 尚未包含的企业能力
 
 当前是可部署的生产基础骨架，但还不是完整企业平台。后续建议：
 
 - 多租户与用户级权限
-- 数据库迁移脚本(Alembic)
-- 分布式异步任务队列(Celery/RQ)
+- 用户级身份、细粒度 RBAC 与多租户数据库行级隔离
+- 分布式任务调度与自主循环 leader election
+- 任务载荷对象存储与加密保留策略
 - 报告留存策略与脱敏
-- 审计日志与管理员后台
-- HTTPS、反向代理、速率限制
+- 签名私钥迁移至 HSM/KMS、自动轮换与 WORM 审计导出
+- HTTPS、反向代理、全局 LLM 速率限制与缓存

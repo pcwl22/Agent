@@ -1,8 +1,8 @@
 """Review role profiles used across the contract review pipeline.
 
 The public API still accepts ``review_perspective`` for compatibility, but the
-pipeline treats it as a role profile so rules, prompts, span retrieval,
-scoring, and rewrite suggestions can move together.
+pipeline treats it as a role profile so prompts, rules, scoring, and rewrite
+suggestions can move together.
 """
 from __future__ import annotations
 
@@ -21,17 +21,9 @@ class ReviewRoleProfile:
     self_aliases: tuple[str, ...]
     counterparty_aliases: tuple[str, ...]
     prompt_focus: str
-    span_categories: tuple[str, ...]
     risk_weights: dict[str, float]
     suggestion_prefix: str
 
-
-_ALL_SPAN_CATEGORIES = (
-    "Price Restrictions",
-    "Termination For Convenience",
-    "Most Favored Nation",
-    "Non Compete",
-)
 
 _ROLE_PROFILES: dict[ReviewPerspective, ReviewRoleProfile] = {
     ReviewPerspective.NEUTRAL: ReviewRoleProfile(
@@ -41,7 +33,6 @@ _ROLE_PROFILES: dict[ReviewPerspective, ReviewRoleProfile] = {
         self_aliases=(),
         counterparty_aliases=(),
         prompt_focus="不预设我方，客观识别条款本身的法律风险、履行风险和表述缺陷。",
-        span_categories=_ALL_SPAN_CATEGORIES,
         risk_weights={},
         suggestion_prefix="建议以双方权利义务平衡、可执行、可举证为原则调整。",
     ),
@@ -54,11 +45,6 @@ _ROLE_PROFILES: dict[ReviewPerspective, ReviewRoleProfile] = {
         prompt_focus=(
             "把甲方视为我方，重点识别削弱甲方验收、付款控制、交付质量、"
             "审计追踪、解除权和救济权的安排。"
-        ),
-        span_categories=(
-            "Termination For Convenience",
-            "Most Favored Nation",
-            "Price Restrictions",
         ),
         risk_weights={
             "payment": 1.15,
@@ -78,11 +64,6 @@ _ROLE_PROFILES: dict[ReviewPerspective, ReviewRoleProfile] = {
         prompt_focus=(
             "把乙方视为我方，重点识别加重乙方责任、拖延付款、验收无期限、"
             "无限责任、排除合理成本和限制复用能力的安排。"
-        ),
-        span_categories=(
-            "Price Restrictions",
-            "Non Compete",
-            "Termination For Convenience",
         ),
         risk_weights={
             "payment": 1.25,

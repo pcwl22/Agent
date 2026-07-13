@@ -1,15 +1,16 @@
-"""端到端冒烟测试:解析 → 规则 → (LLM降级) → 去重 → 汇总 → 报告。
+"""显式在线端到端冒烟：解析 → 规则 → LLM → 去重 → 汇总 → 报告。
 
-不依赖 API key,验证全链路产出物结构完整。
-用法: python -m eval.smoke_e2e
+该命令可能读取本地模型凭证并产生外部请求/费用，不属于确定性离线评估。
+用法: $env:ALLOW_ONLINE_SMOKE='1'; python -m eval.smoke_e2e
 """
 from __future__ import annotations
 
-import io
+import os
 import sys
 from pathlib import Path
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.agent import ContractReviewAgent  # noqa: E402
@@ -18,6 +19,13 @@ _SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "sample_contract.
 
 
 def main() -> int:
+    if os.environ.get("ALLOW_ONLINE_SMOKE") != "1":
+        print(
+            "online smoke disabled; use python -m eval.run_eval for deterministic "
+            "offline evaluation, or set ALLOW_ONLINE_SMOKE=1 explicitly",
+            file=sys.stderr,
+        )
+        return 2
     data = _SAMPLE.read_bytes()
     agent = ContractReviewAgent()
     report = agent.review(data, "sample_contract.txt")

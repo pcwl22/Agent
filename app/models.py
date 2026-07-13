@@ -8,11 +8,12 @@
 """
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -61,6 +62,15 @@ class ReviewStatus(str, Enum):
     RESOLVED = "resolved"    # 已处理
 
 
+class PipelineStatus(str, Enum):
+    """Machine-readable completeness of one review execution."""
+
+    COMPLETE = "complete"
+    DEGRADED = "degraded"
+    FAILED = "failed"
+    LEGACY_UNKNOWN = "legacy_unknown"
+
+
 class ReviewPerspective(str, Enum):
     """审查视角。决定“我方”是中立、甲方还是乙方。"""
 
@@ -84,6 +94,7 @@ class JobStatus(str, Enum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    DEAD_LETTER = "dead_letter"
 
 
 # --------------------------------------------------------------------------- #
@@ -189,6 +200,8 @@ class TraceStep(BaseModel):
 
     step: str = Field(..., description="步骤名,如 parse / rule_engine / llm_review")
     detail: str = Field(..., description="发生了什么")
+    status: str = "success"
+    error_code: Optional[str] = None
     duration_ms: Optional[float] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -197,10 +210,30 @@ class ReviewReport(BaseModel):
     """最终审查报告 —— 对外展示的产出物。"""
 
     report_id: str
+    schema_version: str = "1.3"
+    revision: int = 1
     contract_name: str
     contract_type: str = "通用商务合同"
     review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    source_sha256: str = ""
+    current_text_sha256: str = ""
+    parser_version: str = "parser-1.1"
+    rule_version: str = ""
+    rule_revision: Optional[int] = None
+    rule_artifact_sha256: str = ""
+    rule_artifact_status: str = "legacy"
+    rule_artifact_key_id: str = ""
+    llm_provider: str = "deepseek"
+    llm_model: str = ""
+    prompt_version: str = ""
+    llm_stats: dict[str, Any] = Field(default_factory=dict)
+    pipeline_status: PipelineStatus = PipelineStatus.LEGACY_UNKNOWN
+    degraded_steps: list[str] = Field(default_factory=list)
+    error_codes: list[str] = Field(default_factory=list)
+    rule_engine_executed: bool = False
+    modification_history: list[dict[str, Any]] = Field(default_factory=list)
 
     full_text: str = Field(..., description="合同全文,前端据此渲染高亮")
     clauses: list[Clause] = Field(default_factory=list)
@@ -208,6 +241,24 @@ class ReviewReport(BaseModel):
     summary: RiskSummary = Field(default_factory=RiskSummary)
 
     trace: list[TraceStep] = Field(default_factory=list, description="全链路执行轨迹")
+
+    @model_validator(mode="before")
+    @classmethod
+    def backfill_legacy_content_metadata(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        if "schema_version" not in data:
+            data["schema_version"] = "1.1"
+        if "pipeline_status" not in data:
+            data["pipeline_status"] = PipelineStatus.LEGACY_UNKNOWN.value
+        if "updated_at" not in data and data.get("created_at") is not None:
+            data["updated_at"] = data["created_at"]
+        if not data.get("current_text_sha256") and isinstance(data.get("full_text"), str):
+            data["current_text_sha256"] = hashlib.sha256(
+                data["full_text"].encode("utf-8")
+            ).hexdigest()
+        return data
 
     def sorted_findings(self) -> list[Finding]:
         """按风险严重程度降序排列,方便前端优先展示高危项。"""
@@ -225,6 +276,15 @@ class ReviewJob(BaseModel):
     review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     report_id: Optional[str] = None
     error: Optional[str] = None
+    attempts: int = 0
+    max_attempts: int = 3
+    next_run_at: Optional[datetime] = None
+    last_error_code: Optional[str] = None
+    last_error_at: Optional[datetime] = None
+    dead_lettered_at: Optional[datetime] = None
+    lease_owner: Optional[str] = None
+    lease_expires_at: Optional[datetime] = None
+    heartbeat_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -233,8 +293,17 @@ class AuditLogEntry(BaseModel):
     """审计日志。"""
 
     id: Optional[int] = None
+    tenant_id: Optional[str] = None
+    tenant_sequence: Optional[int] = None
+    prev_hash: Optional[str] = None
+    event_hash: Optional[str] = None
     action: str
     resource_type: str
     resource_id: str
     detail: dict[str, Any] = Field(default_factory=dict)
+    actor_id: Optional[str] = None
+    credential_id: Optional[str] = None
+    request_id: Optional[str] = None
+    request_method: Optional[str] = None
+    request_path: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

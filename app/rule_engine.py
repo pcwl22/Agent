@@ -15,9 +15,14 @@
 """
 from __future__ import annotations
 
+import copy
+import itertools
 import re
+import threading
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import yaml
 
@@ -38,7 +43,7 @@ from app.text_normalize import (
     parse_number,
     parse_rate_percent,
 )
-from app.rule_version_store import RuleVersionStore
+from app.rule_version_store import RuleVersionStore, serializable_rule
 from app.rule_metadata import (
     applicable_contract_types,
     rule_display_id,
@@ -48,18 +53,117 @@ from app.review_roles import ReviewRoleProfile, get_review_role
 
 logger = get_logger(__name__)
 
+# 句子边界字符。匹配发生在规范化文本上:全角 ；！？ 已转半角,故半角形态必须在列;
+# 。、\n 不在全角转换范围内,原样保留。
+_SENTENCE_BREAK_CHARS = "。;；!！?？\n"
+_IN_SENTENCE_DOT = "[^。;；!！?？\n]"
+# 量词化的 `.`:`.{m,n}` / `.{n}` / `.*` / `.+`(跳过 `\.` 字面量转义)。
+_DOT_WINDOW_RE = re.compile(r"(?<!\\)\.(?=\{\d+(?:,\d+)?\}|\*|\+)")
+
+
+def _sentence_bound(pattern: str) -> str:
+    """把邻近窗口里的 `.` 改写为句内字符类,防止跨句缝合误报。"""
+    return _DOT_WINDOW_RE.sub(lambda _: _IN_SENTENCE_DOT, pattern)
+
+
+_NEAR_MAX_TERMS = 4
+
+
+def _near_patterns(near: dict, rule_id: str = "") -> list[str]:
+    """把 `near: {terms, window, unordered}` 展开为句内邻近正则。
+
+    unordered=true 时生成全排列,消灭「A…B / B…A」手写对称变体;
+    词项数上限 4(24 个排列),超出直接拒绝以防组合爆炸。
+    """
+    terms = [str(term) for term in (near.get("terms") or []) if str(term).strip()]
+    if len(terms) < 2:
+        raise ValueError(f"规则 {rule_id} 的 near.terms 至少需要两个词项")
+    if len(terms) > _NEAR_MAX_TERMS:
+        raise ValueError(f"规则 {rule_id} 的 near.terms 最多支持 {_NEAR_MAX_TERMS} 个词项")
+    window = max(0, int(near.get("window", 24)))
+    gap = _IN_SENTENCE_DOT + "{0," + str(window) + "}"
+    orders = (
+        itertools.permutations(terms) if near.get("unordered") else [tuple(terms)]
+    )
+    return [gap.join(f"(?:{term})" for term in order) for order in orders]
+
+
+def _banded_risk(rule: dict, value: float, default: RiskLevel) -> RiskLevel:
+    """severity_by_value:按提取到的数值分档定级,首个命中的档位生效。
+
+    例:[{gt: 100, risk: high}] 表示违约金比例 >100% 升为高危,
+    其余保持规则默认等级——同一规则不再"日 0.06% 与日 1% 同级"。
+    """
+    bands = rule.get("severity_by_value")
+    if not isinstance(bands, list):
+        return default
+    for band in bands:
+        if not isinstance(band, dict):
+            continue
+        try:
+            level = RiskLevel(str(band.get("risk")))
+        except ValueError:
+            logger.warning(
+                "规则 %s 的 severity_by_value 档位含未知风险等级: %r",
+                rule.get("id"),
+                band.get("risk"),
+            )
+            continue
+        if "gt" in band and value > float(band["gt"]):
+            return level
+        if "gte" in band and value >= float(band["gte"]):
+            return level
+        if "lt" in band and value < float(band["lt"]):
+            return level
+        if "lte" in band and value <= float(band["lte"]):
+            return level
+    return default
+
+
+def _sentence_span(norm: str, start: int, end: int) -> tuple[int, int]:
+    """返回覆盖 [start, end) 的句子区间(以句号/分号/问叹号/换行为界)。"""
+    left = max(norm.rfind(ch, 0, start) for ch in _SENTENCE_BREAK_CHARS) + 1
+    ends = [pos for ch in _SENTENCE_BREAK_CHARS if (pos := norm.find(ch, end)) != -1]
+    right = min(ends) if ends else len(norm)
+    return left, right
+
+
+@dataclass(frozen=True, slots=True)
+class RuleExecutionSnapshot:
+    """Immutable identity and compiled rules used by one review execution."""
+
+    version: str
+    revision: int | None
+    artifact_identity: dict[str, Any]
+    rules: tuple[dict[str, Any], ...]
+
 
 class RuleEngine:
     """加载并执行合同审查规则库。"""
 
-    def __init__(self, rules_path: str | Path):
+    def __init__(self, rules_path: str | Path, *, _defer_load: bool = False):
         self.rules_path = Path(rules_path)
         self.version: str = ""
         self.contract_type: str = ""
         self.aliases: dict[str, str] = {}
         self.rules: list[dict] = []
+        self._lock = threading.RLock()
+        self._shared_revision: int | None = None
+        self._shared_artifact_identity: dict[str, Any] = {}
         self.version_store = RuleVersionStore(self.rules_path)
-        self._load()
+        if not _defer_load:
+            self._load()
+
+    @classmethod
+    def from_snapshot(cls, rules_path: str | Path, snapshot: dict) -> "RuleEngine":
+        """从快照直接构建引擎,跳过磁盘 YAML 加载与全量正则编译。
+
+        临时引擎(规则编辑 shadow、迭代影子、canary 观测)构造后会立刻被
+        snapshot 覆盖;每份报告 × 每个 canary deployment 都白读一遍磁盘。
+        """
+        engine = cls(rules_path, _defer_load=True)
+        engine.apply_snapshot(snapshot)
+        return engine
 
     # ------------------------------------------------------------------ #
     # 加载
@@ -67,6 +171,18 @@ class RuleEngine:
     def _load(self) -> None:
         if not self.rules_path.exists():
             raise FileNotFoundError(f"规则库不存在: {self.rules_path}")
+
+        active = self.version_store.load_active_snapshot()
+        if active is not None:
+            version_id, data = active
+            self._replace_state(
+                version=str(data.get("version") or version_id),
+                contract_type=str(data.get("contract_type") or "general_commercial"),
+                aliases={str(key): str(value) for key, value in (data.get("aliases") or {}).items()},
+                rules=data.get("rules", []) or [],
+            )
+            logger.info("已加载激活规则版本: %s, 共 %d 条规则", version_id, len(self.rules))
+            return
 
         docs = self._load_yaml_documents()
         versions = [str(d.get("version", "")) for d in docs if d.get("version")]
@@ -84,8 +200,8 @@ class RuleEngine:
         self.rules = []
         for data in docs:
             # 文档级 apply_contract_types:把作用域下发到本文档所有未单独声明的规则。
-            # 用于让整份 CUAD 英文规则库只在 contract_type="cuad" 时挂载,
-            # 不在中文合同上空转(40+ 条英文正则每次全落空且偶发误报)。
+            # 规则库当前以中文合同规则为主,该机制保留给未来按合同类型拆分
+            # YAML 时复用,避免在每条规则上重复声明相同作用域。
             scope = data.get("apply_contract_types")
             for rule in (data.get("rules", []) or []):
                 if scope and not rule.get("contract_types"):
@@ -130,22 +246,55 @@ class RuleEngine:
         review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> list[Finding]:
         """对全文 + 条款执行全部规则,返回 Finding 列表。"""
+        return self.run_snapshot(
+            self.capture_execution_snapshot(),
+            full_text,
+            clauses,
+            contract_type=contract_type,
+            review_perspective=review_perspective,
+        )
+
+    def capture_execution_snapshot(self) -> RuleExecutionSnapshot:
+        """Capture rules and governed identity under one lock for a review."""
+        with self._lock:
+            return RuleExecutionSnapshot(
+                version=self.version,
+                revision=self._shared_revision,
+                artifact_identity=copy.deepcopy(self._shared_artifact_identity),
+                rules=tuple(copy.deepcopy(self.rules)),
+            )
+
+    def run_snapshot(
+        self,
+        snapshot: RuleExecutionSnapshot,
+        full_text: str,
+        clauses: list[Clause],
+        *,
+        contract_type: str = "general_commercial",
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
+    ) -> list[Finding]:
+        """Execute one immutable rule snapshot without consulting live state."""
         findings: list[Finding] = []
         seq = _Counter()
         role = get_review_role(review_perspective)
-
-        for rule in self.rules:
+        # 规范化按条款只算一次(而不是按 规则×条款 重复),presence 额外做
+        # casefold 以兼容英文关键词大小写(如 Confidential)。
+        norm_clauses = [normalize_for_match(clause.text) for clause in clauses]
+        presence_text = normalize_for_match(full_text).casefold()
+        for rule in snapshot.rules:
             if rule.get("enabled") is False:
                 continue
             if not _rule_applies_to_contract(rule, contract_type):
                 continue
             rtype = rule.get("type")
             if rtype == "presence":
-                f = self._check_presence(rule, full_text, seq)
+                f = self._check_presence(rule, presence_text, seq)
                 if f:
                     findings.append(f)
             elif rtype == "pattern":
-                findings.extend(self._check_pattern(rule, clauses, seq, role))
+                findings.extend(
+                    self._check_pattern(rule, clauses, norm_clauses, seq, role)
+                )
             else:
                 logger.warning("未知规则类型: %s (rule=%s)", rtype, rule.get("id"))
 
@@ -155,7 +304,9 @@ class RuleEngine:
     def list_rules(self) -> list[dict]:
         """返回可供管理界面展示的规则元数据。"""
         out = []
-        for rule in self.rules:
+        with self._lock:
+            rules = tuple(self.rules)
+        for rule in rules:
             language = rule_display_language(rule)
             out.append(
                 {
@@ -172,6 +323,8 @@ class RuleEngine:
                     "keywords": list(rule.get("keywords", []) or []),
                     "any_of": list(rule.get("any_of", []) or []),
                     "none_of": list(rule.get("none_of", []) or []),
+                    "none_of_scope": rule.get("none_of_scope", ""),
+                    "cross_sentence": bool(rule.get("cross_sentence", False)),
                     "capture_hint": rule.get("capture_hint", ""),
                     "value_kind": rule.get("value_kind", ""),
                     "unit_label": rule.get("unit_label", ""),
@@ -197,6 +350,11 @@ class RuleEngine:
             "keywords",
             "any_of",
             "none_of",
+            "none_of_scope",
+            "cross_sentence",
+            "near",
+            "severity_by_value",
+            "examples",
             "capture_hint",
             "value_kind",
             "unit_label",
@@ -205,34 +363,45 @@ class RuleEngine:
             "contract_types",
             "exclude_contract_types",
         }
-        for rule in self.rules:
-            if rule.get("id") != rule_id:
-                continue
-            for key, value in updates.items():
-                if key in editable_keys and value is not None:
-                    rule[key] = value
-            self._compile_rule(rule)
-            return next(item for item in self.list_rules() if item["id"] == rule_id)
+        with self._lock:
+            rules = copy.deepcopy(self.rules)
+            for rule in rules:
+                if rule.get("id") != rule_id:
+                    continue
+                for key, value in updates.items():
+                    if key in editable_keys and value is not None:
+                        rule[key] = value
+                self._compile_rule(rule, aliases=self.aliases)
+                self.rules = rules
+                self.version = _dirty_version(self.version)
+                return next(item for item in self.list_rules() if item["id"] == rule_id)
         return None
 
     def delete_rule(self, rule_id: str) -> dict | None:
         """删除一条运行时规则。调用 save_version 后可持久化为规则版本。"""
-        for index, rule in enumerate(self.rules):
-            if rule.get("id") != rule_id:
-                continue
-            deleted = self.list_rules()[index]
-            self.rules.pop(index)
-            return deleted
+        with self._lock:
+            rules = copy.deepcopy(self.rules)
+            for index, rule in enumerate(rules):
+                if rule.get("id") != rule_id:
+                    continue
+                deleted = next(item for item in self.list_rules() if item["id"] == rule_id)
+                rules.pop(index)
+                self.rules = rules
+                self.version = _dirty_version(self.version)
+                return deleted
         return None
 
     def save_version(self, message: str = "") -> dict:
         """将当前运行时规则保存为一个可回滚版本。"""
-        return self.version_store.save(
-            message=message,
-            contract_type=self.contract_type,
-            aliases=self.aliases,
-            rules=self.rules,
-        )
+        with self._lock:
+            manifest = self.version_store.save(
+                message=message,
+                contract_type=self.contract_type,
+                aliases=copy.deepcopy(self.aliases),
+                rules=copy.deepcopy(self.rules),
+            )
+            self.version = manifest["version_id"]
+            return manifest
 
     def list_versions(self) -> list[dict]:
         """列出已保存的规则版本。"""
@@ -251,13 +420,16 @@ class RuleEngine:
         data = self.version_store.load_snapshot(version_id)
         if data is None:
             return None
-        self.version = str(data.get("version", version_id))
-        self.contract_type = str(data.get("contract_type", self.contract_type))
-        if data.get("aliases"):
-            self.aliases = {str(k): str(v) for k, v in data["aliases"].items()}
-        self.rules = data.get("rules", []) or []
-        for rule in self.rules:
-            self._compile_rule(rule)
+        aliases = {str(key): str(value) for key, value in (data.get("aliases") or {}).items()}
+        rules = copy.deepcopy(data.get("rules", []) or [])
+        for rule in rules:
+            self._compile_rule(rule, aliases=aliases)
+        with self._lock:
+            self.version = str(data.get("version", version_id))
+            self.contract_type = str(data.get("contract_type", self.contract_type))
+            self.aliases = aliases
+            self.rules = rules
+            self.version_store.set_active(version_id)
         return {
             "version_id": version_id,
             "rule_count": len(self.rules),
@@ -281,42 +453,90 @@ class RuleEngine:
             review_perspective=review_perspective,
         )
 
-    def _compile_rule(self, rule: dict) -> None:
+    def _compile_rule(self, rule: dict, aliases: dict[str, str] | None = None) -> None:
         rule.pop("_compiled", None)
         rule.pop("_capture", None)
         rule.pop("_none_of", None)
         if rule.get("type") == "pattern":
-            rule["_compiled"] = [
-                re.compile(self._expand_aliases(p), re.DOTALL)
-                for p in rule.get("any_of", [])
-            ]
-            rule["_none_of"] = [
-                re.compile(self._expand_aliases(p), re.DOTALL)
-                for p in (rule.get("none_of") or [])
-            ]
+            # 量词化的 `.`(如 .{0,24} / .*)在 DOTALL 下会把两个无关句子缝合成
+            # 一次命中(实测误报来源),编译期统一改写为不跨句的字符类;
+            # 个别确需跨句的规则可声明 cross_sentence: true 退出改写。
+            cross_sentence = bool(rule.get("cross_sentence"))
+
+            def prepare(pattern: str) -> "re.Pattern[str]":
+                expanded = self._expand_aliases(pattern, aliases=aliases)
+                if not cross_sentence:
+                    expanded = _sentence_bound(expanded)
+                return re.compile(expanded, re.DOTALL)
+
+            rule["_compiled"] = [prepare(p) for p in rule.get("any_of", [])]
+            near = rule.get("near")
+            if isinstance(near, dict):
+                rule["_compiled"].extend(
+                    prepare(p) for p in _near_patterns(near, str(rule.get("id") or ""))
+                )
+            rule["_none_of"] = [prepare(p) for p in (rule.get("none_of") or [])]
+            compare = rule.get("compare")
+            if compare not in (None, "", "gt", "lt"):
+                logger.warning(
+                    "规则 %s 的 compare=%r 不受支持(仅 gt/lt),阈值判断将永不命中",
+                    rule.get("id"),
+                    compare,
+                )
         if rule.get("capture_hint"):
             rule["_capture"] = re.compile(rule["capture_hint"])
 
-    def _expand_aliases(self, pattern: str) -> str:
+    def _expand_aliases(self, pattern: str, aliases: dict[str, str] | None = None) -> str:
         """把 ${NAME} 展开为 (?:别名内容)。未知别名原样保留,便于排错。"""
+        active_aliases = aliases if aliases is not None else self.aliases
+
         def repl(m: "re.Match[str]") -> str:
             key = m.group(1)
-            if key in self.aliases:
-                return f"(?:{self.aliases[key]})"
+            if key in active_aliases:
+                return f"(?:{active_aliases[key]})"
             logger.warning("规则引用了未定义的别名 ${%s}", key)
             return m.group(0)
 
         return re.sub(r"\$\{([A-Za-z0-9_]+)\}", repl, pattern)
 
+    def _replace_state(
+        self,
+        *,
+        version: str,
+        contract_type: str,
+        aliases: dict[str, str],
+        rules: list[dict],
+        revision: int | None = None,
+        artifact_identity: dict[str, Any] | None = None,
+    ) -> bool:
+        prepared = copy.deepcopy(rules)
+        for rule in prepared:
+            self._compile_rule(rule, aliases=aliases)
+        with self._lock:
+            if (
+                revision is not None
+                and self._shared_revision is not None
+                and revision < self._shared_revision
+            ):
+                return False
+            self.version = version
+            self.contract_type = contract_type
+            self.aliases = aliases
+            self.rules = prepared
+            self._shared_revision = revision
+            self._shared_artifact_identity = copy.deepcopy(artifact_identity or {})
+            return True
+
     # ------------------------------------------------------------------ #
     # presence:必备条款检测
     # ------------------------------------------------------------------ #
     def _check_presence(
-        self, rule: dict, full_text: str, seq: "_Counter"
+        self, rule: dict, presence_text: str, seq: "_Counter"
     ) -> Optional[Finding]:
+        """presence 在规范化 + casefold 后的全文上判断,与 pattern 路径行为一致。"""
         keywords = rule.get("keywords", [])
-        # 任一关键词出现即视为该条款存在
-        if any(kw in full_text for kw in keywords):
+        # 任一关键词出现即视为该条款存在(关键词同样规范化 + casefold)
+        if any(normalize_for_match(kw).casefold() in presence_text for kw in keywords):
             return None
 
         # 全部缺失 -> 命中(缺失风险)
@@ -343,6 +563,7 @@ class RuleEngine:
         self,
         rule: dict,
         clauses: list[Clause],
+        norm_texts: list[str],
         seq: "_Counter",
         role: ReviewRoleProfile,
     ) -> list[Finding]:
@@ -352,22 +573,32 @@ class RuleEngine:
         capture: Optional[re.Pattern] = rule.get("_capture")
         value_kind = rule.get("value_kind")
 
-        for clause in clauses:
-            matched = self._match_clause(rule, clause.text)
+        for clause, norm in zip(clauses, norm_texts):
+            matched = self._match_clause(rule, clause.text, norm)
             if matched is None:
                 continue
             # matched = (原文命中片段, 规范化命中片段)。数值判断用规范化片段,
             # 展示/引用用原文片段,保证报告忠实于合同原文。
             orig_text, norm_text = matched
-            impacted_side = _party_impact_side(f"{orig_text}。{clause.text}", role)
+            impacted_side = _party_impact_side(f"{norm_text}。{norm}", role)
             if not _role_allows_pattern_hit(rule, role, impacted_side):
                 continue
+
+            risk_level = RiskLevel(rule.get("risk_level", "medium"))
+            metadata: dict[str, Any] = {
+                "review_role": role.role_code,
+                "role_label": role.label,
+                "impacted_side": impacted_side,
+                "role_adjusted": role.perspective != ReviewPerspective.NEUTRAL,
+            }
 
             # 若配置了数值阈值,做进一步判断(如付款周期 > 60 天才算风险)
             if threshold is not None:
                 value = self._extract_value(rule, capture, value_kind, norm_text)
                 if value is None:
-                    # 命中模式但取不到数值 -> 保守起见仍报,但降一级并说明
+                    # 命中模式但取不到数值 -> 保守起见仍报,但降一级并标记待人工确认
+                    risk_level = _downgrade_risk(risk_level)
+                    metadata["threshold_undetermined"] = True
                     detail = (
                         f"命中风险表述,但未能自动提取数值做阈值判断,建议人工确认。"
                         f"命中内容:{_snippet(orig_text)}"
@@ -375,6 +606,8 @@ class RuleEngine:
                 elif not _threshold_hit(value, threshold, compare):
                     continue  # 未超阈值,不算风险
                 else:
+                    risk_level = _banded_risk(rule, value, risk_level)
+                    metadata["threshold_value"] = value
                     unit = rule.get("unit_label", "")
                     detail = (
                         f"检测到数值 {_fmt_num(value)}{unit},{_compare_desc(compare)}"
@@ -388,7 +621,7 @@ class RuleEngine:
                 Finding(
                     id=seq.next(),
                     finding_type=FindingType(rule.get("finding_type", "risky_clause")),
-                    risk_level=RiskLevel(rule.get("risk_level", "medium")),
+                    risk_level=risk_level,
                     title=rule.get("name", "风险条款"),
                     detail=detail,
                     suggestion=rule.get("suggestion", ""),
@@ -399,38 +632,94 @@ class RuleEngine:
                         reference=rule.get("reference"),
                         quote=_snippet(orig_text, limit=120),
                     ),
-                    metadata={
-                        "review_role": role.role_code,
-                        "role_label": role.label,
-                        "impacted_side": impacted_side,
-                        "role_adjusted": role.perspective != ReviewPerspective.NEUTRAL,
-                    },
+                    metadata=metadata,
                 )
             )
         return out
+
+    def snapshot(self) -> dict:
+        """Return a serializable snapshot suitable for shared persistence."""
+        with self._lock:
+            return {
+                "version": self.version,
+                "contract_type": self.contract_type or "general_commercial",
+                "aliases": copy.deepcopy(self.aliases),
+                "rules": [serializable_rule(copy.deepcopy(rule)) for rule in self.rules],
+            }
+
+    def apply_snapshot(
+        self,
+        snapshot: dict,
+        *,
+        revision: int | None = None,
+        artifact_identity: dict[str, Any] | None = None,
+    ) -> bool:
+        """Validate and replace runtime state from a shared snapshot."""
+        return self._replace_state(
+            version=str(snapshot.get("version") or "runtime"),
+            contract_type=str(snapshot.get("contract_type") or "general_commercial"),
+            aliases={
+                str(key): str(value)
+                for key, value in (snapshot.get("aliases") or {}).items()
+            },
+            rules=snapshot.get("rules", []) or [],
+            revision=revision,
+            artifact_identity=artifact_identity or {},
+        )
+
+    def bind_execution_identity(
+        self,
+        revision: int | None,
+        artifact_identity: dict[str, Any],
+    ) -> bool:
+        """Atomically bind governance identity when rule content is unchanged."""
+        with self._lock:
+            if (
+                revision is not None
+                and self._shared_revision is not None
+                and revision < self._shared_revision
+            ):
+                return False
+            self._shared_revision = revision
+            self._shared_artifact_identity = copy.deepcopy(artifact_identity)
+            return True
 
     # ------------------------------------------------------------------ #
     # 匹配辅助
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _match_clause(rule: dict, text: str) -> Optional[tuple[str, str]]:
+    def _match_clause(
+        rule: dict, text: str, norm: str | None = None
+    ) -> Optional[tuple[str, str]]:
         """在**规范化文本**上匹配,返回 (原文命中片段, 规范化命中片段) 或 None。
 
         规范化(全角→半角)是长度守恒的,故规范化文本上的匹配区间 [s, e)
         可原样切回原文 text[s:e],既让全角数字/％ 可被命中,又保证引用忠实原文。
 
-        none_of:若任一排除正则在该条款命中,则整条规则对该条款不适用
-        (用于压制上下文盲区误报,如担保合同里的"连带责任"、行纪合同里的"独家")。
+        none_of:
+            默认作用域为整个条款——任一排除正则命中即整条规则对该条款不适用
+            (用于压制上下文盲区误报,如担保合同里的"连带责任")。
+            规则声明 none_of_scope: sentence 时,只在 any_of 命中所在句子内判断
+            排除——用于同一条款里"交付期限"与"付款账期"并存的场景,排除交付句
+            不应连带否决付款句的命中。
         """
-        norm = normalize_for_match(text)
+        if norm is None:
+            norm = normalize_for_match(text)
 
-        for anti in rule.get("_none_of", []):
-            if anti.search(norm):
-                return None
+        antis = rule.get("_none_of", [])
+        sentence_scope = rule.get("none_of_scope") == "sentence"
+        if antis and not sentence_scope:
+            for anti in antis:
+                if anti.search(norm):
+                    return None
 
         for pat in rule.get("_compiled", []):
-            m = pat.search(norm)
-            if m:
+            for m in pat.finditer(norm):
+                if antis and sentence_scope:
+                    left, right = _sentence_span(norm, m.start(), m.end())
+                    segment = norm[left:right]
+                    if any(anti.search(segment) for anti in antis):
+                        continue
                 s, e = m.start(), m.end()
                 return text[s:e], m.group(0)
         return None
@@ -490,6 +779,13 @@ def _threshold_hit(value: float, threshold: float, compare: Optional[str]) -> bo
     return False
 
 
+def _downgrade_risk(level: RiskLevel) -> RiskLevel:
+    """阈值取不到数值时降一级报出(high→medium→low),低危保持低危。"""
+    if level == RiskLevel.HIGH:
+        return RiskLevel.MEDIUM
+    return RiskLevel.LOW
+
+
 def _compare_desc(compare: Optional[str]) -> str:
     return {"gt": "超过", "lt": "低于"}.get(compare or "", "达到")
 
@@ -519,25 +815,41 @@ def _role_allows_pattern_hit(
     return impacted_side == "self"
 
 
-def _party_impact_side(text: str, role: ReviewRoleProfile) -> str | None:
+@lru_cache(maxsize=32)
+def _impact_patterns(
+    self_aliases: tuple[str, ...], counterparty_aliases: tuple[str, ...]
+) -> tuple["re.Pattern[str]", "re.Pattern[str]", "re.Pattern[str]", "re.Pattern[str]"]:
+    """按角色别名缓存权利/义务判定正则,避免每个命中重复构造。"""
+    self_party = _alias_regex(self_aliases)
+    counterparty = _alias_regex(counterparty_aliases)
+    right_terms = r"(?:有权|可|可以|有权单方|单方|自行|无需.*同意|不经.*同意)"
+    burden_terms = r"(?:不得|应当|应|必须|承担|赔偿|负责|保证|承诺|无权|不得单方)"
+    return (
+        re.compile(f"{self_party}.{{0,24}}{right_terms}"),
+        re.compile(f"{counterparty}.{{0,24}}{right_terms}"),
+        re.compile(f"{self_party}.{{0,24}}{burden_terms}"),
+        re.compile(f"{counterparty}.{{0,24}}{burden_terms}"),
+    )
+
+
+def _party_impact_side(norm_text: str, role: ReviewRoleProfile) -> str | None:
     """Return whether a party-specific clause likely hurts self or counterparty.
 
     The heuristic is intentionally narrow: it only classifies explicit clauses
     that grant one party unilateral rights or impose clear obligations/liability
     on one party. Ambiguous or balanced wording remains visible for review.
+    Callers pass already-normalized text (run_snapshot normalizes once per clause).
     """
     if role.perspective == ReviewPerspective.NEUTRAL:
         return None
-    norm = normalize_for_match(text)
-    self_party = _alias_regex(role.self_aliases)
-    counterparty = _alias_regex(role.counterparty_aliases)
-    right_terms = r"(?:有权|可|可以|有权单方|单方|自行|无需.*同意|不经.*同意)"
-    burden_terms = r"(?:不得|应当|应|必须|承担|赔偿|负责|保证|承诺|无权|不得单方)"
+    self_right, cp_right, self_burden, cp_burden = _impact_patterns(
+        role.self_aliases, role.counterparty_aliases
+    )
 
-    self_has_right = re.search(f"{self_party}.{{0,24}}{right_terms}", norm) is not None
-    counterparty_has_right = re.search(f"{counterparty}.{{0,24}}{right_terms}", norm) is not None
-    self_burdened = re.search(f"{self_party}.{{0,24}}{burden_terms}", norm) is not None
-    counterparty_burdened = re.search(f"{counterparty}.{{0,24}}{burden_terms}", norm) is not None
+    self_has_right = self_right.search(norm_text) is not None
+    counterparty_has_right = cp_right.search(norm_text) is not None
+    self_burdened = self_burden.search(norm_text) is not None
+    counterparty_burdened = cp_burden.search(norm_text) is not None
 
     if counterparty_has_right and not self_has_right and not counterparty_burdened:
         return "self"
@@ -564,3 +876,8 @@ def _fmt_num(value: float) -> str:
 def _snippet(text: str, limit: int = 80) -> str:
     text = re.sub(r"\s+", " ", text).strip()
     return text if len(text) <= limit else text[:limit] + "…"
+
+
+def _dirty_version(version: str) -> str:
+    base = version.removeprefix("runtime-dirty:") or "unversioned"
+    return f"runtime-dirty:{base}"

@@ -37,7 +37,15 @@ def render_report_pdf(report: ReviewReport) -> bytes:
 GET /report/{report_id}/pdf
   200 -> application/pdf, Content-Disposition: attachment; filename="<report_id>.pdf"
   404 -> 报告不存在
+
+GET /report/{report_id}/pdf-data
+  200 -> application/json，返回 filename、media_type、size、sha256 和 data_base64
+  404 -> 报告不存在
 ```
+
+`pdf-data` 是受同一 API Key 保护的自动化兼容回退。前端优先请求二进制 PDF；仅当浏览器
+或扩展在网络层拦截二进制响应时，才请求 JSON/Base64 载荷并在浏览器内恢复 Blob。HTTP
+4xx/5xx 业务错误、超时和用户取消不得被回退吞掉。
 
 ## 5. PDF 内容结构（从上到下）
 
@@ -72,7 +80,10 @@ GET /report/{report_id}/pdf
 | A6 | 字体注册幂等，多次调用不报错 | `test_render_idempotent_font` |
 | A7 | API 端点返回 200 + application/pdf | `test_api_pdf_endpoint_ok` |
 | A8 | 不存在的 report_id → 404 | `test_api_pdf_endpoint_not_found` |
+| A9 | JSON 回退可还原同一 PDF，并返回长度与 SHA-256 | `test_api_pdf_data_endpoint_ok` |
+| A10 | 前端仅在二进制网络错误时使用 JSON 回退 | `api.test.ts` |
 
 ## 8. 验证方式
 
 - 提取 PDF 文本：用 `pdfplumber`（已在依赖里）读回渲染出的 PDF，断言关键中文文本存在。这样验证"中文真的渲染进去了"，而不只是"没崩"。
+- 浏览器自动化不能作为唯一判据。Codex Chrome 扩展可能对本地 PDF 导航或 Blob 下载返回 `ERR_BLOCKED_BY_CLIENT`；前端会在网络级 `TypeError` 时使用 `pdf-data` 回退。验证时应同时检查二进制接口 HTTP 200、`Content-Type: application/pdf`、回退载荷长度/SHA-256、PDF 魔数和非零长度，并在普通 Chrome 中完成人工下载复核。

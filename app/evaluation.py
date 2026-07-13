@@ -2,27 +2,38 @@
 from __future__ import annotations
 
 import json
-import re
+import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 from app.contract_taxonomy import infer_contract_type
 from app.dependencies import get_agent
 from app.schemas import EvaluationCaseResult, EvaluationSummary
+from app.services import dlp
+
+_DATA_LOCK = threading.RLock()
+_T = TypeVar("_T")
 
 
-def build_evaluation_summary(agent: Any | None = None) -> EvaluationSummary:
-    root = Path(__file__).resolve().parent.parent
-    eval_path = root / "eval" / "eval_set.json"
-    samples_dir = root / "samples"
-    cases = json.loads(eval_path.read_text(encoding="utf-8")).get("cases", [])
-    cases = cases + synthetic_eval_cases()
+class EvaluationRecordNotFound(LookupError):
+    """Raised when an atomic evaluation-data update cannot find its target."""
+
+
+class EvaluationStateConflict(RuntimeError):
+    """Raised when a compare-and-set update observes an unexpected state."""
+
+
+def build_evaluation_summary(
+    agent: Any | None = None,
+    *,
+    samples: list[dict[str, Any]] | None = None,
+    trend: list[dict[str, Any]] | None = None,
+) -> EvaluationSummary:
     return build_summary_from_cases(
-        cases,
-        samples_dir=samples_dir,
-        include_cuad=True,
-        trend=load_evaluation_trend(limit=12),
+        load_real_samples() if samples is None else samples,
+        trend=load_evaluation_trend(limit=12) if trend is None else trend,
         agent=agent,
     )
 
@@ -31,11 +42,9 @@ def build_summary_from_cases(
     cases: list[dict],
     *,
     samples_dir: Path | None = None,
-    include_cuad: bool = True,
     trend: list[dict[str, Any]] | None = None,
     agent: Any | None = None,
 ) -> EvaluationSummary:
-    root = Path(__file__).resolve().parent.parent
     results: list[EvaluationCaseResult] = []
     rule_agent = agent or get_agent()
     for case in cases:
@@ -61,20 +70,13 @@ def build_summary_from_cases(
             EvaluationCaseResult(
                 file=case_name,
                 recall=recall,
-                passed=not missed and not violations,
+                passed=not missed and not violations and not unexpected,
                 matched=sorted(matched),
                 missed=sorted(missed),
                 violations=sorted(violations),
                 unexpected=sorted(unexpected),
             )
         )
-
-    cuad_path = root / "data" / "external" / "cuad" / "CUADv1.json"
-    cuad_stats = {"documents": 0, "qas": 0, "answers": 0}
-    if include_cuad and cuad_path.exists():
-        from app.cuad import dataset_stats, load_cuad
-
-        cuad_stats = dataset_stats(load_cuad(cuad_path))
 
     case_count = len(results)
     passed = sum(1 for result in results if result.passed)
@@ -89,10 +91,6 @@ def build_summary_from_cases(
         violations=sum(len(result.violations) for result in results),
         unexpected=sum(len(result.unexpected) for result in results),
         results=results,
-        cuad_available=include_cuad and cuad_path.exists(),
-        cuad_documents=int(cuad_stats.get("documents", 0)),
-        cuad_qas=int(cuad_stats.get("qas", 0)),
-        cuad_answers=int(cuad_stats.get("answers", 0)),
         trend=trend or [],
     )
 
@@ -111,7 +109,7 @@ def synthetic_eval_cases() -> list[dict]:
     )
     scenarios = [
         ("long_payment", "甲方应在收到发票后90日内付款。", ["R-PATTERN-PAYMENT-CYCLE"]),
-        ("penalty", "任何逾期付款应按每日50%支付违约金。", ["R-PATTERN-PENALTY-RATE"]),
+        ("penalty", "任何逾期付款应按每日50%支付违约金。", ["R-PATTERN-PENALTY-RATE-DAILY"]),
         ("unlimited", "乙方应对甲方全部损失承担无限连带责任。", ["R-PATTERN-UNLIMITED-LIABILITY"]),
         ("ip_assignment", "乙方在履约中形成的全部知识产权归甲方所有。", ["R-PATTERN-IP-ASSIGNMENT"]),
         ("exclusive", "乙方不得向任何第三方提供类似服务,双方合作具有排他性。", ["R-PATTERN-EXCLUSIVE"]),
@@ -151,18 +149,100 @@ def rule_candidates_path() -> Path:
 
 
 def load_real_samples() -> list[dict[str, Any]]:
-    path = real_samples_path()
-    if not path.exists():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
-    return data if isinstance(data, list) else []
+    with _DATA_LOCK:
+        return _load_json_list(real_samples_path())
 
 
 def load_rule_candidates() -> list[dict[str, Any]]:
-    path = rule_candidates_path()
+    with _DATA_LOCK:
+        return _load_json_list(rule_candidates_path())
+
+
+def redact_text(text: str) -> str:
+    """Backward-compatible entry point for the unified DLP service."""
+    return dlp.redact_text(text)
+
+
+def load_evaluation_trend(limit: int = 12) -> list[dict[str, Any]]:
+    with _DATA_LOCK:
+        runs = _load_json_list(evaluation_runs_path())
+        return list(reversed(runs[-limit:]))
+
+
+def record_evaluation_run(summary: EvaluationSummary) -> None:
+    def record(runs: list[dict[str, Any]]) -> None:
+        runs.append(
+            {
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "cases": summary.cases,
+                "passed": summary.passed,
+                "failed": summary.failed,
+                "average_recall": summary.average_recall,
+                "missed": summary.missed,
+                "violations": summary.violations,
+                "unexpected": summary.unexpected,
+            }
+        )
+        del runs[:-100]
+
+    mutate_evaluation_runs(record)
+
+
+def reset_evaluation_runs() -> None:
+    """Clear recorded evaluation trend history while keeping samples and rules intact."""
+    mutate_evaluation_runs(lambda runs: runs.clear())
+
+
+def mutate_real_samples(mutator: Callable[[list[dict[str, Any]]], _T]) -> _T:
+    """Atomically load, mutate, and persist the real-sample collection."""
+    return _mutate_json_list(real_samples_path(), mutator)
+
+
+def mutate_rule_candidates(mutator: Callable[[list[dict[str, Any]]], _T]) -> _T:
+    """Atomically load, mutate, and persist the rule-candidate collection."""
+    return _mutate_json_list(rule_candidates_path(), mutator)
+
+
+def mutate_evaluation_runs(mutator: Callable[[list[dict[str, Any]]], _T]) -> _T:
+    """Atomically load, mutate, and persist the evaluation-run collection."""
+    return _mutate_json_list(evaluation_runs_path(), mutator)
+
+
+def transition_rule_candidate(
+    candidate_id: str,
+    *,
+    expected_status: str,
+    new_status: str,
+) -> dict[str, Any]:
+    """Compare-and-set a candidate status and return the persisted candidate."""
+
+    def transition(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+        for candidate in candidates:
+            if str(candidate.get("candidate_id")) != candidate_id:
+                continue
+            current_status = str(candidate.get("status", "open"))
+            if current_status != expected_status:
+                raise EvaluationStateConflict(
+                    f"candidate {candidate_id} is {current_status}, expected {expected_status}"
+                )
+            candidate["status"] = new_status
+            return dict(candidate)
+        raise EvaluationRecordNotFound(candidate_id)
+
+    return mutate_rule_candidates(transition)
+
+
+def save_real_samples(samples: list[dict]) -> None:
+    with _DATA_LOCK:
+        _write_json(real_samples_path(), samples)
+
+
+def save_rule_candidates(candidates: list[dict]) -> None:
+    with _DATA_LOCK:
+        _write_json(rule_candidates_path(), candidates)
+
+
+def _load_json_list(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     try:
@@ -172,45 +252,19 @@ def load_rule_candidates() -> list[dict[str, Any]]:
     return data if isinstance(data, list) else []
 
 
-def redact_text(text: str) -> str:
-    """Mask common sensitive fields before storing real-contract samples."""
-    redacted = text
-    redacted = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[邮箱]", redacted)
-    redacted = re.sub(r"1[3-9]\d{9}", "[手机号]", redacted)
-    redacted = re.sub(r"\b\d{15}(\d{2}[0-9Xx])?\b", "[证件号]", redacted)
-    redacted = re.sub(r"(人民币|¥|￥)\s?\d+(?:\.\d+)?", r"\1[金额]", redacted)
-    redacted = re.sub(r"\d+(?:\.\d+)?\s?(万元|元|人民币)", r"[金额]\1", redacted)
-    return redacted
+def _mutate_json_list(path: Path, mutator: Callable[[list[dict[str, Any]]], _T]) -> _T:
+    with _DATA_LOCK:
+        records = _load_json_list(path)
+        result = mutator(records)
+        _write_json(path, records)
+        return result
 
 
-def load_evaluation_trend(limit: int = 12) -> list[dict[str, Any]]:
-    path = evaluation_runs_path()
-    if not path.exists():
-        return []
-    try:
-        runs = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return []
-    return list(reversed(runs[-limit:]))
-
-
-def record_evaluation_run(summary: EvaluationSummary) -> None:
-    path = evaluation_runs_path()
+def _write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    runs = list(reversed(summary.trend))
-    runs.append(
-        {
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "cases": summary.cases,
-            "passed": summary.passed,
-            "failed": summary.failed,
-            "average_recall": summary.average_recall,
-            "missed": summary.missed,
-            "violations": summary.violations,
-            "unexpected": summary.unexpected,
-        }
-    )
-    path.write_text(
-        json.dumps(runs[-100:], ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp"
+    ) as tmp:
+        json.dump(payload, tmp, ensure_ascii=False, indent=2)
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(path)

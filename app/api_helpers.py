@@ -6,10 +6,12 @@ from typing import Any
 from fastapi import HTTPException
 
 from app import api_state
+from app.auth import ActorContext
 from app.dependencies import get_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewReport
 from app.postgres_store import PostgresStore
+from app.services import dlp
 
 logger = get_logger("api")
 
@@ -27,11 +29,30 @@ def audit(
     resource_id: str,
     detail: dict | None = None,
     store: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> None:
     store = store or get_store()
+    payload = dict(detail or {})
+    if actor is not None:
+        payload.update(
+            {
+                "actor_id": actor.actor_id,
+                "actor_roles": sorted(actor.roles),
+                "actor_scopes": sorted(actor.scopes),
+                "actor_auth_method": actor.auth_method,
+                "tenant_id": actor.tenant_id,
+                "credential_id": actor.credential_id,
+            }
+        )
+    payload = dlp.redact_data(payload)
     try:
         if hasattr(store, "add_audit"):
-            store.add_audit(action, resource_type, resource_id, detail or {})
+            store.add_audit(
+                dlp.redact_text(action),
+                dlp.redact_text(resource_type),
+                dlp.redact_text(resource_id),
+                payload,
+            )
     except Exception:  # noqa: BLE001
         logger.exception("审计日志写入失败")
 
@@ -43,12 +64,19 @@ def get_report_or_404(report_id: str, store: Any | None = None) -> ReviewReport:
     return report
 
 
-def save_report(report: ReviewReport, store: Any | None = None) -> None:
+def save_report(
+    report: ReviewReport,
+    store: Any | None = None,
+    expected_revision: int | None = None,
+) -> bool:
     store = store or get_store()
+    if expected_revision is not None and hasattr(store, "save_report_if_revision"):
+        return bool(store.save_report_if_revision(report, expected_revision))
     if hasattr(store, "save_report"):
         store.save_report(report)
     else:
         store.save(report)
+    return True
 
 
 def load_report(report_id: str, store: Any | None = None) -> ReviewReport | None:
@@ -74,10 +102,15 @@ def delete_report(report_id: str, store: Any | None = None) -> bool:
     return False
 
 
-def delete_jobs_for_report(report_id: str, store: Any | None = None) -> None:
+def purge_cached_jobs_for_report(report_id: str) -> None:
+    """Drop in-process cached jobs that point at a deleted report."""
     for job_id, job in list(api_state.JOBS.items()):
         if job.report_id == report_id:
             api_state.JOBS.pop(job_id, None)
+
+
+def delete_jobs_for_report(report_id: str, store: Any | None = None) -> None:
+    purge_cached_jobs_for_report(report_id)
     store = store or get_store()
     if hasattr(store, "delete_jobs_for_report"):
         store.delete_jobs_for_report(report_id)

@@ -1,0 +1,257 @@
+"""PostgreSQL integration tests for evaluation and runtime rule state."""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+
+import pytest
+
+
+@pytest.fixture
+def store():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL evaluation tests")
+    from app.postgres_store import PostgresStore
+
+    value = PostgresStore(database_url)
+    try:
+        yield value
+    finally:
+        value.close()
+
+
+def test_postgres_real_sample_crud(store):
+    sample_id = "real-postgres-crud"
+    store.delete_real_sample(sample_id)
+    created = {
+        "sample_id": sample_id,
+        "name": "初始样本",
+        "source_label": "integration",
+        "redacted_text": "甲方应付款。",
+        "expected_rule_ids": ["R-ONE"],
+        "must_not_hit": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    store.create_real_sample(created)
+
+    updated = store.update_real_sample(sample_id, {"name": "更新样本"})
+    assert updated is not None
+    assert updated["name"] == "更新样本"
+    assert updated["redacted_text"] == created["redacted_text"]
+    assert any(item["sample_id"] == sample_id for item in store.list_real_samples())
+    assert store.delete_real_sample(sample_id) is True
+
+
+def test_postgres_real_sample_label_fingerprint_compare_and_set(store):
+    sample_id = "real-postgres-label-cas"
+    original_fingerprint = "1" * 64
+    store.delete_real_sample(sample_id)
+    try:
+        store.create_real_sample(
+            {
+                "sample_id": sample_id,
+                "name": "并发前名称",
+                "source_label": "integration",
+                "redacted_text": "甲方应付款。",
+                "expected_rule_ids": ["R-ONE"],
+                "must_not_hit": [],
+                "label_provenance": {
+                    "label_fingerprint": original_fingerprint,
+                    "status": "provisional",
+                },
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+
+        stale = store.update_real_sample_if_label_fingerprint(
+            sample_id,
+            "0" * 64,
+            {"split": "validation"},
+        )
+        assert stale is None
+
+        updated = store.update_real_sample_if_label_fingerprint(
+            sample_id,
+            original_fingerprint,
+            {
+                "split": "validation",
+                "label_provenance": {
+                    "label_fingerprint": original_fingerprint,
+                    "status": "verified",
+                },
+            },
+        )
+        assert updated is not None
+        assert updated["split"] == "validation"
+        assert updated["name"] == "并发前名称"
+        assert updated["label_provenance"]["status"] == "verified"
+    finally:
+        store.delete_real_sample(sample_id)
+
+
+def test_postgres_rule_candidate_compare_and_set(store):
+    candidate_id = "cand-postgres-cas"
+    store.delete_rule_candidate(candidate_id)
+    store.create_rule_candidate(
+        {
+            "candidate_id": candidate_id,
+            "rule_id": "R-ONE",
+            "title": "候选",
+            "action": "promote",
+            "priority": "medium",
+            "recommendation": "保留规则",
+            "examples": [],
+            "status": "open",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+
+    accepted = store.transition_rule_candidate(candidate_id, "open", "accepted")
+    rejected = store.transition_rule_candidate(candidate_id, "open", "rejected")
+
+    assert accepted is not None
+    assert accepted["status"] == "accepted"
+    assert rejected is None
+
+
+def test_postgres_evaluation_run_trend_and_reset(store):
+    store.reset_evaluation_runs()
+    store.record_evaluation_run(
+        {
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "cases": 2,
+            "passed": 1,
+            "failed": 1,
+            "average_recall": 0.5,
+            "missed": 1,
+            "violations": 0,
+            "unexpected": 0,
+        }
+    )
+
+    trend = store.list_evaluation_runs(limit=12)
+    assert len(trend) == 1
+    assert trend[0]["cases"] == 2
+    store.reset_evaluation_runs()
+    assert store.list_evaluation_runs(limit=12) == []
+
+
+def test_postgres_rule_runtime_state_uses_revision_cas(store):
+    current = store.get_rule_runtime_state()
+    expected_revision = current["revision"] if current else 0
+    saved = store.save_rule_runtime_state(
+        {
+            "version": "runtime-test",
+            "contract_type": "general_commercial",
+            "aliases": {},
+            "rules": [],
+        },
+        expected_revision=expected_revision,
+    )
+    assert saved is not None
+    assert saved["revision"] == expected_revision + 1
+    assert store.save_rule_runtime_state(
+        {"version": "stale", "contract_type": "general_commercial", "aliases": {}, "rules": []},
+        expected_revision=expected_revision,
+    ) is None
+
+
+def test_rule_version_activation_rolls_back_on_stale_runtime_revision(store):
+    current = store.get_rule_runtime_state()
+    expected_revision = current["revision"] if current else 0
+    version_id = f"rules-postgres-{expected_revision + 1}"
+    stale_version_id = f"rules-postgres-stale-{expected_revision + 1}"
+    snapshot = {
+        "version": version_id,
+        "contract_type": "general_commercial",
+        "aliases": {},
+        "rules": [],
+    }
+    version = {
+        "version_id": version_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "message": "integration",
+        "rule_count": 0,
+        "snapshot": snapshot,
+    }
+
+    activated = store.save_rule_version_and_activate(
+        version,
+        snapshot,
+        expected_revision=expected_revision,
+    )
+    assert activated is not None
+    assert activated["active_version_id"] == version_id
+
+    stale_version = dict(version)
+    stale_version["version_id"] = stale_version_id
+    stale_version["snapshot"] = dict(snapshot, version=stale_version_id)
+    assert store.save_rule_version_and_activate(
+        stale_version,
+        stale_version["snapshot"],
+        expected_revision=expected_revision,
+    ) is None
+    assert store.get_rule_version_record(stale_version_id) is None
+
+
+def test_candidate_acceptance_and_rule_activation_are_atomic(store):
+    candidate_id = "cand-postgres-atomic-accept"
+    store.delete_rule_candidate(candidate_id)
+    store.create_rule_candidate(
+        {
+            "candidate_id": candidate_id,
+            "rule_id": "R-ONE",
+            "title": "atomic",
+            "action": "promote",
+            "priority": "high",
+            "recommendation": "atomic",
+            "examples": [],
+            "status": "open",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    current = store.get_rule_runtime_state()
+    expected_revision = current["revision"] if current else 0
+    version_id = f"rules-candidate-{expected_revision + 1}"
+    snapshot = {
+        "version": version_id,
+        "contract_type": "general_commercial",
+        "aliases": {},
+        "rules": [],
+    }
+    version = {
+        "version_id": version_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "message": "candidate",
+        "rule_count": 0,
+        "snapshot": snapshot,
+    }
+
+    result = store.accept_rule_candidate_and_activate(
+        candidate_id,
+        version,
+        snapshot,
+        expected_revision=expected_revision,
+    )
+    assert result is not None
+    assert result["candidate"]["status"] == "accepted"
+    assert store.get_rule_version_record(version_id) is not None
+
+    stale_candidate_id = candidate_id + "-stale"
+    stale_version_id = version_id + "-stale"
+    store.create_rule_candidate(dict(result["candidate"], candidate_id=stale_candidate_id, status="open"))
+    stale_version = dict(version, version_id=stale_version_id)
+    stale_version["snapshot"] = dict(snapshot, version=stale_version_id)
+    assert store.accept_rule_candidate_and_activate(
+        stale_candidate_id,
+        stale_version,
+        stale_version["snapshot"],
+        expected_revision=expected_revision,
+    ) is None
+    stale = next(
+        item for item in store.list_rule_candidates("all")
+        if item["candidate_id"] == stale_candidate_id
+    )
+    assert stale["status"] == "open"
+    assert store.get_rule_version_record(stale_version_id) is None

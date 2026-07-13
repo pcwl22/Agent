@@ -1,0 +1,149 @@
+# 规格：可靠性与安全加固
+
+状态：实现与最终交付回归均已完成（含 Docker PostgreSQL 集成测试）
+
+## R6：数据库迁移测试隔离
+
+Alembic upgrade/downgrade 测试属于破坏性验证，禁止复用长期存在的 PostgreSQL 测试库。
+测试模块必须从 `TEST_DATABASE_URL` 派生唯一临时数据库，在该数据库内完成完整迁移链，
+并在模块结束时终止残留连接后删除临时数据库。这样既保留 0009 对多租户同名 scope 的
+防数据破坏保护，也保证重复运行测试不会受其他租户集成用例残留状态影响。
+
+验收条件：
+
+1. 主测试库已有多个租户的 `default` rule scope 时，迁移测试仍可重复通过。
+2. 测试失败或成功后均清理仅本模块创建的临时数据库。
+3. 不通过删除主测试库中的租户数据来规避 downgrade 保护。
+
+## 目标
+
+在不改变现有核心审查流程的前提下，补齐后台任务所有权、评估数据并发一致性、上传安全、错误脱敏、报告修改一致性和前端请求可靠性。
+
+## 开发约束
+
+- 每项改动先增加可复现的失败测试，再实施最小修复。
+- 每个验收点必须有自动化测试或明确的构建/运行验证。
+- 修改过程中发现的新问题先记录在本规格，再决定是否纳入本轮。
+- 不重置或清理工作区中已有的用户改动。
+
+## S1 后台任务租约闭环
+
+实现状态：已完成。
+
+验收条件：
+
+1. worker 只能更新自己持有租约的 running 任务。
+2. 旧 worker 在租约失效、任务被重新领取后，不能覆盖新 worker 的状态。
+3. 长任务执行期间定期续租；任务结束后停止 heartbeat。
+4. 提供独立 worker 入口，支持单次执行和轮询执行。
+5. 任务失败时，客户端只看到通用错误，原始异常仅进入服务端日志。
+6. 生产模式可配置 API 只入队、不使用进程内 `BackgroundTasks` 执行长任务。
+
+实现摘要：JSON、内存和 PostgreSQL store 均提供 owner 条件更新与 heartbeat 接口；审查执行期间启动续租线程，结束后停止。worker 逐个 claim 后立即执行，避免批量预领取消耗后续任务租约。`JOB_RUN_INLINE=false` 时 API 仅持久化任务与上传载荷，`python -m app.worker` 负责轮询执行，`--once` 支持单轮运行。任务状态查询优先读取持久化 store，失败响应只保留通用文案。
+
+终态提交也受所有权与有效租约保护：heartbeat 和 owner CAS 都要求 `lease_expires_at > now`。成功报告先保存但最终 owner CAS 失败或异常时，会补偿删除孤儿报告并保留任务载荷供新 owner 重试；失败状态成功持久化后清理载荷。终态后的载荷删除采用尽力而为策略，清理异常只记录日志，不反转已经持久化的 succeeded/failed 状态。
+
+## S2 评估与候选一致性
+
+实现状态：已完成单进程原子性与补偿逻辑；跨进程事务仍属于已知边界。
+
+验收条件：
+
+1. 真实样本和规则候选使用锁内原子读改写，避免并发丢更新。
+2. 规则候选只能从 open 原子转换为 accepted 或 rejected。
+3. 重置评估趋势写入审计日志。
+4. 在线与离线合成评估不保留相互冲突的规则 ID。
+
+实现摘要：样本、候选和评估趋势使用锁内原子读改写；候选通过 open 到 accepted/rejected 的 CAS 转换；重置趋势写入审计；合成惩罚规则 ID 已统一。规则保存失败时执行补偿回滚，但尚不是真正的跨存储事务。
+
+## S3 上传与错误安全
+
+实现状态：已完成。
+
+验收条件：
+
+1. 上传内容以分块方式读取，超过上限立即返回 HTTP 413。
+2. PDF 和 DOCX 校验真实文件签名；伪造扩展名返回 HTTP 400。
+3. DOCX 校验必要 ZIP 条目和解压体积上限。
+4. TXT 拒绝明显二进制内容。
+5. 同步审查错误不向客户端返回内部异常文本。
+6. 报告 trace 不持久化内部异常详情。
+
+实现摘要：同步和异步入口共用上传校验，以 1 MiB 上限分块读取；PDF 校验文件头，DOCX 校验 ZIP、必要条目和解压总体积，TXT 拒绝 NUL 字节；文件名控制字符被清理。同步审查响应、异步任务错误和报告 trace 均不暴露原始异常文本。
+
+## S4 报告修改一致性
+
+实现状态：已完成。
+
+验收条件：
+
+1. 报告区分原始内容哈希与当前内容哈希。
+2. 每次条款修改更新当前哈希、更新时间和 revision。
+3. 修改条款后，基于旧文本的其他自动发现不得继续表现为仍然有效。
+4. finding_id 不存在时返回明确错误，不静默成功。
+5. 修改历史记录原条款文本、新条款文本和报告 revision。
+
+实现摘要：报告 schema 升级到 `1.2`，新增 `updated_at`、`current_text_sha256` 和 `modification_history`；`source_sha256` 保持不可变。条款修改会更新全文、当前哈希、时间、revision 和历史记录，并处理依赖旧条款文本的其他自动发现；未知 `finding_id` 在变更前返回错误。
+
+## S5 前端请求可靠性
+
+实现状态：已完成。
+
+验收条件：
+
+1. 所有 API 请求使用统一错误解析，非 2xx 不静默降级为空数据。
+2. 请求支持超时和取消。
+3. API key 不写入 localStorage。
+4. 后台任务自动轮询，并在完成、失败或组件卸载时停止。
+5. 前端不再声明支持 DOC，也不假定存储一定是 PostgreSQL。
+
+实现摘要：所有请求通过统一 `request<T>()` 和结构化 `ApiError`，支持 FastAPI detail/校验错误、分类超时与 `AbortController`；409 提示刷新后重试。API Key 改存 `sessionStorage` 并清理旧 localStorage 值。后台任务自动退避轮询，在完成、失败、重新审查、替换文件和组件卸载时停止。页面初始化异步任务统一捕获错误，避免未处理 Promise rejection。
+
+## 修改中发现的问题
+
+- D1（已修复）：测试夹具未隔离真实 LLM 配置；当开发机存在 `DEEPSEEK_API_KEY` 时，API 测试会真实调用外部模型。默认测试现已清空 LLM API Key，并在每个测试间重置 agent 单例；只有显式集成测试可访问外部服务。
+- D2（已修复 PostgreSQL 路径）：真实样本、评估趋势、规则候选、规则版本和 runtime revision 已迁移 PostgreSQL；候选采纳、版本写入和 runtime 激活使用同一事务。无数据库的 JSON fallback 仍只承诺单进程开发模式。
+- D3（已修复）：统一 API 客户端不再静默返回空数组后，`RulesModelPage.vue` 的初始化/监听加载会产生未处理 Promise rejection。现已增加安全异步任务包装并映射到页面错误状态。
+- D4（已修复）：批量预领取任务后串行执行会消耗后续任务租约；worker 现改为逐个领取并立即执行。
+- D5（已修复）：引入独立 worker 后，API 优先返回进程内 `api_state.JOBS` 会长期返回 queued 缓存。任务查询现以持久化 store 为事实来源，内存状态只作为回退。
+- D6（已修复）：报告已保存后，最终 owner CAS 返回 false 或抛出异常会留下无对应成功任务的孤儿报告。现会补偿删除该报告，同时保留任务载荷供当前或新 owner 重试。
+- D7（已修复）：failed 终态成功持久化后任务载荷仍会残留。现与 succeeded 终态一样，在状态落库成功后安全清理载荷。
+- D8（已修复）：仅匹配 owner 而不校验租约有效期，会允许已经过期的 worker heartbeat 或提交终态。JSON、内存和 PostgreSQL store 的 heartbeat/owner CAS 现均要求 `lease_expires_at > now`，并已通过真实 Docker PostgreSQL 集成测试验证。
+- D9（已修复）：终态已成功持久化后，任务载荷删除异常不应把任务改写为 failed。载荷清理现为尽力而为操作，只记录日志，不改变终态。
+- D10（已修复）：持久化 store 明确返回任务不存在时，进程内旧缓存不应继续对外返回该任务。查询现会清除对应缓存并返回 HTTP 404；只有 store 不具备任务读取能力时才允许回退内存状态。
+- D11（已修复）：旧报告缺少内容版本字段时直接套用新默认值会错误标成 schema 1.2。兼容加载现将缺失 schema 的旧报告标记为 `1.1`，用 `created_at` 回填 `updated_at`，并从当前全文回填 `current_text_sha256`；新 agent 显式生成 schema `1.2`。
+- D12（已修复）：前端 mutation 已由服务端成功提交，但随后 refresh 失败时，不能把整体操作映射为“修改失败”并诱导用户重复提交。现会区分提交失败与提交后刷新失败，向用户显示需要重新加载最新状态的错误。
+
+## TDD 红绿证据
+
+- 后台任务：首轮新增测试出现 7 个失败，最小实现后相关用例 15 个通过；随后 D4–D10 和 enqueue-only 模式均分别先用独立失败测试复现，再完成最小修复并转绿。
+- 评估一致性：初始 6 个失败、1 个通过，实施原子读改写和状态转换后 7 个全部通过；评估相关回归 18 个通过。
+- 上传与错误安全：初始 5 个失败、4 个通过，完成分块和内容校验后 9 个全部通过。
+- 报告修改一致性：初始 2 个失败、7 个通过，schema 1.2 和修改闭环完成后 9 个全部通过；D11 的旧报告兼容场景先以失败测试复现，再修复转绿。
+- 前端统一请求：新增 API 测试初始 3 个失败，实施后前端套件 21 个通过且生产构建通过；D3 的安全异步包装测试先因模块不存在失败，最小实现后 2 个通过；D12 的 mutation 成功后 refresh 失败场景也先红后绿。
+- 第二阶段最终后端全量回归：连接 Docker PostgreSQL 后 174 个通过、0 个跳过、1 个 warning；warning 为现有 Starlette TestClient/httpx 弃用提示。
+- 最终 Python 编译检查：`python -m compileall app eval` 通过。
+- 最终离线评估：50 个用例全部通过，平均 recall 100%。
+- 第二阶段最终前端回归：25 个测试通过，生产构建成功。
+
+## 已知架构限制
+
+- PostgreSQL 模式已使用 Alembic、连接池、评估持久化和规则 runtime revision；持续集成环境仍需显式提供隔离的 TEST_DATABASE_URL。
+- JSON store 适合单进程本地演示，不承诺跨进程原子性；生产多 worker 必须使用 PostgreSQL。
+- 上传任务载荷仍依赖 `REPORT_STORE_DIR/job_payloads` 文件系统，不是对象存储；跨主机 worker 需要共享持久化目录。
+- 尚无全局 LLM 速率限制、TTL 缓存或 single-flight 合并。
+- 文档解析尚无 OCR，DOCX 也尚未按原始块顺序统一遍历段落与表格。
+
+## 最终交付验证结果
+
+```powershell
+$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
+python -m pytest -q
+python -m compileall app eval
+npm.cmd run test --prefix frontend -- --run
+npm.cmd run build --prefix frontend
+python -m eval.run_eval
+git diff --check
+```
+
+上述命令均已执行通过；PostgreSQL 报告存取、状态更新和过期任务租约语义均已连接真实 Docker PostgreSQL 验证。

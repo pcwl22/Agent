@@ -16,8 +16,14 @@ from app.models import Clause, LLMFinding, LLMReviewOutput
 
 
 def _clauses(n: int) -> list[Clause]:
+    # 文本长度需超过送审预过滤阈值(过短条款会被跳过,不进入并发池)
     return [
-        Clause(id=f"c-{i + 1:03d}", index=i, heading=f"第{i + 1}条", text=f"条款正文{i}")
+        Clause(
+            id=f"c-{i + 1:03d}",
+            index=i,
+            heading=f"第{i + 1}条",
+            text=f"条款正文{i}:双方应当依约履行本条项下义务,并妥善保存相关凭证以备核查。",
+        )
         for i in range(n)
     ]
 
@@ -115,3 +121,85 @@ def test_review_clauses_worker_crash_degrades_single_clause(monkeypatch):
     assert stats["reviewed"] == 3
     assert stats["degraded"] is True
     assert stats["degraded_clauses"] == 1
+
+
+def test_review_clauses_prefilters_short_and_signature_clauses(monkeypatch):
+    reviewer = LLMReviewer()
+    reviewer._enabled = True
+    called: list[str] = []
+
+    def fake_call(messages):
+        called.append(messages[1]["content"])
+        return LLMReviewOutput(findings=[]), None
+
+    monkeypatch.setattr(reviewer, "_call_and_parse", fake_call)
+
+    clauses = _clauses(2) + [
+        Clause(id="c-title", index=2, heading=None, text="第五条 交付与验收"),
+        Clause(
+            id="c-sign",
+            index=3,
+            heading=None,
+            text="甲方（盖章）：\n乙方（盖章）：\n授权代表签字：\n日期：2026年1月1日",
+        ),
+    ]
+    findings, stats = reviewer.review_clauses(clauses)
+
+    assert findings == []
+    assert stats["reviewed"] == 2
+    assert stats["skipped_clauses"] == 2
+    assert len(called) == 2  # 标题行与落款没有产生任何 LLM 调用
+
+
+def test_review_clauses_all_filtered_returns_stats_without_calls(monkeypatch):
+    reviewer = LLMReviewer()
+    reviewer._enabled = True
+
+    def fake_call(messages):
+        raise AssertionError("不应发生任何调用")
+
+    monkeypatch.setattr(reviewer, "_call_and_parse", fake_call)
+    findings, stats = reviewer.review_clauses(
+        [Clause(id="c-1", index=0, heading=None, text="目录")]
+    )
+
+    assert findings == []
+    assert stats["enabled"] is True
+    assert stats["reviewed"] == 0
+    assert stats["skipped_clauses"] == 1
+
+
+def test_review_clauses_aggregates_token_usage(monkeypatch):
+    reviewer = LLMReviewer()
+    reviewer._enabled = True
+
+    def fake_call(messages):
+        # 模拟 _call_and_parse 内部记录 usage 的行为(真实实现从 resp.usage 读取)
+        reviewer._usage_local.prompt_tokens = 100
+        reviewer._usage_local.completion_tokens = 7
+        return LLMReviewOutput(findings=[]), None
+
+    monkeypatch.setattr(reviewer, "_call_and_parse", fake_call)
+    _findings, stats = reviewer.review_clauses(_clauses(3))
+
+    assert stats["prompt_tokens"] == 300
+    assert stats["completion_tokens"] == 21
+
+
+def test_validated_quote_tolerates_fullwidth_and_case_differences():
+    from app.llm_reviewer import _validated_quote
+
+    clause_text = "违约金为合同总额的２０％，且 Confidential Information 不得外泄。"
+    # 模型把全角２０％引成半角 20%,大小写也不同 —— 仍应判定为条款原文
+    quote, valid, status = _validated_quote(clause_text, "合同总额的20%")
+    assert valid is True
+    assert status == "verified_substring"
+    assert quote == "合同总额的20%"
+
+    quote2, valid2, _ = _validated_quote(clause_text, "confidential information")
+    assert valid2 is True
+
+    quote3, valid3, status3 = _validated_quote(clause_text, "本条款不存在的内容")
+    assert valid3 is False
+    assert status3 == "not_in_clause"
+    assert quote3 is None

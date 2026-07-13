@@ -1,0 +1,489 @@
+"""Report review and archive use cases."""
+from __future__ import annotations
+
+import hashlib
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from app.api_helpers import (
+    audit,
+    delete_jobs_for_report,
+    delete_report as delete_stored_report,
+    list_stored_reports,
+    load_report,
+    purge_cached_jobs_for_report,
+    save_report,
+)
+from app.models import (
+    Clause,
+    Evidence,
+    Finding,
+    ReviewPerspective,
+    ReviewReport,
+    ReviewStatus,
+    RiskSummary,
+    SourceType,
+)
+from app.parser import split_clauses
+from app.report_pdf import render_report_pdf
+from app.schemas import ClauseUpdate, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
+from app.services.exceptions import ConflictError, NotFoundError, ValidationError
+from app.services import canary as canary_service
+from app.services import dlp
+from app.services import rules as rule_service
+
+
+def list_reports(store: Any) -> list[ReportListItem]:
+    """Return persisted reports as archive list items."""
+    summaries = getattr(store, "list_report_summaries", None)
+    if callable(summaries):
+        # 列表页只需汇总字段;summary 投影避免整份 payload(全文+条款+trace)反序列化
+        items: list[ReportListItem] = []
+        for row in summaries():
+            summary = row.get("summary") or {}
+            created = row.get("created_at")
+            items.append(
+                ReportListItem(
+                    report_id=str(row.get("report_id") or ""),
+                    contract_name=str(row.get("contract_name") or ""),
+                    contract_type=str(row.get("contract_type") or ""),
+                    created_at=(
+                        created.isoformat() if hasattr(created, "isoformat") else str(created or "")
+                    ),
+                    total_findings=int(summary.get("total", 0)),
+                    high=int(summary.get("high", 0)),
+                    medium=int(summary.get("medium", 0)),
+                    low=int(summary.get("low", 0)),
+                    info=int(summary.get("info", 0)),
+                )
+            )
+        return items
+    reports = {report.report_id: report for report in list_stored_reports(store=store)}
+    return [
+        ReportListItem(
+            report_id=report.report_id,
+            contract_name=report.contract_name,
+            contract_type=report.contract_type,
+            created_at=report.created_at.isoformat(),
+            total_findings=report.summary.total,
+            high=report.summary.high,
+            medium=report.summary.medium,
+            low=report.summary.low,
+            info=report.summary.info,
+        )
+        for report in sorted(reports.values(), key=lambda item: item.created_at, reverse=True)
+    ]
+
+
+def review_contract(
+    *,
+    data: bytes,
+    filename: str,
+    span_extraction: bool,
+    review_perspective: ReviewPerspective,
+    agent: Any,
+    store: Any,
+) -> ReviewReport:
+    """Run the review pipeline and persist the resulting report."""
+    rule_service.sync_rule_state(agent, store)
+    report = agent.review(
+        data,
+        filename,
+        use_span_extraction=span_extraction,
+        review_perspective=review_perspective,
+    )
+    save_report(report, store=store)
+    audit(
+        "report.create",
+        "report",
+        report.report_id,
+        {"filename": filename, "review_perspective": review_perspective.value},
+        store=store,
+    )
+    canary_service.observe_report(report=report, agent=agent, store=store)
+    return report
+
+
+def get_report(report_id: str, store: Any) -> ReviewReport:
+    """Load one persisted report."""
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    audit("report.view", "report", report.report_id, store=store)
+    return report
+
+
+def delete_report(
+    report_id: str,
+    store: Any,
+    *,
+    actor: Any | None = None,
+) -> dict[str, str]:
+    """Delete a persisted report and any jobs that point to it."""
+    atomic = getattr(store, "delete_report_with_jobs", None)
+    if callable(atomic):
+        # 单事务删除 + 原子审计:破坏性动作的审计写入失败时,删除一并回滚,
+        # 与 /security/policy 宣称的 append-only 审计承诺保持一致。
+        deleted = atomic(
+            report_id,
+            audit_detail=dlp.redact_data(_actor_audit_detail(actor)),
+            actor_id=getattr(actor, "actor_id", None),
+            credential_id=getattr(actor, "credential_id", None),
+        )
+        purge_cached_jobs_for_report(report_id)
+        if not deleted:
+            raise NotFoundError("报告不存在")
+        return {"status": "deleted", "report_id": report_id}
+    deleted = delete_stored_report(report_id, store=store)
+    delete_jobs_for_report(report_id, store=store)
+    if not deleted:
+        raise NotFoundError("报告不存在")
+    audit("report.delete", "report", report_id, store=store)
+    return {"status": "deleted", "report_id": report_id}
+
+
+def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
+    if actor is None:
+        return {}
+    return {
+        "actor_id": actor.actor_id,
+        "actor_roles": sorted(actor.roles),
+        "actor_scopes": sorted(actor.scopes),
+        "actor_auth_method": actor.auth_method,
+        "tenant_id": actor.tenant_id,
+        "credential_id": actor.credential_id,
+    }
+
+
+def report_pdf(report_id: str, store: Any) -> bytes:
+    """Render a persisted report to PDF bytes."""
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    audit("report.download_pdf", "report", report.report_id, store=store)
+    return render_report_pdf(report)
+
+
+def update_finding_status(
+    report_id: str,
+    finding_id: str,
+    body: ReviewStatusUpdate,
+    store: Any,
+) -> ReviewReport:
+    """Update the human review status for one finding."""
+    report = _load_report_or_raise(report_id, store)
+    original_revision = _expected_revision(report, body.expected_revision)
+    for finding in report.findings:
+        if finding.id == finding_id:
+            finding.review_status = body.status
+            _save_mutation(report, original_revision, store)
+            audit(
+                "finding.update_status",
+                "finding",
+                finding_id,
+                {"report_id": report_id, "status": body.status.value},
+                store=store,
+            )
+            return report
+    raise NotFoundError("发现项不存在")
+
+
+def add_manual_finding(
+    report_id: str,
+    body: ManualFindingCreate,
+    store: Any,
+) -> ReviewReport:
+    """Add a human-recorded finding that the machine review missed."""
+    title = body.title.strip()
+    detail = body.detail.strip()
+    if not title:
+        raise ValidationError("发现标题不能为空")
+    if not detail:
+        raise ValidationError("问题说明不能为空")
+
+    report = _load_report_or_raise(report_id, store)
+    original_revision = _expected_revision(report, body.expected_revision)
+    clause_id = body.clause_id.strip() if body.clause_id else None
+    if clause_id and not any(clause.id == clause_id for clause in report.clauses):
+        raise NotFoundError("关联条款不存在")
+
+    finding = Finding(
+        id=_next_manual_finding_id(report),
+        finding_type=body.finding_type,
+        risk_level=body.risk_level,
+        title=title,
+        detail=detail,
+        suggestion=body.suggestion.strip(),
+        clause_id=clause_id,
+        evidence=Evidence(
+            source_type=SourceType.MANUAL,
+            reference="人工补充发现",
+            quote=(body.quote.strip() if body.quote else None),
+        ),
+        metadata={"manual": True},
+        review_status=body.review_status,
+    )
+    report.findings.append(finding)
+    report.summary = RiskSummary.from_findings(report.findings)
+    _save_mutation(report, original_revision, store)
+    audit(
+        "finding.manual_create",
+        "finding",
+        finding.id,
+        {"report_id": report_id, "risk_level": body.risk_level.value, "clause_id": clause_id},
+        store=store,
+    )
+    return report
+
+
+def update_clause_text(
+    report_id: str,
+    clause_id: str,
+    body: ClauseUpdate,
+    store: Any,
+) -> ReviewReport:
+    """Modify report clause text and optionally mark a related finding resolved."""
+    new_text = body.text.strip()
+    if not new_text:
+        raise ValidationError("条款内容不能为空")
+
+    report = _load_report_or_raise(report_id, store)
+    original_revision = _expected_revision(report, body.expected_revision)
+    if body.finding_id:
+        _finding_or_raise(report, body.finding_id)
+    old_clauses = [clause.model_copy(deep=True) for clause in report.clauses]
+    if clause_id == "__append__":
+        separator = "\n\n" if report.full_text.strip() else ""
+        report.full_text = f"{report.full_text.rstrip()}{separator}{new_text}"
+        report.clauses, clause_mapping = _stabilize_clause_ids(old_clauses, split_clauses(report.full_text))
+        _remap_finding_clauses(report, clause_mapping)
+        if body.finding_id:
+            _mark_finding_resolved(report, body.finding_id, clause_id, "", new_text)
+        _record_clause_modification(
+            report,
+            clause_id=clause_id,
+            old_text="",
+            new_text=new_text,
+            next_revision=original_revision + 1,
+        )
+        _persist_clause_update(
+            report, report_id, clause_id, body.finding_id, original_revision, store
+        )
+        return report
+
+    clause = next((item for item in report.clauses if item.id == clause_id), None)
+    if clause is None:
+        raise NotFoundError("条款不存在")
+
+    old_text = clause.text
+    _invalidate_old_automatic_findings(
+        report,
+        clause_id=clause_id,
+        selected_finding_id=body.finding_id,
+        next_revision=original_revision + 1,
+    )
+    if 0 <= clause.char_start <= clause.char_end <= len(report.full_text):
+        report.full_text = (
+            report.full_text[: clause.char_start]
+            + new_text
+            + report.full_text[clause.char_end :]
+        )
+    else:
+        report.full_text = report.full_text.replace(old_text, new_text, 1)
+
+    report.clauses, clause_mapping = _stabilize_clause_ids(old_clauses, split_clauses(report.full_text))
+    _remap_finding_clauses(report, clause_mapping)
+    if body.finding_id:
+        _mark_finding_resolved(report, body.finding_id, clause_id, old_text, new_text)
+    _record_clause_modification(
+        report,
+        clause_id=clause_id,
+        old_text=old_text,
+        new_text=new_text,
+        next_revision=original_revision + 1,
+    )
+    _persist_clause_update(
+        report, report_id, clause_id, body.finding_id, original_revision, store
+    )
+    return report
+
+
+def _load_report_or_raise(report_id: str, store: Any) -> ReviewReport:
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    return report
+
+
+def _next_manual_finding_id(report: ReviewReport) -> str:
+    existing = {finding.id for finding in report.findings}
+    index = len(report.findings) + 1
+    while True:
+        candidate = f"f-{index:03d}"
+        if candidate not in existing:
+            return candidate
+        index += 1
+
+
+def _mark_finding_resolved(
+    report: ReviewReport,
+    finding_id: str,
+    clause_id: str,
+    old_text: str,
+    new_text: str,
+) -> None:
+    for finding in report.findings:
+        if finding.id == finding_id:
+            finding.review_status = ReviewStatus.RESOLVED
+            finding.metadata["modified_clause"] = {
+                "clause_id": clause_id,
+                "old_text": old_text,
+                "new_text": new_text,
+            }
+            break
+
+
+def _finding_or_raise(report: ReviewReport, finding_id: str) -> Finding:
+    finding = next((item for item in report.findings if item.id == finding_id), None)
+    if finding is None:
+        raise NotFoundError("发现项不存在")
+    return finding
+
+
+def _invalidate_old_automatic_findings(
+    report: ReviewReport,
+    *,
+    clause_id: str,
+    selected_finding_id: str | None,
+    next_revision: int,
+) -> None:
+    for finding in report.findings:
+        if finding.id == selected_finding_id or finding.clause_id != clause_id:
+            continue
+        if finding.evidence.source_type == SourceType.MANUAL:
+            continue
+        finding.review_status = ReviewStatus.RESOLVED
+        finding.metadata["invalidated_by_clause_edit"] = {
+            "clause_id": clause_id,
+            "revision": next_revision,
+        }
+
+
+def _record_clause_modification(
+    report: ReviewReport,
+    *,
+    clause_id: str,
+    old_text: str,
+    new_text: str,
+    next_revision: int,
+) -> None:
+    report.current_text_sha256 = hashlib.sha256(report.full_text.encode("utf-8")).hexdigest()
+    report.modification_history.append(
+        {
+            "clause_id": clause_id,
+            "old_text": old_text,
+            "new_text": new_text,
+            "revision": next_revision,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+
+
+def _persist_clause_update(
+    report: ReviewReport,
+    report_id: str,
+    clause_id: str,
+    finding_id: str | None,
+    original_revision: int,
+    store: Any,
+) -> None:
+    _save_mutation(report, original_revision, store)
+    audit(
+        "clause.update",
+        "report",
+        report_id,
+        {"clause_id": clause_id, "finding_id": finding_id, "revision": report.revision},
+        store=store,
+    )
+
+
+def _expected_revision(report: ReviewReport, expected_revision: int | None) -> int:
+    if expected_revision is not None and expected_revision != report.revision:
+        raise ConflictError("报告已被其他操作更新，请刷新后重试")
+    return report.revision
+
+
+def _save_mutation(report: ReviewReport, original_revision: int, store: Any) -> None:
+    report.revision = original_revision + 1
+    # 保证 updated_at 单调递增:粗分辨率时钟(Windows ~1ms)下,创建与本次改动
+    # 可能落在同一时刻,直接赋值会让 updated_at 不前进。取「now 与上一时刻+1µs
+    # 的较大值」,使每次修订的时间戳严格大于上一版本。
+    now = datetime.now(timezone.utc)
+    previous = report.updated_at
+    if previous is not None and now <= previous:
+        now = previous + timedelta(microseconds=1)
+    report.updated_at = now
+    if not save_report(report, store=store, expected_revision=original_revision):
+        raise ConflictError("报告已被其他操作更新，请刷新后重试")
+
+
+def _stabilize_clause_ids(
+    old_clauses: list[Clause],
+    new_clauses: list[Clause],
+) -> tuple[list[Clause], dict[str, str]]:
+    mapping: dict[str, str] = {}
+    used_new: set[int] = set()
+
+    def assign(old_clause: Clause, new_index: int) -> None:
+        new_clauses[new_index].id = old_clause.id
+        mapping[old_clause.id] = old_clause.id
+        used_new.add(new_index)
+
+    for old_clause in old_clauses:
+        for index, new_clause in enumerate(new_clauses):
+            if index not in used_new and new_clause.text == old_clause.text:
+                assign(old_clause, index)
+                break
+
+    for old_clause in old_clauses:
+        if old_clause.id in mapping or not old_clause.heading:
+            continue
+        candidates = [
+            index
+            for index, new_clause in enumerate(new_clauses)
+            if index not in used_new and new_clause.heading == old_clause.heading
+        ]
+        if candidates:
+            assign(old_clause, min(candidates, key=lambda index: abs(index - old_clause.index)))
+
+    for old_clause in old_clauses:
+        if old_clause.id in mapping:
+            continue
+        if old_clause.index < len(new_clauses) and old_clause.index not in used_new:
+            assign(old_clause, old_clause.index)
+
+    used_ids = {
+        clause.id for index, clause in enumerate(new_clauses) if index in used_new
+    }
+    next_index = 1
+    for index, clause in enumerate(new_clauses):
+        clause.index = index
+        if index in used_new:
+            continue
+        while f"c-{next_index:03d}" in used_ids:
+            next_index += 1
+        clause.id = f"c-{next_index:03d}"
+        used_ids.add(clause.id)
+        next_index += 1
+    return new_clauses, mapping
+
+
+def _remap_finding_clauses(report: ReviewReport, mapping: dict[str, str]) -> None:
+    for finding in report.findings:
+        if not finding.clause_id:
+            continue
+        if finding.clause_id in mapping:
+            finding.clause_id = mapping[finding.clause_id]
+            continue
+        finding.metadata.setdefault("orphaned_clause_id", finding.clause_id)
+        finding.clause_id = None

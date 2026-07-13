@@ -10,11 +10,12 @@ import json
 import re
 import tempfile
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.logger import get_logger
-from app.models import AuditLogEntry, ReviewJob, ReviewReport
+from app.models import AuditLogEntry, JobStatus, ReviewJob, ReviewReport
+from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
 
@@ -25,25 +26,15 @@ class JsonReportStore:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self._audit_lock = threading.RLock()
+        self._job_lock = threading.RLock()
+        self._report_lock = threading.RLock()
 
     def save(self, report: ReviewReport) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        target = self._path(report.report_id)
-        payload = report.model_dump_json(indent=2)
-
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=self.root,
-            delete=False,
-            prefix=f".{target.stem}.",
-            suffix=".tmp",
-        ) as tmp:
-            tmp.write(payload)
-            tmp_path = Path(tmp.name)
-
-        tmp_path.replace(target)
-        logger.info("报告已持久化: %s", target)
+        with self._report_lock:
+            target = self._path(report.report_id)
+            if target.exists():
+                raise ConflictError("报告 ID 已存在，拒绝覆盖已有报告")
+            self._write_report(report, target)
 
     def get(self, report_id: str) -> ReviewReport | None:
         path = self._path(report_id)
@@ -86,6 +77,30 @@ class JsonReportStore:
     def save_report(self, report: ReviewReport) -> None:
         self.save(report)
 
+    def save_report_if_revision(self, report: ReviewReport, expected_revision: int) -> bool:
+        with self._report_lock:
+            current = self.get(report.report_id)
+            if current is None or current.revision != expected_revision:
+                return False
+            self._write_report(report, self._path(report.report_id))
+            return True
+
+    def _write_report(self, report: ReviewReport, target: Path) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        payload = report.model_dump_json(indent=2)
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=self.root,
+            delete=False,
+            prefix=f".{target.stem}.",
+            suffix=".tmp",
+        ) as tmp:
+            tmp.write(payload)
+            tmp_path = Path(tmp.name)
+        tmp_path.replace(target)
+        logger.info("报告已持久化: %s", target)
+
     def get_report(self, report_id: str) -> ReviewReport | None:
         return self.get(report_id)
 
@@ -104,39 +119,137 @@ class JsonReportStore:
         return self._jobs_dir() / f"{safe}.json"
 
     def save_job(self, job: ReviewJob) -> None:
-        self._jobs_dir().mkdir(parents=True, exist_ok=True)
-        target = self._job_path(job.job_id)
-        with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", dir=self._jobs_dir(), delete=False,
-            prefix=f".{target.stem}.", suffix=".tmp",
-        ) as tmp:
-            tmp.write(job.model_dump_json(indent=2))
-            tmp_path = Path(tmp.name)
-        tmp_path.replace(target)
+        with self._job_lock:
+            self._jobs_dir().mkdir(parents=True, exist_ok=True)
+            target = self._job_path(job.job_id)
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=self._jobs_dir(), delete=False,
+                prefix=f".{target.stem}.", suffix=".tmp",
+            ) as tmp:
+                tmp.write(job.model_dump_json(indent=2))
+                tmp_path = Path(tmp.name)
+            tmp_path.replace(target)
 
     def get_job(self, job_id: str) -> ReviewJob | None:
-        path = self._job_path(job_id)
-        if not path.exists():
-            return None
-        try:
-            return ReviewJob.model_validate_json(path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            logger.exception("任务读取失败: %s", path)
-            return None
+        with self._job_lock:
+            path = self._job_path(job_id)
+            if not path.exists():
+                return None
+            try:
+                return ReviewJob.model_validate_json(path.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                logger.exception("任务读取失败: %s", path)
+                return None
 
     def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
-        if not self._jobs_dir().exists():
-            return []
-        jobs: list[ReviewJob] = []
-        for path in self._jobs_dir().glob("*.json"):
-            try:
-                job = ReviewJob.model_validate_json(path.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001
-                logger.exception("跳过损坏任务文件: %s", path)
-                continue
-            if status is None or job.status.value == status:
-                jobs.append(job)
-        return sorted(jobs, key=lambda item: item.created_at)
+        with self._job_lock:
+            if not self._jobs_dir().exists():
+                return []
+            jobs: list[ReviewJob] = []
+            for path in self._jobs_dir().glob("*.json"):
+                try:
+                    job = ReviewJob.model_validate_json(path.read_text(encoding="utf-8"))
+                except Exception:  # noqa: BLE001
+                    logger.exception("跳过损坏任务文件: %s", path)
+                    continue
+                if status is None or job.status.value == status:
+                    jobs.append(job)
+            return sorted(jobs, key=lambda item: item.created_at)
+
+    def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
+        with self._job_lock:
+            job = self.get_job(job_id)
+            if job is None or not _job_is_claimable(job):
+                return None
+            _mark_job_claimed(job, worker_id, lease_seconds)
+            self.save_job(job)
+            return job
+
+    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> list[ReviewJob]:
+        with self._job_lock:
+            claimed: list[ReviewJob] = []
+            for job in self.list_jobs():
+                if len(claimed) >= max(0, limit):
+                    break
+                if not _job_is_claimable(job):
+                    continue
+                _mark_job_claimed(job, worker_id, lease_seconds)
+                self.save_job(job)
+                claimed.append(job)
+            return claimed
+
+    def sweep_exhausted_jobs(self) -> int:
+        with self._job_lock:
+            changed = 0
+            now = datetime.now(timezone.utc)
+            for job in self.list_jobs():
+                if (
+                    job.status == JobStatus.RUNNING
+                    and job.attempts >= job.max_attempts
+                    and (job.lease_expires_at is None or job.lease_expires_at <= now)
+                ):
+                    _mark_job_dead_letter(job, now)
+                    self.save_job(job)
+                    changed += 1
+            return changed
+
+    def create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+    ) -> tuple[ReviewJob, bool]:
+        with self._job_lock:
+            path = self.root / "job_idempotency.json"
+            mapping = {}
+            if path.exists():
+                try:
+                    mapping = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    mapping = {}
+            existing = mapping.get(key_hash)
+            if existing:
+                if existing.get("fingerprint") != fingerprint:
+                    raise ValueError("idempotency key conflicts with another request")
+                existing_job = self.get_job(str(existing.get("job_id")))
+                if existing_job is not None:
+                    return existing_job, False
+            self.save_job(job)
+            mapping[key_hash] = {"fingerprint": fingerprint, "job_id": job.job_id}
+            self.root.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
+            return job, True
+
+    def requeue_job(self, job_id: str, additional_attempts: int = 3) -> ReviewJob | None:
+        with self._job_lock:
+            job = self.get_job(job_id)
+            if job is None or job.status != JobStatus.DEAD_LETTER:
+                return None
+            _mark_job_requeued(job, additional_attempts)
+            self.save_job(job)
+            return job
+
+    def heartbeat_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> bool:
+        """Renew a running job lease only while ``worker_id`` still owns it."""
+        with self._job_lock:
+            job = self.get_job(job_id)
+            if job is None or not _job_lease_is_active(job, worker_id):
+                return False
+            now = datetime.now(timezone.utc)
+            job.heartbeat_at = now
+            job.lease_expires_at = now + timedelta(seconds=max(1, lease_seconds))
+            job.updated_at = now
+            self.save_job(job)
+            return True
+
+    def update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
+        """Persist a worker result only if the current running lease is still owned."""
+        with self._job_lock:
+            current = self.get_job(job.job_id)
+            if current is None or not _job_lease_is_active(current, worker_id):
+                return False
+            self.save_job(job)
+            return True
 
     def delete_jobs_for_report(self, report_id: str) -> int:
         if not self._jobs_dir().exists():
@@ -206,12 +319,23 @@ class InMemoryStore:
         self._jobs: dict[str, ReviewJob] = {}
         self._audit: list[AuditLogEntry] = []
         self._audit_seq = 0
+        self._job_idempotency: dict[str, tuple[str, str]] = {}
         self._lock = threading.RLock()
 
     # -- reports -- #
     def save_report(self, report: ReviewReport) -> None:
         with self._lock:
+            if report.report_id in self._reports:
+                raise ConflictError("报告 ID 已存在，拒绝覆盖已有报告")
             self._reports[report.report_id] = report.model_copy(deep=True)
+
+    def save_report_if_revision(self, report: ReviewReport, expected_revision: int) -> bool:
+        with self._lock:
+            current = self._reports.get(report.report_id)
+            if current is None or current.revision != expected_revision:
+                return False
+            self._reports[report.report_id] = report.model_copy(deep=True)
+            return True
 
     def get_report(self, report_id: str) -> ReviewReport | None:
         with self._lock:
@@ -231,6 +355,99 @@ class InMemoryStore:
     def save_job(self, job: ReviewJob) -> None:
         with self._lock:
             self._jobs[job.job_id] = job.model_copy(deep=True)
+
+    def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not _job_is_claimable(job):
+                return None
+            claimed = job.model_copy(deep=True)
+            _mark_job_claimed(claimed, worker_id, lease_seconds)
+            self._jobs[job_id] = claimed.model_copy(deep=True)
+            return claimed
+
+    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> list[ReviewJob]:
+        with self._lock:
+            claimed: list[ReviewJob] = []
+            jobs = sorted(self._jobs.values(), key=lambda item: item.created_at)
+            for job in jobs:
+                if len(claimed) >= max(0, limit):
+                    break
+                if not _job_is_claimable(job):
+                    continue
+                item = job.model_copy(deep=True)
+                _mark_job_claimed(item, worker_id, lease_seconds)
+                self._jobs[item.job_id] = item.model_copy(deep=True)
+                claimed.append(item)
+            return claimed
+
+    def sweep_exhausted_jobs(self) -> int:
+        with self._lock:
+            changed = 0
+            now = datetime.now(timezone.utc)
+            for job_id, stored in list(self._jobs.items()):
+                if (
+                    stored.status == JobStatus.RUNNING
+                    and stored.attempts >= stored.max_attempts
+                    and (stored.lease_expires_at is None or stored.lease_expires_at <= now)
+                ):
+                    item = stored.model_copy(deep=True)
+                    _mark_job_dead_letter(item, now)
+                    self._jobs[job_id] = item
+                    changed += 1
+            return changed
+
+    def create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+    ) -> tuple[ReviewJob, bool]:
+        with self._lock:
+            existing = self._job_idempotency.get(key_hash)
+            if existing:
+                existing_fingerprint, job_id = existing
+                if existing_fingerprint != fingerprint:
+                    raise ValueError("idempotency key conflicts with another request")
+                stored = self._jobs.get(job_id)
+                if stored is not None:
+                    return stored.model_copy(deep=True), False
+            self._jobs[job.job_id] = job.model_copy(deep=True)
+            self._job_idempotency[key_hash] = (fingerprint, job.job_id)
+            return job.model_copy(deep=True), True
+
+    def requeue_job(self, job_id: str, additional_attempts: int = 3) -> ReviewJob | None:
+        with self._lock:
+            stored = self._jobs.get(job_id)
+            if stored is None or stored.status != JobStatus.DEAD_LETTER:
+                return None
+            job = stored.model_copy(deep=True)
+            _mark_job_requeued(job, additional_attempts)
+            self._jobs[job_id] = job.model_copy(deep=True)
+            return job
+
+    def heartbeat_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> bool:
+        """Renew a running job lease only while ``worker_id`` still owns it."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not _job_lease_is_active(job, worker_id):
+                return False
+            renewed = job.model_copy(deep=True)
+            now = datetime.now(timezone.utc)
+            renewed.heartbeat_at = now
+            renewed.lease_expires_at = now + timedelta(seconds=max(1, lease_seconds))
+            renewed.updated_at = now
+            self._jobs[job_id] = renewed
+            return True
+
+    def update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
+        """Persist a worker result only if the current running lease is still owned."""
+        with self._lock:
+            current = self._jobs.get(job.job_id)
+            if current is None or not _job_lease_is_active(current, worker_id):
+                return False
+            self._jobs[job.job_id] = job.model_copy(deep=True)
+            return True
 
     def get_job(self, job_id: str) -> ReviewJob | None:
         with self._lock:
@@ -272,3 +489,60 @@ class InMemoryStore:
         limit = max(1, min(int(limit), 500))
         with self._lock:
             return [e.model_copy(deep=True) for e in reversed(self._audit)][:limit]
+
+
+def _job_is_claimable(job: ReviewJob) -> bool:
+    now = datetime.now(timezone.utc)
+    if job.attempts >= job.max_attempts:
+        return False
+    if job.status.value == "queued":
+        return job.next_run_at is None or job.next_run_at <= now
+    if job.status.value != "running":
+        return False
+    if job.lease_expires_at is None:
+        return True
+    return job.lease_expires_at <= now
+
+
+def _job_lease_is_active(job: ReviewJob, worker_id: str) -> bool:
+    return (
+        job.status == JobStatus.RUNNING
+        and job.lease_owner == worker_id
+        and job.lease_expires_at is not None
+        and job.lease_expires_at > datetime.now(timezone.utc)
+    )
+
+
+def _mark_job_claimed(job: ReviewJob, worker_id: str, lease_seconds: int) -> None:
+    now = datetime.now(timezone.utc)
+    job.status = JobStatus.RUNNING
+    job.attempts += 1
+    job.next_run_at = None
+    job.lease_owner = worker_id
+    job.lease_expires_at = now + timedelta(seconds=max(1, lease_seconds))
+    job.heartbeat_at = now
+    job.updated_at = now
+
+
+def _mark_job_dead_letter(job: ReviewJob, now: datetime | None = None) -> None:
+    timestamp = now or datetime.now(timezone.utc)
+    job.status = JobStatus.DEAD_LETTER
+    job.error = "审查任务多次重试后仍失败"
+    job.last_error_code = job.last_error_code or "retry_exhausted"
+    job.last_error_at = timestamp
+    job.dead_lettered_at = timestamp
+    job.lease_owner = None
+    job.lease_expires_at = None
+    job.updated_at = timestamp
+
+
+def _mark_job_requeued(job: ReviewJob, additional_attempts: int) -> None:
+    now = datetime.now(timezone.utc)
+    job.status = JobStatus.QUEUED
+    job.max_attempts = job.attempts + max(1, additional_attempts)
+    job.next_run_at = now
+    job.error = None
+    job.dead_lettered_at = None
+    job.lease_owner = None
+    job.lease_expires_at = None
+    job.updated_at = now

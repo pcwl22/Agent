@@ -1,5 +1,5 @@
 # 通用商务合同 —— 必备条款检测
-version: "zero-iteration-1.0"
+version: "zero-iteration-1.1"
 contract_type: "通用商务合同"
 
 rules:
@@ -75,6 +75,11 @@ rules:
     keywords: ["合同期限", "有效期", "生效", "履行期限", "租期", "服务期限", "期限届满"]
     reference: "合同期限"
     suggestion: "补充生效条件、起止日期、续期和终止安排。"
+    examples:
+      match:
+        - "甲方向乙方采购设备，价款十万元，货到付款。双方对违约责任与争议解决另行约定。"
+      no_match:
+        - "本合同有效期一年，自双方签署之日起生效。"
 
   - id: R-PRESENCE-INSURANCE
     name: 缺少保险要求条款

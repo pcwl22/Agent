@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import os
+import json
+import uuid
+import pytest
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -13,6 +16,8 @@ from app.models import (
     Evidence,
     Finding,
     FindingType,
+    JobStatus,
+    ReviewJob,
     ReviewReport,
     ReviewStatus,
     RiskLevel,
@@ -20,8 +25,11 @@ from app.models import (
     SourceType,
 )
 from app import api_state
+from app.services.exceptions import ConflictError
 from app import dependencies as _deps
+from app.auth import ActorContext, get_actor_context
 from app.config import settings
+from app.services.real_sample_labels import real_sample_label_fingerprint
 
 
 def _report(report_id: str = "rpt-postgres") -> ReviewReport:
@@ -97,7 +105,7 @@ def test_postgres_store_roundtrip_when_database_url_available():
     from app.postgres_store import PostgresStore
 
     store = PostgresStore(database_url)
-    report = _report()
+    report = _report(f"rpt-postgres-{uuid.uuid4().hex}")
     store.save_report(report)
 
     loaded = store.get_report(report.report_id)
@@ -116,14 +124,127 @@ def test_postgres_store_updates_finding_status_when_database_url_available():
     from app.postgres_store import PostgresStore
 
     store = PostgresStore(database_url)
-    report = _report("rpt-status")
+    report = _report(f"rpt-status-{uuid.uuid4().hex}")
     store.save_report(report)
     report.findings[0].review_status = ReviewStatus.CONFIRMED
-    store.save_report(report)
+    assert store.save_report_if_revision(report, expected_revision=report.revision)
 
     loaded = store.get_report(report.report_id)
     assert loaded is not None
     assert loaded.findings[0].review_status == ReviewStatus.CONFIRMED
+
+
+def test_postgres_new_report_conflict_never_overwrites_existing_payload():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration test")
+
+    from app.postgres_store import PostgresStore
+
+    store = PostgresStore(database_url)
+    report_id = f"rpt-conflict-{uuid.uuid4().hex}"
+    original = _report(report_id)
+    replacement = original.model_copy(update={"contract_name": "replacement.txt"})
+    store.save_report(original)
+
+    with pytest.raises(ConflictError):
+        store.save_report(replacement)
+
+    assert store.get_report(report_id).contract_name == original.contract_name
+
+
+def test_postgres_expired_job_owner_cannot_heartbeat_or_complete():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        import pytest
+
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration test")
+
+    from app.postgres_store import PostgresStore
+
+    store = PostgresStore(database_url)
+    job_id = "job-postgres-expired-owner"
+    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="lease.txt"))
+    claimed = store.claim_job(job_id, "worker-a", lease_seconds=30)
+    assert claimed is not None
+
+    expired = store.get_job(job_id)
+    assert expired is not None
+    expired.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    store.save_job(expired)
+
+    assert store.heartbeat_job(job_id, "worker-a", lease_seconds=60) is False
+    claimed.status = JobStatus.SUCCEEDED
+    claimed.report_id = "rpt-postgres-expired-owner"
+    claimed.lease_owner = None
+    claimed.lease_expires_at = None
+    assert store.update_job_if_owner(claimed, "worker-a") is False
+
+
+def test_postgres_completes_job_and_report_in_one_transaction():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        import pytest
+
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration test")
+
+    from app.postgres_store import PostgresStore
+
+    store = PostgresStore(database_url)
+    job_id = "job-postgres-atomic-success"
+    report = _report("rpt-postgres-atomic-success")
+    store.delete_report(report.report_id)
+    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="atomic.txt"))
+    claimed = store.claim_job(job_id, "worker-atomic", lease_seconds=30)
+    assert claimed is not None
+    claimed.status = JobStatus.SUCCEEDED
+    claimed.report_id = report.report_id
+    claimed.lease_owner = None
+    claimed.lease_expires_at = None
+
+    assert store.complete_job_with_report(claimed, report, "worker-atomic") is True
+    assert store.get_report(report.report_id) is not None
+    finished = store.get_job(job_id)
+    assert finished is not None
+    assert finished.status == JobStatus.SUCCEEDED
+    assert finished.report_id == report.report_id
+
+
+def test_postgres_job_completion_rolls_back_report_and_status_on_error():
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        import pytest
+
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration test")
+
+    import pytest
+
+    from app.postgres_store import PostgresStore
+
+    class FailingReportStore(PostgresStore):
+        def _save_report_with_cursor(self, cursor, report):
+            raise RuntimeError("injected report write failure")
+
+    store = FailingReportStore(database_url)
+    job_id = "job-postgres-atomic-rollback"
+    report = _report("rpt-postgres-atomic-rollback")
+    store.delete_report(report.report_id)
+    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="rollback.txt"))
+    claimed = store.claim_job(job_id, "worker-rollback", lease_seconds=30)
+    assert claimed is not None
+    claimed.status = JobStatus.SUCCEEDED
+    claimed.report_id = report.report_id
+    claimed.lease_owner = None
+    claimed.lease_expires_at = None
+
+    with pytest.raises(RuntimeError, match="injected report write failure"):
+        store.complete_job_with_report(claimed, report, "worker-rollback")
+
+    assert store.get_report(report.report_id) is None
+    current = store.get_job(job_id)
+    assert current is not None
+    assert current.status == JobStatus.RUNNING
+    assert current.report_id is None
 
 
 def test_api_uses_store_for_report_recovery(monkeypatch):
@@ -352,8 +473,10 @@ def test_review_job_failure(monkeypatch):
     )
     assert resp.status_code == 200
     job = client.get(f"/review-jobs/{resp.json()['job_id']}").json()
-    assert job["status"] == "failed"
-    assert "bad contract" in job["error"]
+    assert job["status"] == "queued"
+    assert job["error"] is None
+    assert job["last_error_code"] == "temporary_internal_error"
+    assert job["next_run_at"] is not None
 
 
 def test_new_endpoints_require_api_key(monkeypatch):
@@ -438,86 +561,11 @@ def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
     assert store.get_report("rpt-party-a").review_perspective == "party_a"
 
 
-def test_agent_converts_span_extraction_to_findings():
-    from app.agent import ContractReviewAgent
-    from app.cuad_span_extractor import CUADSpan, CUADSpanExtraction
-
-    class FakeSpanExtractor:
-        enabled = True
-
-        def extract(self, *, context, category, question, max_context_chars=24000):
-            if category != "Price Restrictions":
-                return CUADSpanExtraction(category=category, has_answer=False, spans=[])
-            quote = "prices may not be increased"
-            return CUADSpanExtraction(
-                category=category,
-                has_answer=True,
-                spans=[
-                    CUADSpan(
-                        text=quote,
-                        answer_start=context.index(quote),
-                        answer_end=context.index(quote) + len(quote),
-                        confidence=0.9,
-                        rationale="Price changes are limited.",
-                    )
-                ],
-            )
-
-    text = "The service prices may not be increased during the first year."
-    agent = ContractReviewAgent()
-    agent.span_extractor = FakeSpanExtractor()
-    clauses = [Clause(id="c-001", index=1, text=text, char_start=0, char_end=len(text))]
-
-    findings, meta = agent._run_span_extraction(text, clauses)
-
-    assert meta["findings"] == 1
-    assert findings[0].finding_type == FindingType.SPAN_EVIDENCE
-    assert findings[0].evidence.source_type == SourceType.SPAN
-    assert findings[0].clause_id == "c-001"
-    assert findings[0].evidence.quote == "prices may not be increased"
-
-
 def test_agent_infers_dedicated_contract_types():
     from app.contract_taxonomy import infer_contract_type
 
     assert infer_contract_type("房屋租赁合同.txt", "承租人应按月支付租金。") == ("lease", "租赁合同")
     assert infer_contract_type("劳动合同.txt", "用人单位与劳动者约定试用期和工资。") == ("labor", "劳动合同")
-
-
-def test_agent_suppresses_low_confidence_span_findings(monkeypatch):
-    from app.agent import ContractReviewAgent
-    from app.cuad_span_extractor import CUADSpan, CUADSpanExtraction
-    import app.agent as agent_module
-
-    class FakeSpanExtractor:
-        enabled = True
-
-        def extract(self, *, context, category, question, max_context_chars=24000):
-            quote = "prices may not be increased"
-            return CUADSpanExtraction(
-                category=category,
-                has_answer=True,
-                spans=[
-                    CUADSpan(
-                        text=quote,
-                        answer_start=context.index(quote),
-                        answer_end=context.index(quote) + len(quote),
-                        confidence=0.1,
-                        rationale="Low confidence.",
-                    )
-                ],
-            )
-
-    monkeypatch.setattr(agent_module.settings, "span_extraction_min_confidence", 0.35)
-    text = "The service prices may not be increased during the first year."
-    agent = ContractReviewAgent()
-    agent.span_extractor = FakeSpanExtractor()
-    clauses = [Clause(id="c-001", index=1, text=text, char_start=0, char_end=len(text))]
-
-    findings, meta = agent._run_span_extraction(text, clauses)
-
-    assert findings == []
-    assert meta["suppressed_low_confidence"] == 4
 
 
 def test_agent_aggregates_related_findings_and_adds_rewrite_text():
@@ -561,6 +609,7 @@ def test_rule_management_endpoints(monkeypatch):
     assert contract_types.status_code == 200
     assert contract_types.json()[0] == {"value": "all", "label": "全部合同"}
     assert {"value": "lease", "label": "租赁合同"} in contract_types.json()
+    assert {"value": "purchase", "label": "采购合同"} in contract_types.json()
 
     rules = client.get("/rules")
     assert rules.status_code == 200
@@ -798,19 +847,116 @@ rules:
     assert bad_resp.status_code == 400
 
 
-def test_evaluation_summary_endpoint(monkeypatch):
+def test_evaluation_summary_endpoint(monkeypatch, tmp_path: Path):
     import app.api as api
+    import app.evaluation as eval_module
 
     monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
+    monkeypatch.setattr(eval_module, "evaluation_runs_path", lambda: tmp_path / "evaluation_runs.json")
+    (tmp_path / "real_samples.json").write_text(
+        json.dumps(
+            [
+                {
+                    "sample_id": "real-dashboard-1",
+                    "name": "真实样本仪表盘验证",
+                    "source_label": "真实样本验证",
+                    "redacted_text": "甲方应在收到发票后90日内付款。",
+                    "expected_rule_ids": ["CN-PAYMENT-LONG-CYCLE"],
+                    "must_not_hit": [],
+                    "split": "validation",
+                    "label_provenance": {
+                        "policy": "complete",
+                        "status": "verified",
+                        "source": "manual",
+                        "derived_from_prediction": False,
+                        "label_fingerprint": real_sample_label_fingerprint(
+                            "甲方应在收到发票后90日内付款。",
+                            ["CN-PAYMENT-LONG-CYCLE"],
+                            [],
+                        ),
+                        "labeled_by": "maker-test",
+                        "labeled_at": "2026-01-01T00:00:00+00:00",
+                        "verified_by": "curator-test",
+                        "verified_at": "2026-01-01T00:00:00+00:00",
+                    },
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
     client = TestClient(api.app)
 
     resp = client.get("/evaluation/summary")
 
     assert resp.status_code == 200
     data = resp.json()
-    assert data["cases"] >= 1
+    assert data["cases"] == 1
     assert 0 <= data["average_recall"] <= 1
-    assert "results" in data
+    assert [result["file"] for result in data["results"]] == ["real-dashboard-1"]
+
+
+def test_evaluation_preview_does_not_record_and_post_run_can_be_reset(monkeypatch, tmp_path: Path):
+    import app.api as api
+    import app.evaluation as eval_module
+
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(eval_module, "evaluation_runs_path", lambda: tmp_path / "evaluation_runs.json")
+    monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
+    (tmp_path / "real_samples.json").write_text(
+        json.dumps(
+            [
+                {
+                    "sample_id": "real-dashboard-2",
+                    "name": "真实样本趋势验证",
+                    "source_label": "真实样本验证",
+                    "redacted_text": "甲方有权单方调整服务范围和费用标准。",
+                    "expected_rule_ids": ["CN-CHANGE-UNILATERAL"],
+                    "must_not_hit": [],
+                    "split": "validation",
+                    "label_provenance": {
+                        "policy": "complete",
+                        "status": "verified",
+                        "source": "manual",
+                        "derived_from_prediction": False,
+                        "label_fingerprint": real_sample_label_fingerprint(
+                            "甲方有权单方调整服务范围和费用标准。",
+                            ["CN-CHANGE-UNILATERAL"],
+                            [],
+                        ),
+                        "labeled_by": "maker-test",
+                        "labeled_at": "2026-01-01T00:00:00+00:00",
+                        "verified_by": "curator-test",
+                        "verified_at": "2026-01-01T00:00:00+00:00",
+                    },
+                    "created_at": "2026-01-01T00:00:00+00:00",
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    client = TestClient(api.app)
+
+    preview = client.get("/evaluation/summary")
+    assert preview.status_code == 200
+    assert preview.json()["trend"] == []
+    assert not (tmp_path / "evaluation_runs.json").exists()
+
+    recorded = client.post("/evaluation/runs")
+    assert recorded.status_code == 200
+    assert json.loads((tmp_path / "evaluation_runs.json").read_text(encoding="utf-8"))
+
+    reset = client.delete("/evaluation/runs")
+    assert reset.status_code == 200
+    assert json.loads((tmp_path / "evaluation_runs.json").read_text(encoding="utf-8")) == []
+
+    preview = client.get("/evaluation/summary")
+    assert preview.status_code == 200
+    assert preview.json()["trend"] == []
+    assert json.loads((tmp_path / "evaluation_runs.json").read_text(encoding="utf-8")) == []
 
 
 def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
@@ -824,6 +970,15 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
+    maker = ActorContext(
+        actor_id="maker-test",
+        tenant_id="default",
+        credential_id="credential-maker-test",
+        roles=frozenset({"contract_reviewer"}),
+        scopes=frozenset({"evaluation:write"}),
+        auth_method="test",
+    )
+    monkeypatch.setitem(api.app.dependency_overrides, get_actor_context, lambda: maker)
 
     client = TestClient(api.app)
     created = client.post(
@@ -839,6 +994,26 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     assert created.status_code == 200
     assert "[手机号]" in created.json()["redacted_text"]
     assert created.json()["must_not_hit"] == ["R-PATTERN-UNLIMITED-LIABILITY"]
+
+    curator = ActorContext(
+        actor_id="curator-test",
+        tenant_id="default",
+        credential_id="credential-curator-test",
+        roles=frozenset({"evaluation_curator"}),
+        scopes=frozenset({"evaluation:verify", "evaluation:write"}),
+        auth_method="test",
+    )
+    monkeypatch.setitem(api.app.dependency_overrides, get_actor_context, lambda: curator)
+    verified = client.post(
+        f"/evaluation/real-samples/{created.json()['sample_id']}/verify",
+        json={
+            "split": "validation",
+            "expected_label_fingerprint": created.json()["label_provenance"][
+                "label_fingerprint"
+            ],
+        },
+    )
+    assert verified.status_code == 200, verified.text
 
     summary = client.get("/evaluation/real-samples/summary")
     assert summary.status_code == 200
@@ -874,6 +1049,52 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     assert feedback.status_code == 200
     assert feedback.json()["reports"] == 1
     assert feedback.json()["confirmed"] == 1
+
+
+def test_feedback_summary_counts_rule_linked_hybrid_findings(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-feedback-hybrid")
+    report.findings = [
+        Finding(
+            id="f-hybrid-confirmed",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="规则与AI共同命中",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.HYBRID, rule_id="R-HYBRID"),
+            review_status=ReviewStatus.CONFIRMED,
+        ),
+        Finding(
+            id="f-hybrid-dismissed",
+            finding_type=FindingType.RISKY_CLAUSE,
+            risk_level=RiskLevel.MEDIUM,
+            title="规则与AI共同命中",
+            detail="测试。",
+            suggestion="修改。",
+            evidence=Evidence(source_type=SourceType.HYBRID, rule_id="R-HYBRID"),
+            review_status=ReviewStatus.DISMISSED,
+        ),
+    ]
+    report.summary = RiskSummary.from_findings(report.findings)
+    store.save_report(report)
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+
+    client = TestClient(api.app)
+    summary = client.get("/feedback/summary")
+    improvements = client.get("/feedback/rule-improvements")
+
+    assert summary.status_code == 200
+    assert summary.json()["rule_total"] == 2
+    assert summary.json()["rule_pending"] == 0
+    assert summary.json()["rule_confirmed"] == 1
+    assert summary.json()["rule_dismissed"] == 1
+    assert improvements.status_code == 200
+    assert improvements.json()[0]["rule_id"] == "R-HYBRID"
+    assert improvements.json()[0]["total"] == 2
 
 
 def test_rule_improvements_rank_actionable_feedback(monkeypatch):
@@ -956,7 +1177,8 @@ def test_rule_improvements_rank_actionable_feedback(monkeypatch):
     assert items[0]["dismissed_rate"] == 0.67
     assert "收窄" in items[0]["recommendation"]
     assert items[1]["rule_id"] == "R-EFFECTIVE"
-    assert items[1]["action"] == "promote"
+    assert items[1]["action"] == "observe"
+    assert items[1]["total"] == 1
     assert items[1]["confirmed_rate"] == 1.0
 
 
@@ -1051,6 +1273,7 @@ def test_rule_feedback_converts_to_real_sample_and_candidate(monkeypatch, tmp_pa
     assert candidate["rule_id"] == "R-FEEDBACK-NARROW"
     assert candidate["action"] == "narrow"
     assert candidate["examples"] == ["乙方应在3日内交付。"]
+    assert candidate["created_by"] == "local-development"
     assert eval_module.load_rule_candidates()[0]["candidate_id"] == candidate["candidate_id"]
 
     narrow_sample = client.post("/feedback/rule-improvements/R-FEEDBACK-NARROW/real-sample")
@@ -1141,7 +1364,7 @@ def test_rule_candidates_endpoint_lists_generated_candidates(monkeypatch, tmp_pa
     assert [item["candidate_id"] for item in history.json()] == ["cand-done", "cand-new", "cand-old"]
 
 
-def test_rule_candidate_accept_updates_rule_and_saves_version(monkeypatch, tmp_path: Path):
+def test_rule_candidate_accept_is_blocked_without_mutating_rule_or_candidate(monkeypatch, tmp_path: Path):
     from types import SimpleNamespace
 
     import app.api as api
@@ -1196,80 +1419,32 @@ rules:
     client = TestClient(api.app)
     resp = client.post("/feedback/rule-candidates/cand-narrow/accept")
 
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["candidate"]["status"] == "accepted"
-    assert data["version"]["version_id"]
+    assert resp.status_code == 409
+    assert "POST /iterations" in resp.json()["detail"]
     updated = {rule["id"]: rule for rule in engine.list_rules()}["R-FEEDBACK-NARROW"]
-    assert updated["none_of"]
-    assert "cand-narrow" in updated["suggestion"]
-    assert eval_module.load_rule_candidates()[0]["status"] == "accepted"
-    assert client.get("/feedback/rule-candidates").json() == []
+    assert updated["none_of"] == []
+    assert updated["suggestion"] == "检查交付周期"
+    assert eval_module.load_rule_candidates()[0]["status"] == "open"
+    assert [item["candidate_id"] for item in client.get("/feedback/rule-candidates").json()] == ["cand-narrow"]
     assert client.get("/feedback/rule-candidates?status=all").json()[0]["candidate_id"] == "cand-narrow"
 
 
-def test_rule_candidate_accept_narrow_presence_lowers_risk(monkeypatch, tmp_path: Path):
-    # presence 规则匹配不读 none_of,收窄误报应降一档风险等级而非写死字段。
-    from types import SimpleNamespace
-
+def test_rule_candidate_accept_is_fail_closed_for_unknown_candidate(monkeypatch, tmp_path: Path):
     import app.api as api
     import app.evaluation as eval_module
-    from app.rule_engine import RuleEngine
 
-    rules_dir = tmp_path / "rules"
-    rules_dir.mkdir()
-    (rules_dir / "presence.yaml").write_text(
-        """
-version: "test"
-contract_type: "测试规则"
-rules:
-  - id: R-PRESENCE-NARROW
-    name: 缺少测试条款
-    type: presence
-    finding_type: missing_clause
-    risk_level: high
-    keywords: ["测试条款"]
-    reference: "测试"
-    suggestion: "补充测试条款"
-""",
-        encoding="utf-8",
-    )
     candidates_path = tmp_path / "rule_candidates.json"
-    candidates_path.write_text(
-        """
-[
-  {
-    "candidate_id": "cand-presence",
-    "rule_id": "R-PRESENCE-NARROW",
-    "title": "缺少测试条款",
-    "action": "narrow",
-    "priority": "high",
-    "recommendation": "忽略占比较高，建议收窄触发条件或降低风险等级",
-    "examples": ["未检测到「缺少测试条款」相关内容,该合同可能缺失此必备条款。"],
-    "status": "open",
-    "created_at": "2026-07-06T01:00:00+00:00"
-  }
-]
-""",
-        encoding="utf-8",
-    )
+    candidates_path.write_text("[]", encoding="utf-8")
 
-    engine = RuleEngine(rules_dir)
-    monkeypatch.setattr(_deps, "_agent_override", SimpleNamespace(rule_engine=engine))
     monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
     client = TestClient(api.app)
-    resp = client.post("/feedback/rule-candidates/cand-presence/accept")
+    resp = client.post("/feedback/rule-candidates/not-found/accept")
 
-    assert resp.status_code == 200
-    updated = {rule["id"]: rule for rule in engine.list_rules()}["R-PRESENCE-NARROW"]
-    # 风险等级降一档:high -> medium
-    assert updated["risk_level"] == "medium"
-    # 模板文案不应污染 none_of(presence 收窄不写 none_of)
-    assert updated["none_of"] == []
-    assert "cand-presence" in updated["suggestion"]
+    assert resp.status_code == 409
+    assert "POST /iterations" in resp.json()["detail"]
 
 
 def test_rule_candidate_reject_marks_candidate(monkeypatch, tmp_path: Path):
@@ -1342,14 +1517,14 @@ rules:
     any_of: ["尽快"]
     reference: "测试"
     suggestion: "明确时间"
-  - id: R-CUAD-DOCUMENT-NAME
-    name: CUAD Document Name
+  - id: R-EN-DOCUMENT-NAME
+    name: English Document Name
     type: pattern
     finding_type: sensitive
     risk_level: info
     contract_types: ["technical_service"]
     any_of: ["Agreement"]
-    reference: "CUAD"
+    reference: "English sample"
     suggestion: "Review document name"
 """,
         encoding="utf-8",
@@ -1363,11 +1538,11 @@ rules:
     listed = {rule["id"]: rule for rule in engine.list_rules()}
     assert listed["R-NEED-PARTIES"]["language"] == "zh"
     assert listed["R-NEED-PARTIES"]["display_id"] == "缺少当事人"
-    assert listed["R-CUAD-DOCUMENT-NAME"]["language"] == "en"
-    assert listed["R-CUAD-DOCUMENT-NAME"]["display_id"] == "CUAD-DOCUMENT-NAME"
+    assert listed["R-EN-DOCUMENT-NAME"]["language"] == "en"
+    assert listed["R-EN-DOCUMENT-NAME"]["display_id"] == "EN-DOCUMENT-NAME"
     assert "lease" in listed["R-NEED-PARTIES"]["applicable_contract_types"]
     assert "lease" not in listed["R-VAGUE"]["applicable_contract_types"]
-    assert listed["R-CUAD-DOCUMENT-NAME"]["applicable_contract_types"] == [
+    assert listed["R-EN-DOCUMENT-NAME"]["applicable_contract_types"] == [
         "technical_service"
     ]
 
@@ -1383,7 +1558,7 @@ def test_contract_taxonomy_and_rule_metadata_are_separate_layers():
     assert (code, label) == ("lease", "租赁合同")
 
     assert rule_display_id({"id": "R-PATTERN-AUTO-RENEW", "name": "自动续约条款"}) == "自动续约条款"
-    assert rule_display_id({"id": "R-CUAD-DOCUMENT-NAME", "name": "CUAD Document Name"}) == "CUAD-DOCUMENT-NAME"
+    assert rule_display_id({"id": "R-EN-DOCUMENT-NAME", "name": "English Document Name"}) == "EN-DOCUMENT-NAME"
     assert "lease" not in applicable_contract_types({"exclude_contract_types": ["lease"]})
     assert applicable_contract_types({"contract_types": ["technical_service"]}) == [
         "technical_service"

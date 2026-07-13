@@ -54,7 +54,6 @@ CONTRACT_TYPE_DEFINITIONS: tuple[ContractTypeDefinition, ...] = (
     ContractTypeDefinition("investment", "投资/对赌协议", ("对赌", "投资协议", "增资", "估值", "业绩承诺", "股权回购", "投资款")),
     ContractTypeDefinition("equity_transfer", "股权转让协议", ("股权转让", "股权", "标的股权", "出资额", "股东", "转让方", "受让方")),
     ContractTypeDefinition("gift", "赠与合同", ("赠与", "赠与人", "受赠人", "无偿给予")),
-    ContractTypeDefinition("cuad", "CUAD 英文评估"),
 )
 
 CONTRACT_TYPE_LABELS = {item.code: item.label for item in CONTRACT_TYPE_DEFINITIONS}

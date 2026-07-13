@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
+
+_VERSION_ID_RE = re.compile(r"rules-\d{8}-\d{6}(?:-\d{2})?")
 
 
 class RuleVersionStore:
@@ -69,6 +73,7 @@ class RuleVersionStore:
             json.dumps(manifest, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        self.set_active(version_id)
         return manifest
 
     def list(self) -> list[dict]:
@@ -76,20 +81,28 @@ class RuleVersionStore:
         if not version_dir.exists():
             return []
         versions = []
+        active_version_id = self.active_version_id()
         for path in sorted(version_dir.iterdir(), reverse=True):
             manifest_path = path / "manifest.json"
             if not manifest_path.exists():
                 continue
-            versions.append(json.loads(manifest_path.read_text(encoding="utf-8")))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["is_active"] = manifest.get("version_id") == active_version_id
+            versions.append(manifest)
         return versions
 
     def delete(self, version_id: str) -> dict | None:
-        snapshot_dir = self.versions_dir() / version_id
+        snapshot_dir = self._snapshot_dir(version_id)
+        if snapshot_dir is None:
+            return None
         manifest_path = snapshot_dir / "manifest.json"
         if not snapshot_dir.exists() or not manifest_path.exists():
             return None
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        was_active = self.active_version_id() == version_id
         shutil.rmtree(snapshot_dir)
+        if was_active:
+            self.clear_active()
         return manifest
 
     def latest_diff(self) -> dict:
@@ -151,13 +164,72 @@ class RuleVersionStore:
         }
 
     def load_snapshot(self, version_id: str) -> dict | None:
-        snapshot = self.versions_dir() / version_id / "runtime_rules.yaml"
+        snapshot_dir = self._snapshot_dir(version_id)
+        if snapshot_dir is None:
+            return None
+        snapshot = snapshot_dir / "runtime_rules.yaml"
         if not snapshot.exists():
             return None
         return yaml.safe_load(snapshot.read_text(encoding="utf-8")) or {}
 
+    def active_version_id(self) -> str | None:
+        path = self.versions_dir() / "active.json"
+        if not path.exists():
+            return None
+        try:
+            version_id = str(json.loads(path.read_text(encoding="utf-8")).get("version_id") or "")
+        except (OSError, json.JSONDecodeError):
+            return None
+        snapshot_dir = self._snapshot_dir(version_id)
+        if snapshot_dir is None or not (snapshot_dir / "runtime_rules.yaml").exists():
+            return None
+        return version_id
+
+    def load_active_snapshot(self) -> tuple[str, dict] | None:
+        version_id = self.active_version_id()
+        if not version_id:
+            return None
+        snapshot = self.load_snapshot(version_id)
+        return (version_id, snapshot) if snapshot is not None else None
+
+    def set_active(self, version_id: str) -> bool:
+        snapshot_dir = self._snapshot_dir(version_id)
+        if snapshot_dir is None or not (snapshot_dir / "runtime_rules.yaml").exists():
+            return False
+        version_dir = self.versions_dir()
+        version_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=version_dir, delete=False, suffix=".tmp"
+        ) as tmp:
+            json.dump({"version_id": version_id}, tmp, ensure_ascii=False, indent=2)
+            tmp_path = Path(tmp.name)
+        tmp_path.replace(version_dir / "active.json")
+        return True
+
+    def clear_active(self) -> None:
+        (self.versions_dir() / "active.json").unlink(missing_ok=True)
+
+    def _snapshot_dir(self, version_id: str) -> Path | None:
+        if not _VERSION_ID_RE.fullmatch(version_id):
+            return None
+        root = self.versions_dir().resolve()
+        candidate = (root / version_id).resolve()
+        if candidate.parent != root:
+            return None
+        return candidate
+
     def versions_dir(self) -> Path:
-        return self.rules_path.resolve().parent.parent / "data" / "rule_versions"
+        rules_path = self.rules_path.resolve()
+        if rules_path.is_dir():
+            if rules_path.name == "rules":
+                project_root = rules_path.parent
+            elif rules_path.parent.name == "rules":
+                project_root = rules_path.parent.parent
+            else:
+                project_root = rules_path
+        else:
+            project_root = rules_path.parent
+        return project_root / "data" / "rule_versions"
 
 
 def serializable_rule(rule: dict) -> dict:

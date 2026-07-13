@@ -10,6 +10,9 @@ PDF 报告导出测试 (TDD)。
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+
 import io
 
 import pdfplumber
@@ -220,4 +223,23 @@ def test_api_pdf_endpoint_ok(client):
 
 def test_api_pdf_endpoint_not_found(client):
     resp = client.get("/report/does-not-exist/pdf")
+    assert resp.status_code == 404
+
+
+def test_api_pdf_data_endpoint_ok(client):
+    resp = client.get("/report/rpt-test01/pdf-data")
+
+    assert resp.status_code == 200
+    payload = resp.json()
+    restored = base64.b64decode(payload["data_base64"])
+    assert payload["schema_version"] == 1
+    assert payload["filename"] == "rpt-test01.pdf"
+    assert payload["media_type"] == "application/pdf"
+    assert payload["size"] == len(restored)
+    assert payload["sha256"] == hashlib.sha256(restored).hexdigest()
+    assert restored[:4] == b"%PDF"
+
+
+def test_api_pdf_data_endpoint_not_found(client):
+    resp = client.get("/report/does-not-exist/pdf-data")
     assert resp.status_code == 404

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import json
 import hashlib
+import re
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
@@ -36,8 +38,27 @@ from .models import (
     SourceType,
 )
 from .review_roles import get_review_role, normalize_review_perspective, role_prompt_text
+from .text_normalize import normalize_for_match
 
 logger = get_logger(__name__)
+PROMPT_VERSION = "contract-review-v1"
+
+# 送审预过滤:过短条款(标题行、落款、目录项)没有语义审查价值,
+# 却各占一次完整调用;签署栏形态即使稍长也跳过。
+_MIN_REVIEW_CHARS = 30
+_SIGNATURE_BLOCK_RE = re.compile(
+    r"^(?:甲|乙|丙|丁)方\s*[（(]?\s*(?:盖章|签章|签字|公章|授权代表)",
+    re.MULTILINE,
+)
+
+
+def _should_review_clause(clause: Clause) -> bool:
+    text = clause.text.strip()
+    if len(text) < _MIN_REVIEW_CHARS:
+        return False
+    if len(text) < 120 and _SIGNATURE_BLOCK_RE.search(text):
+        return False
+    return True
 
 
 # --------------------------------------------------------------------------- #
@@ -91,16 +112,37 @@ RETRY_PROMPT_TEMPLATE = """你上一次的输出无法被解析为要求的 JSON
 class LLMReviewer:
     """DeepSeek 语义审查器,带结构化输出校验与自我修正。"""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        tenant_id: str = "default",
+        *,
+        external_processing_policy: str | None = None,
+    ) -> None:
         self._client = None
-        self._enabled = bool(settings.deepseek_api_key)
-        self._cache: dict[str, LLMReviewOutput] = {}
+        self._tenant_id = tenant_id
+        self._external_processing_policy = (
+            external_processing_policy or settings.llm_policy_for_tenant(tenant_id)
+        )
+        if self._external_processing_policy not in {"allow_raw", "deny"}:
+            raise ValueError("external_processing_policy must be allow_raw or deny")
+        self._enabled = bool(settings.deepseek_api_key) and (
+            self._external_processing_policy == "allow_raw"
+        )
+        self._cache: OrderedDict[str, LLMReviewOutput] = OrderedDict()
         # 并发审查下保护缓存与客户端惰性初始化(LLM 调用本身在锁外进行,不串行化)
         self._cache_lock = threading.Lock()
         self._client_lock = threading.Lock()
-        if not self._enabled:
+        # 每工作线程记录最近一次调用的 token 用量,避免改动 _call_and_parse 的公开签名
+        self._usage_local = threading.local()
+        if not self._enabled and not settings.deepseek_api_key:
             logger.warning(
                 "未配置 DEEPSEEK_API_KEY,LLM 审查将跳过(规则引擎结果仍可用)。"
+            )
+        elif not self._enabled:
+            logger.info(
+                "租户 %s 的外部 LLM 策略为 %s，语义审查已禁用",
+                tenant_id,
+                self._external_processing_policy,
             )
 
     def _get_client(self):
@@ -114,6 +156,9 @@ class LLMReviewer:
                         api_key=settings.deepseek_api_key,
                         base_url=settings.deepseek_base_url,
                         timeout=settings.llm_timeout,
+                        # SDK 层瞬态重试(连接错误/408/429/5xx,指数退避);
+                        # 与 llm_max_retries(JSON 校验自我修正)相互独立。
+                        max_retries=settings.llm_transport_retries,
                     )
         return self._client
 
@@ -131,6 +176,11 @@ class LLMReviewer:
             temperature=0.1,
             response_format={"type": "json_object"},
         )
+        usage = getattr(resp, "usage", None)
+        if usage is not None:
+            # 记到线程本地,由调用方(同线程)聚合;不改公开签名以兼容测试桩
+            self._usage_local.prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
+            self._usage_local.completion_tokens = getattr(usage, "completion_tokens", 0) or 0
         raw = resp.choices[0].message.content or ""
         try:
             data = json.loads(raw)
@@ -160,7 +210,7 @@ class LLMReviewer:
           retries   本条款触发的重试次数(输出校验失败后的额外调用)
           degraded  是否经重试后仍无有效输出 / 调用异常而被跳过
         """
-        stats = {"retries": 0, "degraded": False}
+        stats = {"retries": 0, "degraded": False, "prompt_tokens": 0, "completion_tokens": 0}
         if not self._enabled:
             return [], stats
         role = get_review_role(review_perspective)
@@ -181,17 +231,22 @@ class LLMReviewer:
         cache_key = self._cache_key(clause, role.role_code)
         with self._cache_lock:
             cached = self._cache.get(cache_key)
+            if cached is not None:
+                self._cache.move_to_end(cache_key)
         if cached is not None:
+            stats["cached"] = True
             return self._assemble_findings(clause, cached, role.role_code, role.label), stats
 
         output: Optional[LLMReviewOutput] = None
         for attempt in range(settings.llm_max_retries + 1):
             try:
                 output, error = self._call_and_parse(messages)
-            except Exception as e:  # 网络/超时/鉴权等
+            except Exception as e:  # 网络/超时/鉴权等(SDK 层瞬态重试已耗尽)
                 logger.error("LLM 调用失败 (条款 %s): %s", clause.id, e)
                 stats["degraded"] = True
                 return [], stats  # 降级:该条款跳过 LLM 审查
+            finally:
+                self._collect_usage(stats)
 
             if output is not None:
                 break
@@ -217,14 +272,33 @@ class LLMReviewer:
             return [], stats
 
         with self._cache_lock:
-            self._cache[cache_key] = output
+            if settings.llm_cache_max_entries > 0:
+                self._cache[cache_key] = output
+                self._cache.move_to_end(cache_key)
+                while len(self._cache) > settings.llm_cache_max_entries:
+                    self._cache.popitem(last=False)
         return self._assemble_findings(clause, output, role.role_code, role.label), stats
+
+    def _collect_usage(self, stats: dict) -> None:
+        """把线程本地记录的最近一次调用 token 用量并入 stats(取后清零,幂等)。"""
+        stats["prompt_tokens"] = stats.get("prompt_tokens", 0) + getattr(
+            self._usage_local, "prompt_tokens", 0
+        )
+        stats["completion_tokens"] = stats.get("completion_tokens", 0) + getattr(
+            self._usage_local, "completion_tokens", 0
+        )
+        self._usage_local.prompt_tokens = 0
+        self._usage_local.completion_tokens = 0
 
     @staticmethod
     def _cache_key(clause: Clause, role_code: str) -> str:
         payload = json.dumps(
             {
+                "provider": "deepseek",
+                "base_url": settings.deepseek_base_url,
                 "model": settings.deepseek_model,
+                "prompt_version": PROMPT_VERSION,
+                "output_schema": "LLMReviewOutput/v1",
                 "review_role": role_code,
                 "heading": clause.heading or "",
                 "text": clause.text,
@@ -244,6 +318,7 @@ class LLMReviewer:
         """把 LLM 的判断组装成系统 Finding,补齐 id / evidence 等系统字段。"""
         findings: list[Finding] = []
         for i, lf in enumerate(output.findings):
+            quote, quote_valid, quote_status = _validated_quote(clause.text, lf.quote)
             findings.append(
                 Finding(
                     id=f"{clause.id}-llm-{i + 1}",
@@ -257,11 +332,13 @@ class LLMReviewer:
                         source_type=SourceType.LLM,
                         rule_id=None,
                         reference="由 AI 语义审查判断,建议人工复核确认。",
-                        quote=lf.quote,
+                        quote=quote,
                     ),
                     metadata={
                         "review_role": role_code,
                         "role_label": role_label,
+                        "evidence_quote_valid": quote_valid,
+                        "evidence_quote_status": quote_status,
                     },
                     review_status=ReviewStatus.PENDING,
                 )
@@ -288,46 +365,99 @@ class LLMReviewer:
         if not self._enabled or not clauses:
             return [], {
                 "enabled": False,
+                "external_processing_policy": self._external_processing_policy,
+                "provider": "deepseek",
+                "model": settings.deepseek_model,
+                "prompt_version": PROMPT_VERSION,
                 "reviewed": 0,
+                "skipped_clauses": 0,
+                "cached_clauses": 0,
                 "retries": 0,
                 "degraded": False,
                 "findings": 0,
+                "invalid_evidence_quotes": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
                 "duration_ms": 0.0,
             }
 
         perspective = _normalize_review_perspective(review_perspective)
-        max_workers = max(1, min(settings.llm_max_concurrency, len(clauses)))
-        results: list[tuple[list[Finding], dict]] = [([], {}) for _ in clauses]
+        # 预过滤:标题行/落款/过短条款不送审,直接省掉整次调用
+        eligible = [clause for clause in clauses if _should_review_clause(clause)]
+        skipped = len(clauses) - len(eligible)
+        if not eligible:
+            return [], {
+                "enabled": True,
+                "external_processing_policy": self._external_processing_policy,
+                "provider": "deepseek",
+                "model": settings.deepseek_model,
+                "prompt_version": PROMPT_VERSION,
+                "reviewed": 0,
+                "skipped_clauses": skipped,
+                "cached_clauses": 0,
+                "retries": 0,
+                "degraded": False,
+                "findings": 0,
+                "invalid_evidence_quotes": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "duration_ms": round((time.time() - start) * 1000, 1),
+                "concurrency": 0,
+                "review_perspective": perspective.value,
+            }
+        max_workers = max(1, min(settings.llm_max_concurrency, len(eligible)))
+        results: list[tuple[list[Finding], dict]] = [([], {}) for _ in eligible]
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {
                 pool.submit(self._review_clause_with_stats, clause, perspective): idx
-                for idx, clause in enumerate(clauses)
+                for idx, clause in enumerate(eligible)
             }
             for future in futures:
                 idx = futures[future]
                 try:
                     results[idx] = future.result()  # 按索引回填,保持条款顺序
                 except Exception as e:  # noqa: BLE001
-                    logger.exception("LLM 并发审查 worker 异常 (条款 %s): %s", clauses[idx].id, e)
+                    logger.exception("LLM 并发审查 worker 异常 (条款 %s): %s", eligible[idx].id, e)
                     results[idx] = ([], {"retries": 0, "degraded": True})
 
         all_findings: list[Finding] = []
         total_retries = 0
         degraded_clauses = 0
+        cached_clauses = 0
+        invalid_evidence_quotes = 0
+        prompt_tokens = 0
+        completion_tokens = 0
         for findings, stats in results:
             all_findings.extend(findings)
+            invalid_evidence_quotes += sum(
+                item.metadata.get("evidence_quote_valid") is False
+                for item in findings
+            )
             total_retries += stats.get("retries", 0)
+            prompt_tokens += stats.get("prompt_tokens", 0)
+            completion_tokens += stats.get("completion_tokens", 0)
+            if stats.get("cached"):
+                cached_clauses += 1
             if stats.get("degraded"):
                 degraded_clauses += 1
 
         return all_findings, {
             "enabled": True,
-            "reviewed": len(clauses),
+            "external_processing_policy": self._external_processing_policy,
+            "provider": "deepseek",
+            "model": settings.deepseek_model,
+            "prompt_version": PROMPT_VERSION,
+            "reviewed": len(eligible),
+            "skipped_clauses": skipped,
+            "cached_clauses": cached_clauses,
             "retries": total_retries,
             # 有任一条款经重试仍失败即视为发生降级;同时给出降级条款数便于排查
             "degraded": degraded_clauses > 0,
             "degraded_clauses": degraded_clauses,
             "findings": len(all_findings),
+            "invalid_evidence_quotes": invalid_evidence_quotes,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
             "duration_ms": round((time.time() - start) * 1000, 1),
             "concurrency": max_workers,
             "review_perspective": perspective.value,
@@ -336,6 +466,29 @@ class LLMReviewer:
 
 def _normalize_review_perspective(value: ReviewPerspective | str) -> ReviewPerspective:
     return normalize_review_perspective(value)
+
+
+def _validated_quote(
+    clause_text: str,
+    quote: str | None,
+) -> tuple[str | None, bool, str]:
+    """校验 LLM 给出的证据 quote 确实出自条款原文。
+
+    比对前两侧统一做全角→半角规范化 + casefold + 空白折叠:模型常把
+    「２０％」引成「20%」,不做规范化会把真实证据误判为 not_in_clause
+    而丢失定位。通过校验后返回模型原样的 quote(展示层保持模型引用)。
+    """
+    raw_quote = str(quote or "").strip()
+    normalized_quote = _quote_match_form(raw_quote)
+    if not normalized_quote:
+        return None, False, "missing"
+    if normalized_quote not in _quote_match_form(clause_text):
+        return None, False, "not_in_clause"
+    return raw_quote, True, "verified_substring"
+
+
+def _quote_match_form(text: str) -> str:
+    return " ".join(normalize_for_match(text).casefold().split())
 
 
 def _perspective_prompt_text(perspective: ReviewPerspective) -> str:

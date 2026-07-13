@@ -1,5 +1,45 @@
 """应用配置:从环境变量加载,集中管理。"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+_SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+_CREDENTIAL_FIELDS = frozenset(
+    {
+        "credential_id",
+        "actor_id",
+        "tenant_id",
+        "roles",
+        "scopes",
+        "key_sha256",
+        "expires_at",
+        "revoked",
+    }
+)
+_CREDENTIAL_REQUIRED_FIELDS = frozenset(
+    {"credential_id", "actor_id", "tenant_id", "roles", "scopes", "key_sha256"}
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ApiCredential:
+    """Validated API credential metadata; the plaintext secret is never stored."""
+
+    credential_id: str
+    actor_id: str
+    tenant_id: str
+    roles: frozenset[str]
+    scopes: frozenset[str]
+    key_sha256: str
+    expires_at: datetime | None
+    revoked: bool
 
 
 class Settings(BaseSettings):
@@ -15,17 +55,240 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     llm_max_retries: int = 2
     llm_timeout: int = 60
+    llm_transport_retries: int = 2  # SDK 层瞬态重试(连接/408/429/5xx),与 JSON 校验重试独立
     llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
+    llm_cache_max_entries: int = 1024
+    llm_tenant_policies_json: str = ""
+    agent_cache_max_tenants: int = 128
     app_api_key: str = ""
+    app_api_credentials_json: str = ""
+    app_environment: str = "development"
+    cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    trusted_hosts: str = "localhost,127.0.0.1,testserver"
     report_store_dir: str = "data/reports"
     database_url: str = ""
-    span_extraction_default_enabled: bool = True
-    span_extraction_provider: str = "local"
-    span_extraction_local_model: str = "akdeniz27/roberta-base-cuad"
-    span_extraction_local_files_only: bool = True
-    span_extraction_device: str = "auto"
-    span_extraction_no_answer_margin: float = -100.0
-    span_extraction_min_confidence: float = 0.35
+    database_pool_min_size: int = 1
+    database_pool_max_size: int = 10
+    database_pool_timeout: float = 10.0
+    job_lease_seconds: int = 300
+    job_run_inline: bool = True
+    worker_tenant_ids: str = "default"
+    job_max_attempts: int = 3
+    job_retry_base_seconds: float = 5.0
+    job_retry_max_seconds: float = 300.0
+    job_retry_jitter_ratio: float = 0.2
+    iteration_auto_promote_enabled: bool = False
+    rule_artifact_signing_key_id: str = ""
+    rule_artifact_signing_private_key_base64: str = ""
+    rule_artifact_signing_public_key_base64: str = ""
+    rule_artifact_signing_private_key_file: str = ""
+    rule_artifact_signing_public_key_file: str = ""
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_environment.strip().lower() in {"production", "prod"}
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return _split_csv(self.cors_allow_origins)
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return _split_csv(self.trusted_hosts)
+
+    @property
+    def api_credentials(self) -> tuple[ApiCredential, ...]:
+        return _parse_api_credentials(self.app_api_credentials_json)
+
+    @property
+    def worker_tenants(self) -> list[str]:
+        return list(dict.fromkeys(_split_csv(self.worker_tenant_ids)))
+
+    @property
+    def llm_tenant_policies(self) -> dict[str, str]:
+        return _parse_llm_tenant_policies(self.llm_tenant_policies_json)
+
+    def llm_policy_for_tenant(self, tenant_id: str) -> str:
+        normalized = tenant_id.strip() if isinstance(tenant_id, str) else ""
+        if not normalized:
+            raise RuntimeError("tenant_id is required for external LLM policy")
+        policies = self.llm_tenant_policies
+        if normalized in policies:
+            return policies[normalized]
+        if "*" in policies:
+            return policies["*"]
+        return "deny" if self.is_production else "allow_raw"
+
+    def validate_security(self) -> None:
+        credentials = self.api_credentials
+        if self.is_production and not self.app_api_key and not credentials:
+            raise RuntimeError(
+                "APP_API_KEY or APP_API_CREDENTIALS_JSON is required in production"
+            )
+        if self.is_production and "*" in self.cors_origins:
+            raise RuntimeError("Wildcard CORS origins are forbidden in production")
+        if self.database_pool_min_size < 0:
+            raise RuntimeError("DATABASE_POOL_MIN_SIZE must be >= 0")
+        if self.database_pool_max_size < max(1, self.database_pool_min_size):
+            raise RuntimeError("DATABASE_POOL_MAX_SIZE must be >= DATABASE_POOL_MIN_SIZE")
+        if self.job_max_attempts < 1:
+            raise RuntimeError("JOB_MAX_ATTEMPTS must be >= 1")
+        if self.llm_cache_max_entries < 0:
+            raise RuntimeError("LLM_CACHE_MAX_ENTRIES must be >= 0")
+        if self.agent_cache_max_tenants < 1:
+            raise RuntimeError("AGENT_CACHE_MAX_TENANTS must be >= 1")
+        self.llm_tenant_policies
+        if not self.worker_tenants:
+            raise RuntimeError("WORKER_TENANT_IDS must contain at least one tenant")
+        if self.is_production and not self.job_run_inline and not self.database_url:
+            raise RuntimeError("DATABASE_URL is required when JOB_RUN_INLINE=false in production")
+        if self.is_production and not self.database_url:
+            # 无 DB 时落到本地 JSON store,所有租户共享同一目录且无 RLS/审计链;
+            # 生产环境一旦签发了非 default 租户凭证,这就是跨租户数据混淆,拒绝启动。
+            multi_tenant = sorted(
+                {c.tenant_id for c in credentials if c.tenant_id != "default"}
+            )
+            if multi_tenant:
+                raise RuntimeError(
+                    "DATABASE_URL is required in production for non-default tenants: "
+                    + ", ".join(multi_tenant)
+                )
+
+
+def _split_csv(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _parse_llm_tenant_policies(value: str) -> dict[str, str]:
+    raw_value = value.strip()
+    if not raw_value:
+        return {}
+    try:
+        payload = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("LLM_TENANT_POLICIES_JSON must be valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise RuntimeError("LLM_TENANT_POLICIES_JSON must be a JSON object")
+    policies: dict[str, str] = {}
+    for raw_tenant, raw_policy in payload.items():
+        tenant = str(raw_tenant).strip()
+        policy = str(raw_policy).strip().lower()
+        if not tenant:
+            raise RuntimeError("LLM tenant policy key must be non-empty")
+        if policy not in {"allow_raw", "deny"}:
+            raise RuntimeError("LLM tenant policy must be allow_raw or deny")
+        policies[tenant] = policy
+    return policies
+
+
+def _parse_api_credentials(value: str) -> tuple[ApiCredential, ...]:
+    raw_value = value.strip()
+    if not raw_value:
+        return ()
+    try:
+        payload = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("APP_API_CREDENTIALS_JSON must be valid JSON") from exc
+    if not isinstance(payload, list):
+        raise RuntimeError("APP_API_CREDENTIALS_JSON must be a JSON array")
+
+    credentials: list[ApiCredential] = []
+    credential_ids: set[str] = set()
+    key_hashes: set[str] = set()
+    for index, item in enumerate(payload):
+        if not isinstance(item, dict):
+            raise RuntimeError(f"API credential at index {index} must be an object")
+        fields = frozenset(item)
+        unknown = fields - _CREDENTIAL_FIELDS
+        if unknown:
+            if any(name.lower() in {"key", "api_key", "secret", "plaintext_key"} for name in unknown):
+                raise RuntimeError("plaintext API key fields are forbidden in APP_API_CREDENTIALS_JSON")
+            raise RuntimeError(
+                "Unknown API credential fields are forbidden: "
+                + ", ".join(sorted(str(name) for name in unknown))
+            )
+        missing = _CREDENTIAL_REQUIRED_FIELDS - fields
+        if missing:
+            raise RuntimeError(
+                "API credential is missing required fields: "
+                + ", ".join(sorted(missing))
+            )
+
+        credential_id = _required_string(item, "credential_id", index)
+        actor_id = _required_string(item, "actor_id", index)
+        tenant_id = _required_string(item, "tenant_id", index)
+        roles = _string_set(item, "roles", index)
+        scopes = _string_set(item, "scopes", index)
+        key_sha256 = _required_string(item, "key_sha256", index).lower()
+        if not _SHA256_PATTERN.fullmatch(key_sha256):
+            raise RuntimeError("API credential key_sha256 must be a 64-character SHA-256 hex digest")
+        expires_at = _parse_expiry(item.get("expires_at"), index)
+        revoked = item.get("revoked", False)
+        if not isinstance(revoked, bool):
+            raise RuntimeError(f"API credential revoked at index {index} must be boolean")
+        if credential_id in credential_ids:
+            raise RuntimeError(f"Duplicate API credential_id is forbidden: {credential_id}")
+        if key_sha256 in key_hashes:
+            raise RuntimeError("Duplicate API credential key_sha256 digest is forbidden")
+        credential_ids.add(credential_id)
+        key_hashes.add(key_sha256)
+        credentials.append(
+            ApiCredential(
+                credential_id=credential_id,
+                actor_id=actor_id,
+                tenant_id=tenant_id,
+                roles=roles,
+                scopes=scopes,
+                key_sha256=key_sha256,
+                expires_at=expires_at,
+                revoked=revoked,
+            )
+        )
+    return tuple(credentials)
+
+
+def _required_string(item: dict[str, Any], field: str, index: int) -> str:
+    value = item.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeError(f"API credential {field} at index {index} must be a non-empty string")
+    return value.strip()
+
+
+def _string_set(item: dict[str, Any], field: str, index: int) -> frozenset[str]:
+    value = item.get(field)
+    if not isinstance(value, list):
+        raise RuntimeError(f"API credential {field} at index {index} must be a string array")
+    normalized: list[str] = []
+    for entry in value:
+        if not isinstance(entry, str) or not entry.strip():
+            raise RuntimeError(
+                f"API credential {field} at index {index} must contain non-empty strings"
+            )
+        normalized.append(entry.strip())
+    if len(normalized) != len(set(normalized)):
+        raise RuntimeError(f"API credential {field} at index {index} contains duplicates")
+    return frozenset(normalized)
+
+
+def _parse_expiry(value: Any, index: int) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeError(
+            f"API credential expires_at at index {index} must be an ISO 8601 timestamp or null"
+        )
+    normalized = value.strip()
+    if normalized.endswith(("Z", "z")):
+        normalized = normalized[:-1] + "+00:00"
+    try:
+        expires_at = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise RuntimeError(
+            f"API credential expires_at at index {index} must be an ISO 8601 timestamp"
+        ) from exc
+    if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+        raise RuntimeError(f"API credential expires_at at index {index} must include a timezone")
+    return expires_at.astimezone(UTC)
 
 
 settings = Settings()

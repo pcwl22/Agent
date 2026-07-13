@@ -34,10 +34,10 @@ def extract_text(file_path: str | Path) -> str:
 
     if suffix == ".pdf":
         text = _extract_pdf(path)
-    elif suffix in (".docx", ".doc"):
+    elif suffix == ".docx":
         text = _extract_docx(path)
     elif suffix in (".txt", ".md"):
-        text = path.read_text(encoding="utf-8", errors="ignore")
+        text = _decode_text(path.read_bytes())
     else:
         raise ValueError(f"不支持的文件类型: {suffix}")
 
@@ -57,14 +57,14 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
             for page in pdf.pages:
                 parts.append(page.extract_text() or "")
         text = "\n".join(parts)
-    elif suffix in (".docx", ".doc"):
+    elif suffix == ".docx":
         import io
         import docx
 
         document = docx.Document(io.BytesIO(data))
-        text = "\n".join(p.text for p in document.paragraphs)
+        text = _docx_text(document)
     elif suffix in (".txt", ".md"):
-        text = data.decode("utf-8", errors="ignore")
+        text = _decode_text(data)
     else:
         raise ValueError(f"不支持的文件类型: {suffix}")
 
@@ -85,7 +85,33 @@ def _extract_docx(path: Path) -> str:
     import docx
 
     document = docx.Document(str(path))
-    return "\n".join(p.text for p in document.paragraphs)
+    return _docx_text(document)
+
+
+def _docx_text(document) -> str:
+    parts = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if cells:
+                parts.append("\t".join(cells))
+    seen_sections: set[str] = set()
+    for section in document.sections:
+        for container in (section.header, section.footer):
+            text = "\n".join(p.text for p in container.paragraphs if p.text.strip())
+            if text and text not in seen_sections:
+                seen_sections.add(text)
+                parts.append(text)
+    return "\n".join(parts)
+
+
+def _decode_text(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
 
 
 def _normalize(text: str) -> str:
@@ -102,13 +128,14 @@ def _normalize(text: str) -> str:
 # 条款切分
 # --------------------------------------------------------------------------- #
 # 中文合同条款编号常见形态:
-#   第一条 / 第1条 / 第 十二 条
-#   一、  二、
-#   1. / 1、/ （1）
+#   第一条 / 第1条 / 第 十二 条          —— 主条款(primary)
+#   一、  二、                            —— 顶层中文序号
+#   1. / 1、/ （1）                       —— 子项或无 第X条 结构时的顶层序号
+_PRIMARY_HEADING_PATTERN = r"第\s*[一二三四五六七八九十百零〇\d]+\s*条"
 _CLAUSE_HEADING_PATTERNS = [
-    r"第\s*[一二三四五六七八九十百零〇\d]+\s*条",   # 第X条
+    _PRIMARY_HEADING_PATTERN,                        # 第X条
     r"^[一二三四五六七八九十]+[、.．]",              # 一、
-    r"^\d+[、.．]\s",                                # 1. / 1、
+    r"^\d+[、.．](?!\d)\s*",                         # 1. / 1、(排除「1.5万元」这类小数)
     r"^（\s*\d+\s*）",                               # （1）
     r"^\(\s*\d+\s*\)",                               # (1)
 ]
@@ -118,6 +145,11 @@ _HEADING_RE = re.compile(
     "|".join(f"(?:{p})" for p in _CLAUSE_HEADING_PATTERNS),
     re.MULTILINE,
 )
+_PRIMARY_HEADING_RE = re.compile(_PRIMARY_HEADING_PATTERN)
+
+# 无结构兜底切分的单条款长度上限:超长条款会让「每规则至多一条发现」失真,
+# 也会放大 LLM 单次调用体积;超限后按句子边界继续切。
+_MAX_CLAUSE_CHARS = 1500
 
 
 def split_clauses(full_text: str) -> list[Clause]:
@@ -126,25 +158,33 @@ def split_clauses(full_text: str) -> list[Clause]:
 
     返回的每个 Clause 都带准确的 char_start/char_end(相对 full_text),
     保证 full_text[char_start:char_end] == clause.text 对应片段。
+
+    两级切分:文档存在「第X条」主结构时只按第X条切分,子项(1./（1）/一、)
+    保留在父条款文本内——避免标题与正文分家、子项脱离父语境导致邻近窗口
+    跨不过编号边界而漏检。没有第X条结构时退回原有的编号/段落切分。
     """
     if not full_text.strip():
         return []
 
-    # 找到所有条款起始位置(行首命中编号模式)
-    boundaries = _find_clause_boundaries(full_text)
-
-    if len(boundaries) >= 2:
-        clauses = _split_by_boundaries(full_text, boundaries)
+    primary = _find_clause_boundaries(full_text, primary_only=True)
+    if len(primary) >= 2:
+        clauses = _split_by_boundaries(full_text, primary)
     else:
-        # 没识别到合同编号结构 → 按段落兜底
-        clauses = _split_by_paragraph(full_text)
+        # 找到所有条款起始位置(行首命中编号模式)
+        boundaries = _find_clause_boundaries(full_text)
+        if len(boundaries) >= 2:
+            clauses = _split_by_boundaries(full_text, boundaries)
+        else:
+            # 没识别到合同编号结构 → 按段落兜底
+            clauses = _split_by_paragraph(full_text)
 
     logger.info("条款切分完成: 共 %d 条", len(clauses))
     return clauses
 
 
-def _find_clause_boundaries(full_text: str) -> list[int]:
+def _find_clause_boundaries(full_text: str, *, primary_only: bool = False) -> list[int]:
     """返回所有条款起始的字符偏移(行首命中编号模式的位置)。"""
+    heading_re = _PRIMARY_HEADING_RE if primary_only else _HEADING_RE
     positions: list[int] = []
     for line_match in re.finditer(r"^.*$", full_text, re.MULTILINE):
         line = line_match.group()
@@ -154,7 +194,7 @@ def _find_clause_boundaries(full_text: str) -> list[int]:
         # 计算该行去掉前导空白后的起点
         lead = len(line) - len(stripped)
         start = line_match.start() + lead
-        if _HEADING_RE.match(stripped):
+        if heading_re.match(stripped):
             positions.append(start)
     return positions
 
@@ -180,7 +220,7 @@ def _split_by_boundaries(full_text: str, boundaries: list[int]) -> list[Clause]:
 
 
 def _split_by_paragraph(full_text: str) -> list[Clause]:
-    """兜底:按空行分段。"""
+    """兜底:按空行分段;超长段落按句子边界继续切,避免单一巨型条款。"""
     clauses: list[Clause] = []
     cursor = 0
     for para in re.split(r"\n\s*\n", full_text):
@@ -192,9 +232,48 @@ def _split_by_paragraph(full_text: str) -> list[Clause]:
         if start < 0:
             start = cursor
         end = start + len(stripped)
-        clauses.append(_make_clause(len(clauses), stripped, full_text, start, end))
+        if len(stripped) <= _MAX_CLAUSE_CHARS:
+            clauses.append(_make_clause(len(clauses), stripped, full_text, start, end))
+        else:
+            for local_start, chunk in _split_long_text(stripped):
+                lead = len(chunk) - len(chunk.lstrip())
+                trimmed = chunk.strip()
+                if not trimmed:
+                    continue
+                chunk_start = start + local_start + lead
+                clauses.append(
+                    _make_clause(
+                        len(clauses),
+                        trimmed,
+                        full_text,
+                        chunk_start,
+                        chunk_start + len(trimmed),
+                    )
+                )
         cursor = end
     return clauses
+
+
+_SENTENCE_CHUNK_RE = re.compile(r"[^。；;！!？?\n]*(?:[。；;！!？?\n]+|$)")
+
+
+def _split_long_text(text: str) -> list[tuple[int, str]]:
+    """把超长文本按句子边界切成不超过 _MAX_CLAUSE_CHARS 的块。
+
+    返回 (块在 text 内的局部偏移, 块文本);单句超限时保持整句不截断,
+    保证偏移可精确映射回原文。
+    """
+    chunks: list[tuple[int, str]] = []
+    chunk_start = 0
+    for match in _SENTENCE_CHUNK_RE.finditer(text):
+        if match.start() == match.end():
+            continue
+        if match.end() - chunk_start > _MAX_CLAUSE_CHARS and match.start() > chunk_start:
+            chunks.append((chunk_start, text[chunk_start:match.start()]))
+            chunk_start = match.start()
+    if chunk_start < len(text):
+        chunks.append((chunk_start, text[chunk_start:]))
+    return chunks
 
 
 def _make_clause(
@@ -202,9 +281,8 @@ def _make_clause(
 ) -> Clause:
     """构造 Clause,修正偏移量使其精确对应 strip 后的 text。"""
     # raw 区间可能含前后空白;重新定位 text 在 full_text 中的精确位置
-    start = full_text.find(text[:30], raw_start) if len(text) >= 30 else raw_start
-    if start < 0:
-        start = raw_start
+    relative_start = full_text[raw_start:raw_end].find(text)
+    start = raw_start + relative_start if relative_start >= 0 else raw_start
     end = start + len(text)
 
     heading = _extract_heading(text)
