@@ -4,7 +4,7 @@
 -->
 <template>
   <main class="app-shell">
-    <AppSidebar :active-menu="activeMenu" @select-menu="activeMenu = $event" />
+    <AppSidebar :active-menu="activeMenu" @select-menu="selectMenu" />
 
     <section class="workspace">
       <WorkspaceHeader
@@ -55,7 +55,11 @@
               :clause-risk="clauseRisk"
               :active-finding-id="activeFindingId"
               :focus-token="findingFocusToken"
+              :risk-filter="riskFilter"
+              :status-filter="statusFilter"
               @select-finding="selectFinding"
+              @set-status="setStatus"
+              @modify-clause="modifyClause"
             />
             <FindingsPane
               v-model:risk-filter="riskFilter"
@@ -82,11 +86,11 @@
           :can-review="Boolean(selectedFile)"
           :busy="busy"
           :job="job"
-          :model-label="reviewModelLabel"
           @file-selected="selectFileForReview"
           @run-review="runReview"
           @submit-job="submitJob"
           @refresh-job="refreshJob"
+          @retry-job="retryJob"
           @open-report="loadReportFromArchive"
         />
       </template>
@@ -95,18 +99,29 @@
         v-else-if="activeMenu === 'reports'"
         :reports="reports"
         :active-report-id="report?.report_id"
-        @refresh-reports="refreshReports"
+        @refresh-reports="refreshReportsFromUi"
         @load-report="loadReportFromArchive"
         @delete-report="deleteReportFromArchive"
       />
 
       <RulesModelPage
         v-else-if="rulesPageActive"
-        v-model:selected-model="reviewModel"
         :api-base="apiBase"
         :api-key="apiKey"
         :health="health"
+        :identity="identity"
         :active-section="activeRulesSection"
+        :feedback-refresh-token="feedbackRefreshToken"
+        @open-iteration="openIterationConsole"
+        @navigate-rules-section="navigateRulesSection"
+      />
+
+      <IterationsConsolePage
+        v-else-if="activeMenu === 'iterations'"
+        :api-base="apiBase"
+        :api-key="apiKey"
+        :health="health"
+        :preferred-iteration-id="preferredIterationId"
       />
 
       <SystemSettingsPage
@@ -123,11 +138,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, provide, ref } from "vue";
+import { START_LOCATION, useRoute, useRouter } from "vue-router";
 import { ApiClient } from "./api";
 import AppSidebar from "./components/AppSidebar.vue";
 import DocumentPane from "./components/DocumentPane.vue";
 import FindingsPane from "./components/FindingsPane.vue";
+import IterationsConsolePage from "./components/IterationsConsolePage.vue";
+import { createNavigationScope, planMenuNavigation } from "./navigationPolicy";
+import { menuForRoute, routeForMenu } from "./router";
 import ReportsArchivePage from "./components/ReportsArchivePage.vue";
 import RulesModelPage from "./components/RulesModelPage.vue";
 import SummaryBand from "./components/SummaryBand.vue";
@@ -135,26 +154,28 @@ import SystemSettingsPage from "./components/SystemSettingsPage.vue";
 import TracePanel from "./components/TracePanel.vue";
 import UploadReviewPage from "./components/UploadReviewPage.vue";
 import WorkspaceHeader from "./components/WorkspaceHeader.vue";
+import { useConnectionStatus } from "./useConnectionStatus";
 import { useReviewProgress } from "./useReviewProgress";
-import { clauseRiskMap, filterFindings, isClauseAnchoredFinding, pdfFilename } from "./utils";
+import { clauseRiskMap, filterFindings, pdfFilename } from "./utils";
 import type {
-  HealthResponse,
   ManualFindingPayload,
   ReportListItem,
   ReviewJob,
   ReviewPerspective,
-  ReviewModelMode,
   ReviewReport,
   ReviewStatus,
   RiskLevel,
-  SecurityPolicy,
   SidebarMenuKey,
 } from "./types";
 
 const apiBase = ref(localStorage.getItem("contract-agent-api-base") || "http://127.0.0.1:18080");
-const apiKey = ref(localStorage.getItem("contract-agent-api-key") || "");
-const health = ref<HealthResponse | null>(null);
-const securityPolicy = ref<SecurityPolicy | null>(null);
+const apiKey = ref(sessionStorage.getItem("contract-agent-api-key") || "");
+localStorage.removeItem("contract-agent-api-key");
+const { health, securityPolicy, identity, refreshHealth: refreshConnectionHealth } = useConnectionStatus(
+  apiBase,
+  apiKey,
+  (base, key) => new ApiClient(base, key),
+);
 const reports = ref<ReportListItem[]>([]);
 const report = ref<ReviewReport | null>(null);
 const job = ref<ReviewJob | null>(null);
@@ -162,6 +183,7 @@ const selectedFile = ref<File | null>(null);
 const uploadSessionKey = ref(0);
 const busy = ref(false);
 const error = ref("");
+const navigationScope = createNavigationScope();
 const {
   reviewProgress,
   resetProgress,
@@ -171,27 +193,35 @@ const {
 } = useReviewProgress();
 const riskFilter = ref<RiskLevel | "all">("all");
 const statusFilter = ref<ReviewStatus | "all">("all");
-const activeMenu = ref<SidebarMenuKey>("workbench");
+const route = useRoute();
+const router = useRouter();
+// The URL is the single source of truth for navigation.
+const activeMenu = computed<SidebarMenuKey>(() => menuForRoute(route));
 const activeFindingId = ref<string | null>(null);
 const findingFocusToken = ref(0);
-const reviewModel = ref<ReviewModelMode>(
-  (localStorage.getItem("contract-agent-review-model") as ReviewModelMode | null) || "span",
-);
+const feedbackRefreshToken = ref(0);
+const preferredIterationId = ref<string | null>(null);
 const reviewPerspective = ref<ReviewPerspective>(
   (localStorage.getItem("contract-agent-review-perspective") as ReviewPerspective | null) || "neutral",
 );
+let jobPollTimer: ReturnType<typeof setTimeout> | null = null;
+let jobPollAbort: AbortController | null = null;
+let jobRefreshInFlight = false;
+let jobPollFailures = 0;
+let reviewJobIdempotencyKey: string | null = null;
 
 const client = computed(() => new ApiClient(apiBase.value, apiKey.value));
+// Single shared ApiClient: child pages inject this ComputedRef so the instance
+// is rebuilt exactly once whenever apiBase/apiKey change.
+provide("apiClient", client);
 const clauseRisk = computed(() => (report.value ? clauseRiskMap(report.value) : {}));
 const selectedFileName = computed(() => selectedFile.value?.name ?? "选择合同文件");
-const useSpanExtraction = computed(() => reviewModel.value === "span");
-const reviewModelLabel = computed(() => (useSpanExtraction.value ? "Span 抽取模型" : "标准审查"));
 const progressMessage = computed(() =>
   reviewProgress.value.active ? reviewProgress.value.title : "正在处理合同，请稍候...",
 );
 const rulesPageActive = computed(() => activeMenu.value.startsWith("rules-"));
 const activeRulesSection = computed<
-  "library" | "test" | "candidates" | "real-samples" | "feedback" | "coverage" | "span" | "evaluation"
+  "library" | "test" | "candidates" | "real-samples" | "feedback" | "coverage" | "evaluation"
 >(() => {
   if (activeMenu.value === "rules-library") return "library";
   if (activeMenu.value === "rules-test") return "test";
@@ -200,11 +230,9 @@ const activeRulesSection = computed<
   if (activeMenu.value === "rules-feedback") return "feedback";
   if (activeMenu.value === "rules-coverage") return "coverage";
   if (activeMenu.value === "rules-evaluation") return "evaluation";
-  return "span";
+  return "library";
 });
-const paneFindings = computed(() =>
-  report.value ? report.value.findings.filter((finding) => !isClauseAnchoredFinding(finding)) : [],
-);
+const paneFindings = computed(() => report.value?.findings ?? []);
 
 const filteredFindings = computed(() => {
   return filterFindings(
@@ -222,15 +250,16 @@ const pageTitle = computed(() => {
   if (activeMenu.value === "rules-real-samples") return "真实样本验证";
   if (activeMenu.value === "rules-feedback") return "人工反馈沉淀";
   if (activeMenu.value === "rules-coverage") return "覆盖矩阵";
-  if (activeMenu.value === "rules-span") return "Span 抽取模型";
   if (activeMenu.value === "rules-evaluation") return "评估仪表盘";
+  if (activeMenu.value === "iterations") return "迭代控制台";
   return "系统设置";
 });
 
 const pageStatus = computed(() => {
   if (activeMenu.value === "reports") return "可追溯";
   if (rulesPageActive.value) return "可配置";
-  return health.value ? "已连接" : "待检测";
+  if (!health.value) return "待检测";
+  return health.value.rules_ready ? "已连接" : "规则未就绪";
 });
 
 const pageDescription = computed(() => {
@@ -241,21 +270,74 @@ const pageDescription = computed(() => {
   if (activeMenu.value === "rules-real-samples") return "登记脱敏真实合同片段，持续验证规则在真实场景里的稳定性。";
   if (activeMenu.value === "rules-feedback") return "把确认、忽略和修复结果沉淀成真实样本或规则候选。";
   if (activeMenu.value === "rules-coverage") return "按风险主题查看当前检测来源和下一步补强方向。";
-  if (activeMenu.value === "rules-span") return "查看 Span 抽取 provider、本地模型和审查默认策略。";
-  if (activeMenu.value === "rules-evaluation") return "用样本评估观察召回、漏报、违规命中和 CUAD 接入状态。";
+  if (activeMenu.value === "rules-evaluation") return "用样本评估观察召回、漏报、违规命中和规则稳定性。";
+  if (activeMenu.value === "iterations") return "查看隔离评估、质量门禁、人工审批、原子晋级和生产回滚的完整轨迹。";
   return "管理后端 API、认证密钥、持久化存储和 AI 能力连接状态。";
 });
 
 function saveSettings() {
   localStorage.setItem("contract-agent-api-base", apiBase.value);
-  localStorage.setItem("contract-agent-api-key", apiKey.value);
-  localStorage.setItem("contract-agent-review-model", reviewModel.value);
+  sessionStorage.setItem("contract-agent-api-key", apiKey.value);
+  localStorage.removeItem("contract-agent-api-key");
   localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
 }
 
+function beginGlobalOperation(): number {
+  const scopeToken = navigationScope.current();
+  error.value = "";
+  return scopeToken;
+}
+
+function showGlobalError(scopeToken: number, message: string) {
+  if (navigationScope.accepts(scopeToken)) error.value = message;
+}
+
+// Route changes (sidebar pushes, deep links, browser back/forward) own the
+// navigation-scope cleanup that transitionMenu used to perform: bump the scope
+// token so late async errors from the page we left are dropped, clear the
+// global error banner, and refresh the archive when entering the reports page.
+router.afterEach((to, from) => {
+  if (from === START_LOCATION) return; // initial load: onMounted already fetches
+  const plan = planMenuNavigation(menuForRoute(from), menuForRoute(to));
+  if (!plan.changed) return;
+  navigationScope.advance();
+  if (plan.clearError) error.value = "";
+  if (plan.refreshReports) void refreshReports(navigationScope.current());
+});
+
+async function selectMenu(nextMenu: SidebarMenuKey) {
+  await router.push(routeForMenu(nextMenu));
+}
+
+async function refreshHealth() {
+  beginGlobalOperation();
+  await refreshConnectionHealth();
+}
+
+function stopJobPolling() {
+  if (jobPollTimer !== null) {
+    clearTimeout(jobPollTimer);
+    jobPollTimer = null;
+  }
+  jobPollAbort?.abort();
+  jobPollAbort = null;
+  jobPollFailures = 0;
+}
+
+function scheduleJobPolling(delayMs = 1_500) {
+  if (!job.value || !["queued", "running"].includes(job.value.status)) return;
+  if (jobPollTimer !== null) clearTimeout(jobPollTimer);
+  jobPollTimer = setTimeout(() => {
+    jobPollTimer = null;
+    void refreshJob(true);
+  }, delayMs);
+}
+
 function selectFileForReview(file: File | null) {
+  stopJobPolling();
   selectedFile.value = file;
   job.value = null;
+  reviewJobIdempotencyKey = null;
   error.value = "";
   resetProgress();
 }
@@ -265,45 +347,44 @@ function selectFinding(findingId: string) {
   findingFocusToken.value += 1;
 }
 
-async function refreshHealth() {
-  error.value = "";
+async function refreshReports(scopeToken = navigationScope.current()) {
   try {
-    health.value = await client.value.health();
-  } catch {
-    health.value = null;
-  }
-  try {
-    securityPolicy.value = await client.value.securityPolicy();
-  } catch {
-    securityPolicy.value = null;
+    reports.value = await client.value.listReports();
+  } catch (err) {
+    showGlobalError(
+      scopeToken,
+      err instanceof Error ? `加载报告列表失败：${err.message}` : "加载报告列表失败",
+    );
   }
 }
 
-async function refreshReports() {
-  reports.value = await client.value.listReports();
+async function refreshReportsFromUi() {
+  const scopeToken = beginGlobalOperation();
+  await refreshReports(scopeToken);
 }
 
-async function loadReport(reportId: string) {
+async function loadReport(reportId: string): Promise<boolean> {
+  const scopeToken = beginGlobalOperation();
   busy.value = true;
-  error.value = "";
   try {
     report.value = await client.value.getReport(reportId);
     activeFindingId.value = report.value.findings[0]?.id ?? null;
+    return true;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "加载报告失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "加载报告失败");
+    return false;
   } finally {
     busy.value = false;
   }
 }
 
 async function loadReportFromArchive(reportId: string) {
-  await loadReport(reportId);
-  activeMenu.value = "workbench";
+  if (await loadReport(reportId)) await router.push(routeForMenu("workbench"));
 }
 
 async function deleteReportFromArchive(reportId: string) {
+  const scopeToken = beginGlobalOperation();
   busy.value = true;
-  error.value = "";
   reports.value = reports.value.filter((item) => item.report_id !== reportId);
   try {
     await client.value.deleteReport(reportId);
@@ -311,44 +392,47 @@ async function deleteReportFromArchive(reportId: string) {
       report.value = null;
       activeFindingId.value = null;
     }
-    await refreshReports();
+    await refreshReports(scopeToken);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "删除报告失败";
-    await refreshReports();
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "删除报告失败");
+    await refreshReports(scopeToken);
   } finally {
     busy.value = false;
   }
 }
 
 function startNewReview() {
+  stopJobPolling();
   report.value = null;
   job.value = null;
   selectedFile.value = null;
+  reviewJobIdempotencyKey = null;
   activeFindingId.value = null;
   error.value = "";
   uploadSessionKey.value += 1;
   resetProgress();
-  activeMenu.value = "workbench";
+  void router.push(routeForMenu("workbench"));
 }
 
 async function runReview() {
   if (!selectedFile.value) return;
+  const scopeToken = beginGlobalOperation();
+  stopJobPolling();
   busy.value = true;
-  error.value = "";
   startReviewProgress("sync");
   try {
     localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
     report.value = await client.value.review(
       selectedFile.value,
-      useSpanExtraction.value,
+      false,
       reviewPerspective.value,
     );
     activeFindingId.value = report.value.findings[0]?.id ?? null;
-    activeMenu.value = "workbench";
-    await refreshReports();
+    await router.push(routeForMenu("workbench"));
+    await refreshReports(navigationScope.current());
     finishProgress("审查完成");
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "审查失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "审查失败");
     resetProgress();
   } finally {
     busy.value = false;
@@ -357,92 +441,187 @@ async function runReview() {
 
 async function submitJob() {
   if (!selectedFile.value) return;
+  const scopeToken = beginGlobalOperation();
+  stopJobPolling();
   busy.value = true;
-  error.value = "";
   startReviewProgress("job");
   try {
     localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
+    reviewJobIdempotencyKey ||= crypto.randomUUID();
     job.value = await client.value.createReviewJob(
       selectedFile.value,
-      useSpanExtraction.value,
+      false,
       reviewPerspective.value,
+      undefined,
+      reviewJobIdempotencyKey,
     );
     setProgress("rules", 45, "后台任务已提交，等待执行");
+    scheduleJobPolling(800);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "任务提交失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "任务提交失败");
     resetProgress();
   } finally {
     busy.value = false;
   }
 }
 
-async function refreshJob() {
-  if (!job.value) return;
-  const nextJob = await client.value.getReviewJob(job.value.job_id);
-  job.value = nextJob;
-  if (nextJob.status === "queued") setProgress("upload", 18, "后台任务排队中");
-  if (nextJob.status === "running") setProgress("span", 72, "后台任务审查中");
-  if (nextJob.status === "succeeded" && nextJob.report_id) {
-    finishProgress("后台审查完成");
-    await loadReportFromArchive(nextJob.report_id);
-    await refreshReports();
-  } else if (nextJob.status === "failed") {
-    error.value = nextJob.error || "后台审查失败";
-    resetProgress();
+async function refreshJob(fromPoll = false) {
+  if (!job.value || jobRefreshInFlight) return;
+  const scopeToken = navigationScope.current();
+  const jobId = job.value.job_id;
+  jobRefreshInFlight = true;
+  jobPollAbort = new AbortController();
+  let nextPollDelay: number | null = null;
+  try {
+    const nextJob = await client.value.getReviewJob(jobId, jobPollAbort.signal);
+    if (job.value?.job_id !== jobId) return;
+    job.value = nextJob;
+    jobPollFailures = 0;
+    if (nextJob.status === "queued") {
+      setProgress(
+        "upload",
+        18,
+        nextJob.attempts > 0 ? "后台任务等待重试（自动刷新）" : "后台任务排队中（自动刷新）",
+      );
+      nextPollDelay = 1_500;
+    }
+    if (nextJob.status === "running") {
+      setProgress("llm", 72, "后台任务审查中（自动刷新）");
+      nextPollDelay = 2_000;
+    }
+    if (nextJob.status === "succeeded" && nextJob.report_id) {
+      stopJobPolling();
+      finishProgress("后台审查完成");
+      await loadReportFromArchive(nextJob.report_id);
+      await refreshReports(navigationScope.current());
+    } else if (nextJob.status === "failed") {
+      stopJobPolling();
+      showGlobalError(scopeToken, nextJob.error || "后台审查失败");
+      resetProgress();
+    } else if (nextJob.status === "dead_letter") {
+      stopJobPolling();
+      showGlobalError(scopeToken, nextJob.error || "后台任务多次重试后仍失败");
+      resetProgress();
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return;
+    showGlobalError(
+      scopeToken,
+      err instanceof Error ? `刷新后台任务失败：${err.message}` : "刷新后台任务失败",
+    );
+    if (fromPoll && job.value?.job_id === jobId) {
+      jobPollFailures += 1;
+      nextPollDelay = Math.min(10_000, 1_500 * 2 ** jobPollFailures);
+    }
+  } finally {
+    jobRefreshInFlight = false;
+    jobPollAbort = null;
+    if (nextPollDelay !== null) scheduleJobPolling(nextPollDelay);
   }
 }
 
 async function setStatus(findingId: string, status: ReviewStatus) {
   if (!report.value) return;
-  error.value = "";
+  const scopeToken = beginGlobalOperation();
   try {
-    report.value = await client.value.updateFindingStatus(report.value.report_id, findingId, status);
-    await refreshReports();
+    report.value = await client.value.updateFindingStatus(
+      report.value.report_id,
+      findingId,
+      status,
+      report.value.revision,
+    );
+    feedbackRefreshToken.value += 1;
+    await refreshReports(scopeToken);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "更新复核状态失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "更新审查状态失败");
   }
 }
 
 async function modifyClause(findingId: string, clauseId: string, text: string) {
   if (!report.value) return;
-  error.value = "";
+  const scopeToken = beginGlobalOperation();
   try {
-    report.value = await client.value.updateClauseText(report.value.report_id, clauseId, text, findingId);
+    report.value = await client.value.updateClauseText(
+      report.value.report_id,
+      clauseId,
+      text,
+      findingId,
+      report.value.revision,
+    );
     activeFindingId.value = findingId;
-    await refreshReports();
+    feedbackRefreshToken.value += 1;
+    await refreshReports(scopeToken);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "修改合同内容失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "修改合同内容失败");
   }
 }
 
 async function addManualFinding(payload: ManualFindingPayload) {
   if (!report.value) return;
-  error.value = "";
+  const scopeToken = beginGlobalOperation();
   try {
     const beforeIds = new Set(report.value.findings.map((finding) => finding.id));
-    report.value = await client.value.addManualFinding(report.value.report_id, payload);
+    report.value = await client.value.addManualFinding(
+      report.value.report_id,
+      payload,
+      report.value.revision,
+    );
     const added = report.value.findings.find((finding) => !beforeIds.has(finding.id));
     activeFindingId.value = added?.id ?? report.value.findings[report.value.findings.length - 1]?.id ?? null;
-    await refreshReports();
+    feedbackRefreshToken.value += 1;
+    await refreshReports(scopeToken);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "添加人工发现失败";
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "添加人工发现失败");
   }
 }
 
 async function downloadPdf() {
   if (!report.value) return;
-  const blob = await client.value.downloadPdf(report.value.report_id);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = pdfFilename(report.value);
-  link.click();
-  URL.revokeObjectURL(url);
+  const scopeToken = beginGlobalOperation();
+  try {
+    const blob = await client.value.downloadPdf(report.value.report_id);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = pdfFilename(report.value);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  } catch (err) {
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "下载报告失败");
+  }
+}
+
+async function retryJob() {
+  if (!job.value || job.value.status !== "dead_letter") return;
+  const scopeToken = beginGlobalOperation();
+  busy.value = true;
+  try {
+    job.value = await client.value.retryReviewJob(job.value.job_id);
+    setProgress("upload", 18, "死信任务已重新入队");
+    scheduleJobPolling(800);
+  } catch (err) {
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "任务重新入队失败");
+  } finally {
+    busy.value = false;
+  }
 }
 
 onMounted(async () => {
   await refreshHealth();
   await refreshReports();
 });
+
+function openIterationConsole(iterationId: string) {
+  preferredIterationId.value = iterationId;
+  void router.push(routeForMenu("iterations"));
+}
+
+function navigateRulesSection(section: "candidates" | "feedback") {
+  void router.push(routeForMenu(section === "candidates" ? "rules-candidates" : "rules-feedback"));
+}
+
+onBeforeUnmount(stopJobPolling);
 </script>
 

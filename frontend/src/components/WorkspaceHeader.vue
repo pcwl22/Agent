@@ -14,7 +14,7 @@
           {{
             report
               ? `${report.report_id} · ${report.contract_type}`
-              : "上传合同或从历史记录打开报告，查看风险、证据链和人工复核状态。"
+              : "上传合同或从历史记录打开报告，查看风险、证据链和人工审查状态。"
           }}
         </p>
       </div>
@@ -40,7 +40,7 @@
       </div>
       <div>
         <dt>生成时间</dt>
-        <dd>{{ formatDateTime(report.created_at) }}</dd>
+        <dd>{{ formatDate(report.created_at) }}</dd>
       </div>
       <div>
         <dt>条款数量</dt>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatDate } from "../utils";
 import type { ReviewReport } from "../types";
 
 defineProps<{
@@ -61,18 +62,6 @@ defineEmits<{
   newReview: [];
   downloadPdf: [];
 }>();
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function perspectiveText(value: ReviewReport["review_perspective"]): string {
   const labels = {

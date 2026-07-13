@@ -3,6 +3,13 @@
   Component purpose: UI module for the contract review platform. Keep props and emits explicit.
 -->
 <template>
+  <section
+    v-if="report.pipeline_status !== 'complete'"
+    :class="['notice', report.pipeline_status === 'failed' ? 'error' : 'warning']"
+    role="alert"
+  >
+    {{ completenessMessage }}
+  </section>
   <section class="summary-band" aria-label="审查概览">
     <article class="summary-main">
       <div>
@@ -32,6 +39,15 @@ const props = defineProps<{
 const highRiskRate = computed(() => {
   if (!props.report.summary.total) return "0%";
   return `${Math.round((props.report.summary.high / props.report.summary.total) * 100)}%`;
+});
+
+const completenessMessage = computed(() => {
+  if (props.report.pipeline_status === "failed") return "本次审查未完成，不能作为完整法律审查结果使用。";
+  if (props.report.pipeline_status === "degraded") {
+    const steps = props.report.degraded_steps.join("、") || "部分步骤";
+    return `本次审查发生降级（${steps}），请人工复核后再使用。`;
+  }
+  return "该历史报告缺少执行完整性信息，建议重新审查。";
 });
 
 const metrics = computed<Array<{ key: RiskLevel; label: string; value: number; description: string }>>(() => [

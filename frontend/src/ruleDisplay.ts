@@ -1,9 +1,5 @@
 import type { RuleItem } from "./types";
 
-export function riskText(value: string): string {
-  return { high: "高危", medium: "中危", low: "低危", info: "提示" }[value] ?? value;
-}
-
 export function categoryText(value: string): string {
   return { presence: "必备条款", pattern: "风险模式" }[value] ?? value;
 }

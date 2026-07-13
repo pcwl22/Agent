@@ -7,14 +7,14 @@
     <div>
       <p class="eyebrow">Ready</p>
       <h2>选择一份合同开始审查</h2>
-      <p>结果将写入 PostgreSQL，可复核状态、追踪证据，并导出 PDF 报告。</p>
+      <p>结果将按当前后端存储配置保存，可审查状态、追踪证据，并导出 PDF 报告。</p>
     </div>
 
     <div class="action-grid">
       <label class="file-drop large">
-        <input type="file" accept=".pdf,.docx,.doc,.txt" @click="resetInput" @change="onFile" />
+        <input type="file" accept=".pdf,.docx,.txt" @click="resetInput" @change="onFile" />
         <strong>{{ selectedFileName }}</strong>
-        <span>支持 PDF、DOCX、DOC、TXT</span>
+        <span>支持 PDF、DOCX、TXT</span>
       </label>
 
       <section class="review-perspective-panel" aria-label="审查视角">
@@ -41,7 +41,6 @@
         <button class="primary-button" type="button" :disabled="!canReview || busy" @click="$emit('runReview')">同步审查</button>
         <button class="ghost-button" type="button" :disabled="!canReview || busy" @click="$emit('submitJob')">后台任务</button>
       </div>
-      <p class="model-note">当前模型：{{ modelLabel }}</p>
 
       <div v-if="job" class="job-card">
         <div>
@@ -49,8 +48,10 @@
           <span :class="['status-pill', job.status]">{{ job.status }}</span>
         </div>
         <small v-if="job.error">{{ job.error }}</small>
+        <small v-else-if="job.status === 'queued' || job.status === 'running'">任务状态会自动刷新，可继续停留在本页等待。</small>
         <div class="inline-actions">
-          <button class="text-button" @click="$emit('refreshJob')">刷新任务</button>
+          <button class="text-button" @click="$emit('refreshJob')">立即刷新</button>
+          <button v-if="job.status === 'dead_letter'" class="text-button" @click="$emit('retryJob')">重新入队</button>
           <button v-if="job.report_id" class="text-button" @click="$emit('openReport', job.report_id)">打开报告</button>
         </div>
       </div>
@@ -67,7 +68,6 @@ const props = defineProps<{
   canReview: boolean;
   busy: boolean;
   job: ReviewJob | null;
-  modelLabel: string;
   reviewPerspective: ReviewPerspective;
 }>();
 
@@ -77,6 +77,7 @@ const emit = defineEmits<{
   runReview: [];
   submitJob: [];
   refreshJob: [];
+  retryJob: [];
   openReport: [reportId: string];
 }>();
 

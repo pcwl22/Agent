@@ -21,7 +21,7 @@
         <button class="archive-open" @click="$emit('loadReport', item.report_id)">
           <strong>{{ item.contract_name }}</strong>
           <span>{{ item.contract_type }}</span>
-          <small>{{ item.total_findings }} 项 / 高危 {{ item.high }} / {{ formatDate(item.created_at) }}</small>
+          <small>{{ item.total_findings }} 项 / 高危 {{ item.high }} / {{ formatDate(item.created_at, "short") }}</small>
         </button>
         <button class="text-button danger-link" title="删除历史报告" @click="confirmDelete(item)">
           删除
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatDate } from "../utils";
 import type { ReportListItem } from "../types";
 
 defineProps<{
@@ -50,11 +51,5 @@ const emit = defineEmits<{
 function confirmDelete(item: ReportListItem) {
   const ok = window.confirm(`确认删除历史报告“${item.contract_name}”？删除后不能从归档列表恢复。`);
   if (ok) emit("deleteReport", item.report_id);
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
 }
 </script>

@@ -6,7 +6,7 @@ const initialSteps = [
   { key: "upload", label: "读取文件", done: false },
   { key: "parse", label: "解析条款", done: false },
   { key: "rules", label: "规则检测", done: false },
-  { key: "span", label: "模型抽取", done: false },
+  { key: "llm", label: "AI 初审", done: false },
   { key: "report", label: "生成报告", done: false },
 ];
 
@@ -36,7 +36,7 @@ export function useReviewProgress() {
     setProgress("upload", 8, mode === "job" ? "正在提交后台审查任务" : "正在上传合同");
     progressTimers.push(window.setTimeout(() => setProgress("parse", 26, "正在解析合同条款"), 350));
     progressTimers.push(window.setTimeout(() => setProgress("rules", 48, "正在执行规则检测"), 900));
-    progressTimers.push(window.setTimeout(() => setProgress("span", 72, "正在抽取模型证据"), 1500));
+    progressTimers.push(window.setTimeout(() => setProgress("llm", 72, "正在执行 AI 初审"), 1500));
     progressTimers.push(window.setTimeout(() => setProgress("report", 88, "正在生成审查报告"), 2400));
   }
 
@@ -61,7 +61,9 @@ export function useReviewProgress() {
       percent: 100,
       steps: reviewProgress.value.steps.map((step) => ({ ...step, done: true })),
     };
-    window.setTimeout(resetProgress, 1200);
+    // 收尾 timer 必须登记:否则 1.2s 内发起下一次审查时,旧 timer 不会被
+    // startReviewProgress 清掉,会把新进度条清零;组件卸载时也无法回收。
+    progressTimers.push(window.setTimeout(resetProgress, 1200));
   }
 
   function clearProgressTimers() {
@@ -83,5 +85,5 @@ export function useReviewProgress() {
 }
 
 function progressOrder(key: string): number {
-  return ["upload", "parse", "rules", "span", "report"].indexOf(key);
+  return ["upload", "parse", "rules", "llm", "report"].indexOf(key);
 }

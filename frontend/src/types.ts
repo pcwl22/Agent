@@ -5,7 +5,7 @@
 
 export type RiskLevel = "high" | "medium" | "low" | "info";
 export type ReviewStatus = "pending" | "confirmed" | "dismissed" | "resolved";
-export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "dead_letter";
 export type ReviewPerspective = "neutral" | "party_a" | "party_b";
 export type SidebarMenuKey =
   | "workbench"
@@ -16,22 +16,128 @@ export type SidebarMenuKey =
   | "rules-real-samples"
   | "rules-feedback"
   | "rules-coverage"
-  | "rules-span"
   | "rules-evaluation"
+  | "iterations"
   | "settings";
-export type ReviewModelMode = "standard" | "span";
 
 export interface HealthResponse {
   status: string;
   llm_enabled: boolean;
-  span_extraction_available: boolean;
-  span_extraction_default_enabled: boolean;
-  span_extraction_provider: string;
-  span_extraction_local_model: string;
-  span_extraction_status: string;
-  span_extraction_error: string;
   auth_enabled: boolean;
   persistent_store: string;
+  iteration_auto_promote_enabled: boolean;
+  rule_count: number;
+  rules_ready: boolean;
+}
+
+export interface FrontendCapabilities {
+  evaluation_verify: boolean;
+  rules_read: boolean;
+  rules_test: boolean;
+  rules_break_glass: boolean;
+  rules_version_write: boolean;
+  iteration_evaluate: boolean;
+  iteration_deploy: boolean;
+  iteration_approve: boolean;
+  iteration_rollback: boolean;
+}
+
+export interface AuthMeResponse {
+  schema_version: number;
+  actor_id: string;
+  tenant_id: string;
+  credential_id: string;
+  auth_method: string;
+  local_development: boolean;
+  roles: string[];
+  scopes: string[];
+  capabilities: FrontendCapabilities;
+}
+
+export type IterationMode = "shadow" | "manual" | "auto";
+export type IterationStatus =
+  | "pending"
+  | "evaluating"
+  | "evaluated"
+  | "awaiting_approval"
+  | "blocked"
+  | "promoted"
+  | "rolled_back"
+  | "failed";
+
+export interface IterationMetrics {
+  cases: number;
+  passed: number;
+  failed: number;
+  average_recall: number;
+  missed: number;
+  violations: number;
+  unexpected: number;
+}
+
+export interface IterationQualityGate {
+  name: string;
+  observed: number;
+  threshold: number;
+  passed: boolean;
+}
+
+export interface IterationQualityResult {
+  passed: boolean;
+  policy: Record<string, number>;
+  gates: IterationQualityGate[];
+}
+
+export interface IterationDatasetCounts {
+  builtin_included: number;
+  real_observed: number;
+  real_included: number;
+  real_excluded: number;
+  total_included: number;
+}
+
+export interface IterationDatasetIdentity {
+  schema: string;
+  counts: IterationDatasetCounts;
+  excluded_by_reason: Record<string, number>;
+  candidate_evidence_sha256: string;
+  real_sample_root_sha256: string;
+  included_fingerprint_sha256: string;
+  dataset_root_sha256: string;
+}
+
+export interface IterationEvent {
+  id: number;
+  event_type: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface IterationRun {
+  iteration_id: string;
+  candidate_id: string;
+  mode: IterationMode;
+  status: IterationStatus;
+  baseline_revision: number;
+  baseline_version_id?: string | null;
+  target_version_id?: string | null;
+  approved_by?: string | null;
+  rollback_actor?: string | null;
+  rollback_reason?: string | null;
+  policy: Record<string, number>;
+  result: {
+    baseline?: IterationMetrics;
+    candidate?: IterationMetrics;
+    quality_gate?: IterationQualityResult;
+    artifact_sha256?: string;
+    evaluation_dataset_sha256?: string;
+    dataset_identity?: IterationDatasetIdentity;
+    updated_rule?: Record<string, unknown>;
+    error_code?: string;
+  };
+  events?: IterationEvent[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ReportListItem {
@@ -89,12 +195,40 @@ export interface ManualFindingPayload {
   review_status?: ReviewStatus;
 }
 
+export interface ReportModificationHistoryItem {
+  clause_id: string;
+  old_text: string;
+  new_text: string;
+  revision: number;
+  updated_at: string;
+}
+
 export interface ReviewReport {
   report_id: string;
+  schema_version: string;
+  revision: number;
   contract_name: string;
   contract_type: string;
   review_perspective: ReviewPerspective;
   created_at: string;
+  source_sha256: string;
+  current_text_sha256: string;
+  updated_at: string;
+  modification_history: ReportModificationHistoryItem[];
+  parser_version: string;
+  rule_version: string;
+  rule_revision: number | null;
+  rule_artifact_sha256: string;
+  rule_artifact_status: string;
+  rule_artifact_key_id: string;
+  llm_provider: string;
+  llm_model: string;
+  prompt_version: string;
+  llm_stats: Record<string, unknown>;
+  pipeline_status: "complete" | "degraded" | "failed" | "legacy_unknown";
+  degraded_steps: string[];
+  error_codes: string[];
+  rule_engine_executed: boolean;
   full_text: string;
   clauses: Clause[];
   findings: Finding[];
@@ -108,6 +242,8 @@ export interface ReviewReport {
   trace: Array<{
     step: string;
     detail: string;
+    status: string;
+    error_code?: string | null;
     duration_ms?: number | null;
     timestamp: string;
   }>;
@@ -120,6 +256,15 @@ export interface ReviewJob {
   review_perspective: ReviewPerspective;
   report_id?: string | null;
   error?: string | null;
+  attempts: number;
+  max_attempts: number;
+  next_run_at?: string | null;
+  last_error_code?: string | null;
+  last_error_at?: string | null;
+  dead_lettered_at?: string | null;
+  lease_owner?: string | null;
+  lease_expires_at?: string | null;
+  heartbeat_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -216,10 +361,6 @@ export interface EvaluationSummary {
   violations: number;
   unexpected: number;
   results: EvaluationCaseResult[];
-  cuad_available: boolean;
-  cuad_documents: number;
-  cuad_qas: number;
-  cuad_answers: number;
   trend: EvaluationTrendItem[];
 }
 
@@ -230,6 +371,22 @@ export interface RealSample {
   redacted_text: string;
   expected_rule_ids: string[];
   must_not_hit: string[];
+  example_fingerprints: string[];
+  source_refs: string[];
+  provenance_schema: "real-sample-provenance/v1";
+  provenance_version: number;
+  split: "quarantine" | "train" | "validation" | "holdout";
+  label_provenance: {
+    policy: "unlabeled" | "partial" | "complete";
+    status: "unlabeled" | "provisional" | "verified";
+    source: "manual" | "feedback" | "legacy_unknown";
+    derived_from_prediction: boolean | null;
+    label_fingerprint: string;
+    labeled_by: string | null;
+    labeled_at: string | null;
+    verified_by: string | null;
+    verified_at: string | null;
+  };
   created_at: string;
 }
 
@@ -244,6 +401,8 @@ export interface FeedbackSummary {
   span_confirmed: number;
   span_dismissed: number;
   span_average_confidence: number;
+  rule_total: number;
+  rule_pending: number;
   rule_confirmed: number;
   rule_dismissed: number;
 }
@@ -254,7 +413,6 @@ export interface RuleImprovementItem {
   total: number;
   confirmed: number;
   dismissed: number;
-  resolved: number;
   pending: number;
   confirmed_rate: number;
   dismissed_rate: number;
@@ -271,7 +429,12 @@ export interface RuleCandidateItem {
   priority: RuleImprovementItem["priority"];
   recommendation: string;
   examples: string[];
+  example_fingerprints: string[];
+  source_refs: string[];
   status: "open" | "accepted" | "rejected";
+  source: "manual" | "autonomous";
+  fingerprint?: string | null;
+  created_by?: string | null;
   created_at: string;
 }
 
@@ -288,4 +451,5 @@ export interface SecurityPolicy {
   data_redaction: string;
   retention_policy: string;
   audit_logging: string;
+  external_llm_processing: string;
 }

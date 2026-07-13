@@ -16,6 +16,25 @@ export function authHeaders(apiKey: string): Record<string, string> {
   return apiKey ? { "X-API-Key": apiKey } : {};
 }
 
+/**
+ * Shared date formatter (zh-CN locale). Unparseable values fall back to the
+ * raw input instead of "Invalid Date". `style: "short"` renders MM/DD only.
+ */
+export function formatDate(value: string, style: "full" | "short" = "full"): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  if (style === "short") return date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+export function formatPercent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+export function formatMetric(value: number, percent = false): string {
+  return percent ? `${(value * 100).toFixed(2)}%` : String(value);
+}
+
 export function filterFindings(
   findings: Finding[],
   riskLevels: Set<RiskLevel> | null,
@@ -28,7 +47,13 @@ export function filterFindings(
       return true;
     })
     .slice()
-    .sort((a, b) => (riskWeight[b.risk_level] ?? -1) - (riskWeight[a.risk_level] ?? -1));
+    .sort((a, b) => {
+      const riskDelta = (riskWeight[b.risk_level] ?? -1) - (riskWeight[a.risk_level] ?? -1);
+      if (riskDelta) return riskDelta;
+      if (a.clause_id && !b.clause_id) return -1;
+      if (!a.clause_id && b.clause_id) return 1;
+      return 0;
+    });
 }
 
 export function isClauseAnchoredFinding(finding: Finding): boolean {

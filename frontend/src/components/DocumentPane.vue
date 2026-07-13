@@ -45,6 +45,7 @@
             <div class="clause-rule-head">
               <span :class="['risk-dot', finding.risk_level]"></span>
               <strong>{{ finding.title }}</strong>
+              <span :class="['status-chip', finding.review_status]">{{ statusLabel[finding.review_status] }}</span>
               <span :class="['risk-chip', finding.risk_level]">{{ riskLabel[finding.risk_level] }}</span>
               <span class="source-chip">{{ sourceText(finding.evidence.source_type) }}</span>
             </div>
@@ -71,6 +72,41 @@
                 <span v-if="finding.evidence.rule_id">规则：{{ finding.evidence.rule_id }}</span>
               </div>
             </section>
+            <div v-if="editingFindingId === finding.id" class="clause-edit-panel" @click.stop>
+              <label>
+                修改合同内容
+                <textarea v-model="draftText" rows="8"></textarea>
+              </label>
+              <div class="inline-actions">
+                <button class="primary-button" type="button" :disabled="!draftText.trim()" @click="saveClauseEdit(finding)">
+                  保存修改
+                </button>
+                <button class="ghost-button" type="button" @click="cancelEdit">取消</button>
+              </div>
+            </div>
+            <div class="review-actions">
+              <button
+                type="button"
+                :class="{ active: editingFindingId === finding.id || finding.review_status === 'resolved' }"
+                @click.stop="startEdit(finding)"
+              >
+                修改
+              </button>
+              <button
+                type="button"
+                :class="{ active: finding.review_status === 'confirmed' }"
+                @click.stop="setFindingStatus(finding, 'confirmed')"
+              >
+                确认
+              </button>
+              <button
+                type="button"
+                :class="{ active: finding.review_status === 'dismissed' }"
+                @click.stop="setFindingStatus(finding, 'dismissed')"
+              >
+                误报
+              </button>
+            </div>
           </article>
         </details>
       </section>
@@ -80,22 +116,28 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { riskLabel } from "../labels";
+import { riskLabel, sourceText, statusLabel } from "../labels";
 import { isClauseAnchoredFinding } from "../utils";
-import type { Finding, ReviewReport, RiskLevel } from "../types";
+import type { Finding, ReviewReport, ReviewStatus, RiskLevel } from "../types";
 
 const props = defineProps<{
   report: ReviewReport;
   clauseRisk: Record<string, RiskLevel>;
   activeFindingId: string | null;
   focusToken: number;
+  riskFilter: RiskLevel | "all";
+  statusFilter: ReviewStatus | "all";
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   selectFinding: [findingId: string];
+  setStatus: [findingId: string, status: ReviewStatus];
+  modifyClause: [findingId: string, clauseId: string, text: string];
 }>();
 
 const clauseRefs = ref<Record<string, Element>>({});
+const editingFindingId = ref<string | null>(null);
+const draftText = ref("");
 const activeFinding = computed<Finding | null>(
   () => props.report.findings.find((finding) => finding.id === props.activeFindingId) ?? null,
 );
@@ -104,24 +146,39 @@ const clauseFindings = computed<Record<string, Finding[]>>(() => {
   const grouped: Record<string, Finding[]> = {};
   for (const finding of props.report.findings) {
     if (!isClauseAnchoredFinding(finding) || !finding.clause_id) continue;
+    if (props.riskFilter !== "all" && finding.risk_level !== props.riskFilter) continue;
+    if (props.statusFilter !== "all" && finding.review_status !== props.statusFilter) continue;
     (grouped[finding.clause_id] ??= []).push(finding);
   }
   return grouped;
 });
 
-function sourceText(sourceType: string): string {
-  const labels: Record<string, string> = {
-    rule: "规则命中",
-    llm: "AI 判断",
-    span: "Span 证据",
-    hybrid: "规则+AI",
-  };
-  return labels[sourceType] ?? sourceType;
-}
-
 function rewriteSuggestion(finding: Finding): string {
   const value = finding.metadata?.rewrite_suggestion;
   return typeof value === "string" ? value : "";
+}
+
+function startEdit(finding: Finding) {
+  const clause = finding.clause_id ? props.report.clauses.find((item) => item.id === finding.clause_id) : null;
+  editingFindingId.value = finding.id;
+  draftText.value = clause?.text || rewriteSuggestion(finding) || finding.suggestion || finding.evidence.quote || "";
+  emit("selectFinding", finding.id);
+}
+
+function cancelEdit() {
+  editingFindingId.value = null;
+  draftText.value = "";
+}
+
+function setFindingStatus(finding: Finding, status: ReviewStatus) {
+  emit("selectFinding", finding.id);
+  emit("setStatus", finding.id, status);
+}
+
+function saveClauseEdit(finding: Finding) {
+  if (!draftText.value.trim()) return;
+  emit("modifyClause", finding.id, finding.clause_id ?? "__append__", draftText.value);
+  cancelEdit();
 }
 
 function setClauseRef(clauseId: string, el: Element | { $el?: Element } | null) {

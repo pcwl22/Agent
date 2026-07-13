@@ -8,7 +8,7 @@
       <div class="brand-mark">审</div>
       <div>
         <h1>合同智能审查</h1>
-        <p>规则引擎 · AI 初审 · 人工复核工作台</p>
+        <p>规则引擎 · AI 初审 · 人工审查工作台</p>
       </div>
     </section>
 

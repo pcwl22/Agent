@@ -9,7 +9,7 @@
         <h3>审查发现</h3>
         <p>{{ findings.length }} / {{ totalFindings }} 项正在显示</p>
       </div>
-      <span>人工复核</span>
+      <span>人工审查</span>
     </div>
 
     <div class="filters">
@@ -22,14 +22,15 @@
         </select>
       </div>
       <div class="filter-field">
-        <label for="finding-status-filter">复核状态</label>
-        <select id="finding-status-filter" aria-label="复核状态" :value="statusFilter" @change="onStatusFilterChange">
+        <label for="finding-status-filter">审查状态</label>
+        <select id="finding-status-filter" aria-label="审查状态" :value="statusFilter" @change="onStatusFilterChange">
           <option v-for="option in statusOptions" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>
       </div>
     </div>
+    <p class="filter-hint">风险等级和审查状态会同时筛选右侧补充发现与左侧原文下方的审查发现。</p>
 
     <details class="manual-finding-panel">
       <summary>
@@ -81,11 +82,12 @@
             </select>
           </label>
           <label>
-            复核状态
+            审查状态
             <select v-model="manualStatus">
-              <option value="confirmed">确认风险</option>
-              <option value="pending">待复核</option>
-              <option value="resolved">已处理</option>
+              <option value="confirmed">确认</option>
+              <option value="pending">待审查</option>
+              <option value="resolved">修改</option>
+              <option value="dismissed">误报</option>
             </select>
           </label>
         </div>
@@ -177,13 +179,26 @@
           </div>
 
           <div class="review-actions">
-            <button type="button" @click.stop="selectFinding(finding.id)">定位原文</button>
-            <button @click.stop="startEdit(finding)">修改</button>
-            <button @click.stop="$emit('setStatus', finding.id, 'confirmed')">确认风险</button>
-            <button @click.stop="$emit('setStatus', finding.id, 'resolved')">已处理</button>
-            <button @click.stop="$emit('setStatus', finding.id, 'dismissed')">忽略误报</button>
-            <button v-if="finding.review_status !== 'pending'" @click.stop="$emit('setStatus', finding.id, 'pending')">
-              重置复核
+            <button
+              type="button"
+              :class="{ active: editingFindingId === finding.id || finding.review_status === 'resolved' }"
+              @click.stop="startEdit(finding)"
+            >
+              修改
+            </button>
+            <button
+              type="button"
+              :class="{ active: finding.review_status === 'confirmed' }"
+              @click.stop="setFindingStatus(finding, 'confirmed')"
+            >
+              确认
+            </button>
+            <button
+              type="button"
+              :class="{ active: finding.review_status === 'dismissed' }"
+              @click.stop="setFindingStatus(finding, 'dismissed')"
+            >
+              误报
             </button>
           </div>
         </div>
@@ -196,7 +211,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { riskLabel, riskOptions, statusLabel, statusOptions } from "../labels";
+import { riskLabel, riskOptions, sourceText, statusLabel, statusOptions } from "../labels";
 import type { Clause, Finding, ManualFindingPayload, ReviewStatus, RiskLevel } from "../types";
 
 const props = defineProps<{
@@ -258,6 +273,11 @@ function cancelEdit() {
   draftText.value = "";
 }
 
+function setFindingStatus(finding: Finding, status: ReviewStatus) {
+  emit("selectFinding", finding.id);
+  emit("setStatus", finding.id, status);
+}
+
 function saveClauseEdit(finding: Finding) {
   if (!draftText.value.trim()) return;
   emit("modifyClause", finding.id, finding.clause_id ?? "__append__", draftText.value);
@@ -299,17 +319,6 @@ function shortClauseText(clauseId: string | null | undefined): string {
   return clauseId ? `条款 ${clauseId}` : "未关联条款";
 }
 
-function sourceText(sourceType: string): string {
-  const labels: Record<string, string> = {
-    rule: "规则命中",
-    llm: "AI 判断",
-    span: "Span 证据",
-    hybrid: "规则+AI",
-    manual: "人工补充",
-  };
-  return labels[sourceType] ?? sourceType;
-}
-
 function findingTypeText(type: string): string {
   const labels: Record<string, string> = {
     risky_clause: "风险条款",
@@ -329,6 +338,9 @@ function rewriteSuggestion(finding: Finding): string {
 
 function aggregatedFindings(finding: Finding): Array<Record<string, string>> {
   const value = finding.metadata?.aggregated_findings;
-  return Array.isArray(value) ? value.filter((item): item is Record<string, string> => typeof item === "object") : [];
+  // typeof null === "object",必须显式排除 null,否则模板访问 item.title 会崩溃且无兜底。
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, string> => item !== null && typeof item === "object")
+    : [];
 }
 </script>

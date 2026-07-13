@@ -12,11 +12,31 @@ export const riskLabel: Record<RiskLevel, string> = {
   info: "提示",
 };
 
+/**
+ * riskLabel lookup for loosely typed risk values (e.g. RuleItem.risk_level is a
+ * plain string from the backend); unknown values fall back to the raw value.
+ */
+export function riskText(value: string): string {
+  return (riskLabel as Record<string, string>)[value] ?? value;
+}
+
+const sourceLabel: Record<string, string> = {
+  rule: "规则命中",
+  llm: "AI 判断",
+  span: "Span 证据",
+  hybrid: "规则+AI",
+  manual: "人工补充",
+};
+
+export function sourceText(sourceType: string): string {
+  return sourceLabel[sourceType] ?? sourceType;
+}
+
 export const statusLabel: Record<ReviewStatus, string> = {
-  pending: "待复核",
-  confirmed: "确认风险",
-  dismissed: "误报忽略",
-  resolved: "已处理",
+  pending: "待审查",
+  confirmed: "确认",
+  dismissed: "误报",
+  resolved: "修改",
 };
 
 export const riskOptions: Array<{ label: string; value: RiskLevel | "all" }> = [

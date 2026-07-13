@@ -49,7 +49,7 @@ const primaryItems: NavItem[] = [
   { label: "真实样本验证", value: "rules-real-samples" },
   { label: "人工反馈沉淀", value: "rules-feedback" },
   { label: "覆盖矩阵", value: "rules-coverage" },
-  { label: "Span 抽取模型", value: "rules-span" },
   { label: "评估仪表盘", value: "rules-evaluation" },
+  { label: "迭代控制台", value: "iterations" },
 ];
 </script>

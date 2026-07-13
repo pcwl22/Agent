@@ -105,8 +105,6 @@ describe("rule display helpers", () => {
     expect(ruleBelongsToContractType(rule({ contract_types: ["lease"] }), "general_commercial")).toBe(false);
     expect(ruleBelongsToContractType(rule({ contract_types: ["lease"] }), "labor")).toBe(false);
     expect(ruleBelongsToContractType(rule({ contract_types: ["lease"], exclude_contract_types: ["lease"] }), "lease")).toBe(false);
-    expect(ruleBelongsToContractType(rule({ contract_types: ["cuad"], language: "en" }), "cuad")).toBe(true);
-    expect(ruleBelongsToContractType(rule({ contract_types: ["cuad"], language: "en" }), "lease")).toBe(false);
     expect(ruleBelongsToContractType(rule({ contract_types: ["lease"] }), "all")).toBe(true);
   });
 });
@@ -124,6 +122,7 @@ describe("ApiClient", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("http://api/report/rpt-1", {
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -141,6 +140,37 @@ describe("ApiClient", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://api/evaluation/real-samples/real-1", {
       method: "DELETE",
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("loads evaluation summary without recording and resets evaluation runs", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ cases: 0, trend: [] }),
+      text: async () => "",
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new ApiClient("http://api/", "secret");
+    await client.evaluationSummary();
+    await client.createEvaluationRun();
+    await client.resetEvaluationRuns();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://api/evaluation/summary", {
+      headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "http://api/evaluation/runs", {
+      method: "POST",
+      headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "http://api/evaluation/runs", {
+      method: "DELETE",
+      headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -177,6 +207,7 @@ describe("ApiClient", () => {
         quote: "原文",
         review_status: "confirmed",
       }),
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -196,11 +227,13 @@ describe("ApiClient", () => {
       method: "POST",
       headers: { "X-API-Key": "secret", "Content-Type": "application/json" },
       body: JSON.stringify({}),
+      signal: expect.any(AbortSignal),
     });
     expect(fetchMock).toHaveBeenNthCalledWith(2, "http://api/feedback/rule-improvements/R-TEST/rule-candidate", {
       method: "POST",
       headers: { "X-API-Key": "secret", "Content-Type": "application/json" },
       body: JSON.stringify({}),
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -232,11 +265,12 @@ describe("ApiClient", () => {
     expect(candidates).toEqual([{ candidate_id: "cand-1" }]);
     expect(fetchMock).toHaveBeenCalledWith("http://api/feedback/rule-candidates?status=open", {
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
 
-  it("accepts and rejects rule candidates", async () => {
+  it("does not expose legacy candidate acceptance and still rejects candidates", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => ({ message: "ok" }),
@@ -244,16 +278,13 @@ describe("ApiClient", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const client = new ApiClient("http://api/", "secret");
-    await client.acceptRuleCandidate("cand-1");
     await client.rejectRuleCandidate("cand-2");
 
-    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://api/feedback/rule-candidates/cand-1/accept", {
+    expect("acceptRuleCandidate" in client).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith("http://api/feedback/rule-candidates/cand-2/reject", {
       method: "POST",
       headers: { "X-API-Key": "secret" },
-    });
-    expect(fetchMock).toHaveBeenNthCalledWith(2, "http://api/feedback/rule-candidates/cand-2/reject", {
-      method: "POST",
-      headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -271,6 +302,7 @@ describe("ApiClient", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://api/rules/versions/rules-1", {
       method: "DELETE",
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -293,6 +325,7 @@ describe("ApiClient", () => {
     expect(diff.summary.added).toBe(1);
     expect(fetchMock).toHaveBeenCalledWith("http://api/rules/versions/latest-diff", {
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });
@@ -310,6 +343,7 @@ describe("ApiClient", () => {
     expect(fetchMock).toHaveBeenCalledWith("http://api/rules/R-TEST", {
       method: "DELETE",
       headers: { "X-API-Key": "secret" },
+      signal: expect.any(AbortSignal),
     });
     vi.unstubAllGlobals();
   });

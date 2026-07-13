@@ -33,7 +33,7 @@
       <div class="test-result-list">
         <article v-for="finding in ruleTestResults" :key="finding.id" class="test-result-card">
           <strong>{{ finding.title }}</strong>
-          <small>{{ riskText(finding.risk_level) }} / {{ ruleIdentifierText(finding.evidence.rule_id) }}</small>
+          <small>{{ riskLabel[finding.risk_level] }} / {{ ruleIdentifierText(finding.evidence.rule_id) }}</small>
           <p>{{ finding.detail }}</p>
         </article>
         <section v-if="!ruleTestResults.length" class="empty-results">暂无命中结果。</section>
@@ -43,9 +43,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { ApiClient } from "../api";
-import { riskText, ruleDisplayId } from "../ruleDisplay";
+import { computed, inject, ref, type ComputedRef } from "vue";
+import type { ApiClient } from "../api";
+import { riskLabel } from "../labels";
+import { ruleDisplayId } from "../ruleDisplay";
 import type { ContractTypeOption, Finding, RuleItem } from "../types";
 
 const props = defineProps<{
@@ -62,7 +63,8 @@ defineEmits<{
 const ruleTestContractType = ref("auto");
 const ruleTestText = ref("");
 const ruleTestResults = ref<Finding[]>([]);
-const client = computed(() => new ApiClient(props.apiBase, props.apiKey));
+// Shared ApiClient provided by App.vue; ComputedRef keeps apiBase/apiKey reactivity.
+const client = inject("apiClient") as ComputedRef<ApiClient>;
 const contractTypesWithoutAll = computed(() =>
   props.contractTypes.filter((option) => option.value !== "all"),
 );
