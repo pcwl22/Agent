@@ -1,338 +1,194 @@
 # 合同智能审查 Agent
 
-面向商务合同的本地/私有化初审工具。上传 PDF、DOCX、DOC 或 TXT 合同后，系统会解析正文、切分条款、执行规则库、可选调用 DeepSeek 语义审查与 CUAD Span 证据抽取，生成带依据、风险等级、原文定位、人工复核状态和 PDF 导出的审查报告。
-
-当前项目形态是 **FastAPI 后端 + Vue 3 前端**。旧 Streamlit 前端已移除，Vue 是唯一维护的前端。
+面向中文商务合同的本地/私有化初审与规则迭代工具。上传 PDF、DOCX 或 TXT 合同后，系统会解析正文、切分条款、识别合同类型，并按审查视角执行规则库与可选 LLM 语义审查，生成带原文定位、问题说明、处理建议、整改建议、依据和人工复核状态的审查报告。
 
 ## 核心能力
 
-- 文档解析：支持 PDF / DOCX / DOC / TXT，统一进入条款切分流水线。
-- 规则审查：YAML 规则库，支持关键词、正则、缺失条款、合同类型路由、排除条件和版本回滚。
-- 文本规范化：识别全角数字、中文数字、百分数、万分数、日期周期等真实合同写法。
-- 合同类型识别：根据文件名与正文关键词推断租赁、劳动、采购、销售、技术、担保等合同类型。
-- 审查视角：支持中立 / 甲方 / 乙方三种立场，同时作用于规则侧命中判断和 LLM 提示词。
-- LLM 审查：DeepSeek OpenAI-compatible API，结构化输出、pydantic 校验、失败重试、线程池并发审查条款。
-- Span 证据抽取：可选本地 CUAD 模型，用于定位价格限制、任意解除、最惠条款、竞业限制等证据片段。
-- 报告交付：风险汇总、原文高亮、发现列表、修改建议、人工复核状态、人工补充发现、条款在线修改、PDF 导出。
-- 人工反馈闭环：人工复核结果可汇总为规则优化队列，并一键沉淀为真实样本或待评审规则候选，采纳后写回运行时规则并保存可回滚版本。
-- 平台能力：API key 鉴权、PostgreSQL/JSON 持久化、后台审查任务、审计日志、历史报告、规则评估仪表盘。
+- 中文规则库管理：按语言、通用/专属和合同类型管理规则，支持启停、编辑、删除、版本保存、版本对比和回滚。
+- 甲乙方双视角：中立、甲方、乙方作为审查流程输入，影响规则命中、LLM 提示词、风险评分和整改建议文本。
+- 审查工作台：合同原文左侧展示，命中发现动态出现在对应条款下方并默认收起；未关联发现保留在右侧补充发现区域。
+- 人工复核闭环：支持确认、忽略、处理、修改合同条款、人工补充机器漏识别风险。
+- 受治理规则迭代：人工反馈可转为真实样本或规则候选；候选必须经过隔离评估、质量门禁、审批晋级或人工驳回，并支持事务化回滚。
+- 真实样本验证：登记脱敏合同片段，配置期望命中和禁止命中规则，实时观察召回、漏报和违规命中；规则选择器默认折叠，并支持按名称、标识、稳定 ID、依据和风险等级搜索。
+- 报告归档：进入归档页面时自动读取最新持久化报告，支持手动刷新、打开复核、PDF 导出和两步确认删除。
+- 覆盖矩阵：基于当前规则、真实样本和人工反馈动态计算风险主题覆盖状态。
+- 持久化：报告、后台任务、审计日志、评估样本、规则候选、迭代事件和规则运行时状态可落 PostgreSQL；无数据库时可使用本地 JSON 单进程审查模式，但不能执行治理迭代。
 
-## 运行流程
+## 审查流程
 
 ```text
-上传合同（选择审查视角：中立 / 甲方 / 乙方）
-  -> 解析文本
+上传合同
+  -> 文本解析
   -> 条款切分
   -> 合同类型识别
-  -> 规则引擎（按合同类型和审查视角命中）
-  -> LLM 并发逐条审查
-  -> 可选 Span 证据抽取
-  -> 去重合并
-  -> 风险汇总 + trace
-  -> 持久化报告 / 任务 / 审计日志
-  -> Vue 工作台展示、人工复核与 PDF 导出
-  -> 人工反馈沉淀为真实样本 / 规则候选 -> 采纳后写回规则并保存版本
+  -> 角色画像加载
+  -> 中文规则检测
+  -> LLM 语义审查
+  -> 去重合并与角色化评分
+  -> 报告持久化
+  -> 人工复核与规则迭代
 ```
-
-## 分层边界
-
-- API 层：`app/api.py` 只装配 FastAPI，具体接口放在 `app/routers/`；请求/响应结构集中在 `app/schemas.py`。
-- 依赖层：`app/dependencies.py` 提供 settings、store、agent 的注入入口，测试可用 dependency overrides 替换真实依赖。
-- 应用编排层：`app/agent.py` 串联解析、条款切分、规则、LLM、Span 抽取、合并和摘要，不承载规则展示或合同分类字典。
-- 领域分类层：`app/contract_taxonomy.py` 维护合同类型 code、中文标签、识别关键词和推断逻辑。
-- 规则执行层：`app/rule_engine.py` 只负责 YAML 加载、规则编译、匹配执行和运行时更新。
-- 规则元数据层：`app/rule_metadata.py` 负责规则库界面的展示 ID、语言分组和适用合同类型计算，避免 UI 展示逻辑混入匹配引擎。
-- 持久化层：`app/storage.py`、`app/postgres_store.py`、`app/rule_version_store.py` 分别处理报告/任务和规则版本数据。
-- 前端展示层：Vue 页面通过 `/contract-types` 读取后端合同类型 taxonomy；规则展示 helper、测试文本页和审查进度状态分别拆成独立模块。
 
 ## 项目结构
 
 ```text
 app/
-  api.py              FastAPI app 装配入口
-  routers/            按领域拆分的 API 路由
-    reports.py        上传审查、报告 CRUD、PDF、人工复核、条款修改
-    jobs.py           后台审查任务
-    rules.py          规则查看、编辑、版本、测试
-    evaluation.py     样本评估、真实样本、反馈汇总
-    system.py         health、安全策略、审计日志
-  schemas.py          API DTO / response schema
-  api_state.py        进程内 cache
-  api_helpers.py      store、audit、report/job helper
-  dependencies.py     store / agent / settings 注入工厂
-  agent.py            审查流水线编排
-  contract_taxonomy.py
-                      合同类型 taxonomy、中文标签和类型识别
-  parser.py           文件解析与条款切分
-  rule_engine.py      YAML 规则加载与确定性匹配
-  rule_metadata.py    规则展示 ID、语言和适用合同类型元数据
-  rule_version_store.py
-                      规则版本持久化与回滚
-  llm_reviewer.py     DeepSeek 结构化审查
-  cuad_span_extractor.py
-  storage.py          JSON store + InMemoryStore
-  postgres_store.py   PostgreSQL store
-  report_pdf.py       PDF 报告导出
-rules/                YAML 规则库
-samples/              合成评估样本
-eval/                 离线评估与冒烟脚本
-frontend/             Vue 3 + Vite 前端
-  src/ruleDisplay.ts  规则展示 ID、风险等级、语言和范围 helper
-  src/useReviewProgress.ts
-                      审查进度条状态 composable
-  src/components/RuleTestPage.vue
-                      测试文本页
-tests/                pytest 测试
-  fixtures/contracts/real/
-                      真实合同测试语料
-docs/                 规格和生产化说明
+  api.py                 FastAPI 入口和路由挂载
+  worker.py              持久化后台审查任务 worker 入口
+  routers/               reports / jobs / rules / evaluation / iterations / system 路由
+  services/              报告、规则、反馈与自主迭代用例层
+  agent.py               审查流程编排
+  rule_engine.py         规则加载、匹配、编辑和版本入口
+  rule_version_store.py  规则版本快照与差异
+  contract_taxonomy.py   中文合同类型 taxonomy 与识别
+  review_roles.py        中立/甲方/乙方角色画像
+  llm_reviewer.py        LLM 条款审查与并发调用
+frontend/
+  src/                   Vue 前端工作台
+rules/
+  general_commercial/    中文运行时规则库
+tests/
+  fixtures/contracts/real/ 真实中文合同样本
+docs/
+  production.md
+  spec_layered_decoupling.md
+  spec_frontend_navigation_and_real_sample_picker.md
 ```
 
-## 快速开始
+## 快速启动
 
-### 1. 安装后端依赖
-
-```bash
-conda create -n contract-agent python=3.12 -y
-conda activate contract-agent
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+npm.cmd install --prefix frontend
 ```
 
-也可以使用已有 Python 环境；测试环境当前在 Python 3.13 下通过。
+可复现部署(锁定到经过全量测试验证的精确版本):
 
-### 2. 配置环境变量
-
-```bash
-cp .env.example .env
+```powershell
+pip install -r requirements.lock.txt
 ```
 
-常用配置：
+启动后端：
 
-```env
-DEEPSEEK_API_KEY=sk-...
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
-
-APP_API_KEY=
-REPORT_STORE_DIR=data/reports
-DATABASE_URL=postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent
-
-LLM_MAX_RETRIES=2
-LLM_TIMEOUT=60
-LLM_MAX_CONCURRENCY=8
-
-SPAN_EXTRACTION_DEFAULT_ENABLED=true
-SPAN_EXTRACTION_PROVIDER=local
-SPAN_EXTRACTION_LOCAL_MODEL=akdeniz27/roberta-base-cuad
-SPAN_EXTRACTION_LOCAL_FILES_ONLY=true
-SPAN_EXTRACTION_DEVICE=auto
-```
-
-说明：
-
-- `APP_API_KEY` 留空时关闭鉴权；设置后，除 `/health` 外的业务接口需要 `X-API-Key` 或 `Authorization: Bearer ...`。
-- `DATABASE_URL` 为空时使用 `data/reports` 下的 JSON store；生产建议使用 PostgreSQL。
-- `SPAN_EXTRACTION_LOCAL_FILES_ONLY=true` 表示只使用本地 Hugging Face 缓存模型，不联网下载。
-
-### 3. 启动 PostgreSQL（可选但推荐）
-
-```bash
-docker compose up -d postgres
-```
-
-API 启动时会自动创建：
-
-- `reports`
-- `review_jobs`
-- `audit_logs`
-
-### 4. 启动后端
-
-```bash
+```powershell
 python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
 ```
 
-健康检查：
+启动前端：
 
-```bash
-curl http://127.0.0.1:18080/health
+```powershell
+npm.cmd run dev --prefix frontend -- --host 127.0.0.1 --port 5173
 ```
 
-### 5. 启动前端
+访问 `http://127.0.0.1:5173/`。
 
-```bash
-cd frontend
-npm install
-npm run dev
+## 常用配置
+
+```env
+DEEPSEEK_API_KEY=
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+LLM_MAX_CONCURRENCY=8
+LLM_CACHE_MAX_ENTRIES=1024
+AGENT_CACHE_MAX_TENANTS=128
+LLM_TENANT_POLICIES_JSON={}
+APP_ENVIRONMENT=development
+APP_API_KEY=
+APP_API_CREDENTIALS_JSON=[]
+CORS_ALLOW_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+TRUSTED_HOSTS=localhost,127.0.0.1,testserver
+MAX_UPLOAD_MB=10
+JOB_LEASE_SECONDS=300
+JOB_RUN_INLINE=true
+JOB_MAX_ATTEMPTS=3
+JOB_RETRY_BASE_SECONDS=5
+JOB_RETRY_MAX_SECONDS=300
+ITERATION_AUTO_PROMOTE_ENABLED=false
+DATABASE_POOL_MIN_SIZE=1
+DATABASE_POOL_MAX_SIZE=10
+DATABASE_URL=
+REPORT_STORE_DIR=data/reports
 ```
 
-打开 `http://127.0.0.1:5173`。首次进入后，在左侧系统设置中配置：
+未配置 `DEEPSEEK_API_KEY` 时，系统仍可运行中文规则审查。
+开发环境配置 API key 后默认允许外部模型处理原文；生产环境默认拒绝，必须在
+`LLM_TENANT_POLICIES_JSON` 中按租户显式设置 `allow_raw`。例如：
 
-- API：`http://127.0.0.1:18080`
-- API Key：与后端 `APP_API_KEY` 一致；后端未启用鉴权则留空。
-
-## 前端页面
-
-- 审查工作台：上传合同、选择审查视角（中立 / 甲方 / 乙方）、同步审查、提交后台审查、查看原文和发现，支持人工补充发现、修改复核状态、在线修改条款。
-- 报告归档：查看、打开、删除历史报告。
-- 规则库管理：查看、启停、编辑、删除、按合同类型分类规则，保存、回滚、删除规则版本，并高亮最新版本与上一版本的差异。
-- 测试文本：粘贴合同条款片段，自动识别或手动选择合同类型和审查视角，快速验证当前运行时规则命中情况。
-- 规则候选队列：查看人工反馈沉淀出的规则候选，采纳后写回运行时规则并保存版本，或直接驳回。
-- 真实样本验证：登记、编辑、删除脱敏真实合同片段，持续验证规则在真实场景里的稳定性。
-- 人工反馈沉淀：按人工复核状态汇总规则优化队列，一键沉淀为真实样本或规则候选。
-- 覆盖矩阵：按风险主题查看当前检测来源和下一步补强方向。
-- Span 抽取模型：查看当前 Span provider、模型和默认策略。
-- 评估仪表盘：查看合成样本、真实样本、CUAD 接入、规则召回和反馈统计。
-- 系统设置：配置 API、API key，查看 health 与安全策略。
-
-### 规则标识
-
-规则库管理界面和 `GET /rules` 响应区分 **可见规则标识** 和 **内部规则 ID**：
-
-- `/rules` 每条规则返回 `id`、`display_id`、`language`。`display_id` 只用于界面展示，`id` 是稳定的系统主键。
-- 中文规则只展示中文标识，例如 `无限连带责任表述`、`自动续约条款`。
-- 英文规则只展示英文标识，例如 `CUAD-DOCUMENT-NAME`、`CUAD-PARTIES`。
-- 后端 API、审计日志、评估样本和真实样本的 `expected_rule_ids` 仍使用稳定内部 ID，例如 `R-PATTERN-UNLIMITED-LIABILITY`、`R-CUAD-DOCUMENT-NAME`。
-- 前端在选择期望命中规则时展示 `display_id`，但提交给后端的仍是内部 `id`，避免破坏历史报告和评估数据。
-
-### 合同类型分类
-
-规则库支持按合同类型分类查看：
-
-- `GET /rules` 返回 `contract_types`、`exclude_contract_types` 和 `applicable_contract_types`。
-- `contract_types` 为空表示通用规则；存在值表示仅适用于这些合同类型。
-- `exclude_contract_types` 用于从通用规则中排除特定合同类型。
-- `applicable_contract_types` 是后端计算后的实际适用分类，前端规则库管理按该字段显示每个合同类型下会执行的规则数量。
-
-## 主要 API
-
-公开接口：
-
-- `GET /health`
-
-报告与审查：
-
-- `POST /review`
-- `POST /review-jobs`
-- `GET /review-jobs/{job_id}`
-- `GET /reports`
-- `GET /report/{report_id}`
-- `DELETE /report/{report_id}`
-- `GET /report/{report_id}/pdf`
-- `POST /report/{report_id}/findings`（人工补充发现）
-- `PATCH /report/{report_id}/finding/{finding_id}`（更新复核状态）
-- `PATCH /report/{report_id}/clause/{clause_id}`（在线修改条款）
-
-人工复核状态使用固定枚举：
-
-```json
-{
-  "status": "pending | confirmed | dismissed | resolved"
-}
+```env
+LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 ```
 
-- `pending`：待复核
-- `confirmed`：已确认属实
-- `dismissed`：已忽略 / 误报
-- `resolved`：已修改 / 已处理
+该策略只支持 `allow_raw` 和 `deny`，避免把不完整脱敏文本误当成原合同进行语义审查。
+`AGENT_CACHE_MAX_TENANTS` 限制单进程保留的非默认租户 Agent 数量，超过上限按 LRU 回收。
+本地开发默认使用 `JOB_RUN_INLINE=true`，由 API 进程的后台任务执行队列。生产部署推荐设置 `JOB_RUN_INLINE=false`，让 API 只持久化入队，并单独启动 worker：
 
-规则：
-
-- `GET /contract-types`
-- `GET /rules`
-- `PATCH /rules/{rule_id}`（运行时启停或编辑，不写回 YAML）
-- `DELETE /rules/{rule_id}`（删除运行时规则，不写回 YAML）
-- `POST /rules/test`
-- `GET /rules/versions`
-- `POST /rules/versions`
-- `GET /rules/versions/latest-diff`（最新版本与上一版本差异）
-- `DELETE /rules/versions/{version_id}`
-- `POST /rules/versions/{version_id}/rollback`
-
-评估与真实样本：
-
-- `GET /evaluation/summary`
-- `POST /evaluation/real-samples`
-- `GET /evaluation/real-samples`
-- `PATCH /evaluation/real-samples/{sample_id}`
-- `DELETE /evaluation/real-samples/{sample_id}`
-- `GET /evaluation/real-samples/summary`
-
-人工反馈与规则候选：
-
-- `GET /feedback/summary`
-- `GET /feedback/rule-improvements`
-- `POST /feedback/rule-improvements/{rule_id}/real-sample`（反馈转真实样本）
-- `POST /feedback/rule-improvements/{rule_id}/rule-candidate`（反馈转规则候选）
-- `GET /feedback/rule-candidates`（默认只返回 `open` 待评审队列）
-- `POST /feedback/rule-candidates/{candidate_id}/accept`（采纳并写回规则、保存版本）
-- `POST /feedback/rule-candidates/{candidate_id}/reject`
-
-系统：
-
-- `GET /security/policy`
-- `GET /audit-logs`
-
-## 验证
-
-后端测试：
-
-```bash
-python -m pytest
+```powershell
+python -m app.worker
 ```
 
-前端测试与构建：
+`WORKER_TENANT_IDS` 控制独立 worker 可轮询的租户，默认仅为 `default`；多个租户使用逗号
+分隔。`python -m app.worker --once` 可为每个配置租户领取并执行一批任务后退出；`--limit`
+是每租户单轮上限，`--poll-seconds` 控制轮询间隔。API 与 worker 必须连接同一 PostgreSQL
+存储，并能访问同一个 `REPORT_STORE_DIR/job_payloads/<tenant_id>` 任务载荷目录；旧版平铺
+载荷路径仍可读取。
 
-```bash
-cd frontend
-npm run test
-npm run build
+生产部署还必须设置 `APP_ENVIRONMENT=production`、非空 `APP_API_KEY`、明确的 `CORS_ALLOW_ORIGINS` 和 `TRUSTED_HOSTS`；完整说明见 `docs/production.md`。
+
+## 可靠性与安全约定
+
+- 后台任务领取后带有 worker 所有权和租约。可重试异常按指数退避重新排队，达到最大次数后进入 dead_letter；死信任务可人工重新入队。创建任务支持 Idempotency-Key，网络超时后重复提交不会创建重复任务。
+- PostgreSQL schema 由 Alembic 管理。部署或升级代码后先执行 python -m alembic upgrade head；应用使用有上限的连接池并拒绝未迁移的 schema。
+- 上传只接受 PDF、DOCX 和 TXT，并按 `MAX_UPLOAD_MB` 以 1 MiB 分块限流；PDF/DOCX 会校验实际文件签名，DOCX 还会校验必要 ZIP 条目和解压体积，明显二进制 TXT 会被拒绝。
+- 新报告使用 schema `1.3`，同时保留不可变内容哈希、规则执行 snapshot/revision/artifact 身份以及机器可判定的流水线完整性。加载旧报告时继续兼容 schema `1.1/1.2`，并将无法证明执行完整性的历史结果标记为 `legacy_unknown`。
+- 前端 API Key 仅保存在当前标签页会话的 `sessionStorage` 中，关闭标签页后失效；升级时会删除旧版写入 `localStorage` 的 API Key。
+- 前端全局错误受导航作用域保护：切换菜单会清除当前错误，旧页面迟到的异步失败不会覆盖新页面；进入报告归档时会自动刷新，重复点击当前归档菜单不会重复请求。
+- PDF 下载优先使用二进制端点；浏览器扩展拦截二进制响应时，前端自动回退到受同一 API Key 保护的 `/report/{report_id}/pdf-data` JSON/Base64 端点，并校验长度和 PDF 魔数后恢复 Blob。
+
+## 规则迭代建议流程
+
+1. 上传合同并选择审查视角。
+2. 人工审计审查发现，确认风险、忽略误报或标记已处理。
+3. 对机器漏识别风险使用“补充发现”登记。
+4. 将确认后的人工反馈转为真实样本或规则候选。
+5. 在真实样本验证中配置期望命中和禁止命中。
+6. 刷新覆盖矩阵，查看漏报、违规命中和高优先级主题。
+7. 在“迭代控制台”以 shadow 或 manual 模式创建迭代，查看基线/候选指标和逐项质量门禁。
+8. manual 迭代通过门禁后由有权限的审批者晋级；旧候选 accept 接口固定拒绝直接修改生产 runtime。
+9. 观察晋级版本；出现回归时从控制台生成新回滚版本并恢复基线快照。
+
+系统也可通过 `POST /iterations/autonomous-cycle` 从高优先级已裁决反馈生成去重候选并运行 shadow。auto 默认关闭；只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 才允许请求 auto。auto 会自动完成隔离评估，但仍须由不同于提议者的审批主体对评估 artifact 审批后才能晋级。
+
+## 测试
+
+```powershell
+python -m pytest -q
+npm.cmd run test --prefix frontend -- --run
+npm.cmd run build --prefix frontend
+python -m compileall app
 ```
 
-离线评估：
+浏览器用户模拟测试还应覆盖：
 
-```bash
-python -m eval.run_eval
-python -m eval.diagnose_rules
-```
+1. 后端新增报告后，从其他页面进入“报告归档”无需点击刷新即可看到最新数量。
+2. 在一个页面发起最终失败的异步请求后立即切页，新页面不出现旧请求的错误提示。
+3. “真实样本验证”初始不展开两组完整规则；输入搜索词后两组自动展开，并只显示匹配规则。
 
-CUAD 相关：
+使用 Codex Chrome 扩展自动化上传本地文件时，必须在扩展详情中启用
+`Allow access to file URLs`。未启用时文件选择器会被扩展拒绝，这不表示应用上传接口失败。
+同样，扩展可能以 `ERR_BLOCKED_BY_CLIENT` 阻止本地 PDF 导航或 Blob 下载；应同时验证
+`GET /report/{report_id}/pdf` 的 HTTP 状态、`Content-Type: application/pdf` 和响应字节，并在
+普通 Chrome 中完成人工下载复核。
 
-```bash
-python scripts/download_cuad.py
-python -m eval.cuad_eval data/external/cuad/CUADv1.json
-python -m eval.cuad_span_eval data/external/cuad/CUADv1.json --category "Price Restrictions" --limit 3
-```
+本地 maker-checker 可在 gitignored `.env` 中配置两个不同 actor 的
+`APP_API_CREDENTIALS_JSON` 凭证。当前合同驱动迭代示例见
+`docs/iteration_payment_penalty_20260711.md`；明文本地 Key 只保存在 `.env`，不得复制到提交、
+日志、规则 artifact 或审计详情。
 
-冒烟：
+## 当前产品边界
 
-```bash
-python -m eval.smoke_e2e
-python -m eval.smoke_llm
-```
-
-PostgreSQL 集成测试：
-
-```bash
-set TEST_DATABASE_URL=postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent
-python -m pytest tests/test_platform_upgrade.py -q
-```
-
-## 数据与安全
-
-- `data/reports/` 用于 JSON store，本地报告内容不应提交到版本库。
-- `tests/fixtures/contracts/real/` 包含真实合同测试语料，仅用于本地规则诊断和回归。
-- 登记真实评估样本时，系统会对手机号、邮箱、证件号、金额做基础脱敏。
-- 生产环境建议启用 `APP_API_KEY`、`DATABASE_URL`，并放在 HTTPS / 反向代理之后。
-- 当前不是多租户系统；企业级用户权限、审计后台、迁移脚本和分布式任务队列仍属于后续工作。
-
-## 技术栈
-
-- 后端：FastAPI、pydantic v2、pydantic-settings
-- 前端：Vue 3、Vite、TypeScript、Vitest
-- LLM：DeepSeek API（OpenAI SDK 兼容）
-- Span 模型：Transformers / Hugging Face，本地 CUAD 模型
-- 文档解析：pdfplumber、python-docx
-- 存储：PostgreSQL / JSON file store
-- PDF：reportlab
-- 测试：pytest、Vitest
+- 当前主线是中文合同规则审查与规则迭代。
+- 不维护英文确定性规则库。
+- 不接入外部英文合同数据集作为运行时能力。
+- API 中的历史 `span_extraction` 字段仅为兼容旧任务格式，后端不会执行外部证据抽取。
