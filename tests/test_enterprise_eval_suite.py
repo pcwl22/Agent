@@ -21,9 +21,9 @@ REQUIRED_CASE_FIELDS = {
     "labels",
 }
 RELEASE_ARTIFACT_SHA256 = {
-    "1.1.0": {
-        "regression": "057ebea3d6f008c145f2b67c9a6e526525c86735092d9a617b08052300e10374",
-        "smoke": "f7be1cc5be3bde214eb6b205a750f79c1ead3c0e41c96319ed8b3a27e22278ce",
+    "1.1.1": {
+        "regression": "0a5688d6a27c118c1257877e5c18e1edb8b5b07ee78c5339554865d382c8f4ac",
+        "smoke": "245adf4394823826cb4f459fbdeef1bf06d46ee90d622b1c357a22bbd2897631",
     }
 }
 
@@ -47,7 +47,7 @@ def test_enterprise_suite_manifest_and_artifacts_are_deterministic():
 
     assert manifest["schema_version"] == "contract-agent-eval-suite/v1"
     assert manifest["suite_id"] == "enterprise_v1"
-    assert manifest["version"] == "1.1.0"
+    assert manifest["version"] == "1.1.1"
     assert manifest["label_policies"]["complete"]["unlisted_rule_semantics"] == "negative"
     assert manifest["label_policies"]["partial"]["unlisted_rule_semantics"] == "unknown"
     assert manifest["label_policies"]["partial_unlabeled"]["label_status"] == "unlabeled"
@@ -76,6 +76,13 @@ def test_enterprise_suite_manifest_and_artifacts_are_deterministic():
         assert artifact["sha256"] == RELEASE_ARTIFACT_SHA256[manifest["version"]][
             artifact_name
         ]
+
+
+def test_repository_forces_byte_stable_line_endings_for_evaluation_sources():
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+
+    assert "* text=auto eol=lf" in attributes
+    assert "*.docx binary" in attributes
 
 
 def test_regression_cases_migrate_existing_complete_labels_without_relabeling():

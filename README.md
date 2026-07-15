@@ -123,6 +123,12 @@ Copy-Item .env.example .env
 python -m alembic upgrade head
 ```
 
+使用非 `default` 租户凭证前先幂等预置租户：
+
+```powershell
+python scripts/provision_tenant.py --tenant-id tenant-a --display-name "Tenant A"
+```
+
 3. 启动后端和前端：
 
 ```powershell
@@ -133,7 +139,9 @@ python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
 npm.cmd run dev --prefix frontend
 ```
 
-打开 `http://127.0.0.1:5173/`。后端健康检查为 `http://127.0.0.1:18080/health`，OpenAPI 文档为 `http://127.0.0.1:18080/docs`。
+打开 `http://127.0.0.1:5173/`。后端状态接口为 `http://127.0.0.1:18080/health`，
+容器存活和流量就绪探针分别为 `/health/live`、`/health/ready`，OpenAPI 文档为
+`http://127.0.0.1:18080/docs`。
 
 ## Docker Compose
 
@@ -151,6 +159,10 @@ docker compose up --build
 | `frontend` | `http://127.0.0.1:5173` | Nginx 托管 Vue，并代理 `/api` |
 | `backend` | `http://127.0.0.1:18080` | 自动执行 Alembic 迁移后启动 FastAPI |
 | `postgres` | `127.0.0.1:5432` | 默认只绑定回环地址 |
+
+三个服务的宿主机端口默认都只绑定 `127.0.0.1`。需要从其他主机访问时，应显式设置
+`FRONTEND_HOST_BIND`、`BACKEND_HOST_BIND` 或 `POSTGRES_HOST_BIND`，并同步配置认证、
+`TRUSTED_HOSTS`、CORS 和外围网络策略。
 
 生产建议让 API 只负责入队，由独立 worker 执行任务：
 
@@ -301,7 +313,10 @@ docker compose config --quiet
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-本次发布前已验证：后端完整 PostgreSQL 套件 `540 passed`，前端 `69 passed`，通用 Playwright `11 passed, 1 skipped`，真实双账号 maker-checker 流程 `1 passed`，企业评估 `70/70`，smoke `250/250`，npm audit 为 `0 vulnerabilities`，前后端 Docker 镜像均可构建。
+本次发布前已验证：后端完整 PostgreSQL 套件 `559 passed`，无数据库单元套件
+`499 passed, 60 skipped`，前端 `69 passed`，通用 Playwright `11 passed, 1 skipped`，真实
+双账号 maker-checker 流程 `1 passed`，企业评估 `70/70`，smoke `250/250`。Compose 配置、
+Python 编译和前端生产构建均通过。
 
 ## 安全与可靠性约定
 

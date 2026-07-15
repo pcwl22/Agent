@@ -43,6 +43,43 @@ def test_postgres_real_sample_crud(store):
     assert store.delete_real_sample(sample_id) is True
 
 
+def test_postgres_real_sample_create_rolls_back_when_atomic_audit_fails(
+    store, monkeypatch
+):
+    from app.postgres_store import AuditWriteError
+
+    sample_id = "real-postgres-audit-rollback"
+    store.delete_real_sample(sample_id)
+    monkeypatch.setattr(
+        store._evaluation_repository,
+        "_append_audit",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AuditWriteError("injected audit failure")
+        ),
+    )
+
+    with pytest.raises(AuditWriteError, match="injected audit failure"):
+        store.create_real_sample_with_audit(
+            {
+                "sample_id": sample_id,
+                "name": "must rollback",
+                "source_label": "integration",
+                "redacted_text": "甲方应付款。",
+                "expected_rule_ids": ["R-ONE"],
+                "must_not_hit": [],
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+            {
+                "action": "evaluation.real_sample.create",
+                "resource_type": "real_sample",
+                "resource_id": sample_id,
+                "detail": {},
+            },
+        )
+
+    assert all(item["sample_id"] != sample_id for item in store.list_real_samples())
+
+
 def test_postgres_real_sample_label_fingerprint_compare_and_set(store):
     sample_id = "real-postgres-label-cas"
     original_fingerprint = "1" * 64

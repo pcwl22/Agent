@@ -17,7 +17,7 @@ from app.logger import get_logger
 from app.models import AuditLogEntry, ReviewJob, ReviewReport
 from app.repositories.postgres_evaluation import PostgresEvaluationRepository
 from app.rule_artifacts import verify_rule_version_artifact
-from app.services.exceptions import ConflictError
+from app.services.exceptions import ConflictError, TenantNotProvisionedError
 
 logger = get_logger(__name__)
 
@@ -62,7 +62,10 @@ class PostgresStore:
             max_size=pool_max_size,
             timeout=pool_timeout,
         )
-        self._evaluation_repository = PostgresEvaluationRepository(self._connect)
+        self._evaluation_repository = PostgresEvaluationRepository(
+            self._connect,
+            self._append_audit_with_cursor,
+        )
         if validate_schema:
             try:
                 self._validate_schema()
@@ -94,14 +97,34 @@ class PostgresStore:
         """Return a tenant-bound view over this store's shared connection pool."""
         if self._pool is None:
             raise RuntimeError("PostgresStore is closed")
+        owner = self._pool_owner or self
+        owner._assert_tenant_exists(tenant_id)
         return type(self)(
             self.database_url,
             pool=self._pool,
             validate_schema=False,
             tenant_id=tenant_id,
             _owns_pool=False,
-            _pool_owner=self._pool_owner or self,
+            _pool_owner=owner,
         )
+
+    def _assert_tenant_exists(self, tenant_id: str) -> None:
+        normalized = tenant_id.strip() if isinstance(tenant_id, str) else ""
+        if not normalized:
+            raise TenantNotProvisionedError("当前凭证所属租户尚未初始化")
+        if self._pool is None:
+            raise RuntimeError("PostgresStore is closed")
+        with self._pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT EXISTS ("
+                    "SELECT 1 FROM tenants WHERE tenant_id = %s AND status = 'active'"
+                    ")",
+                    (normalized,),
+                )
+                row = cur.fetchone()
+        if not row or not row[0]:
+            raise TenantNotProvisionedError("当前凭证所属租户不存在或未启用")
 
     @contextmanager
     def _connect(self):
@@ -516,6 +539,22 @@ class PostgresStore:
                 )
                 return bool(cur.rowcount)
 
+    def delete_dead_letter_job_with_audit(
+        self,
+        job_id: str,
+        audit: dict[str, Any],
+    ) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
+                    (job_id,),
+                )
+                if not cur.rowcount:
+                    return False
+                self._append_audit_record_with_cursor(cur, audit)
+                return True
+
     def purge_expired_dead_letter_jobs(
         self,
         before: datetime,
@@ -642,12 +681,88 @@ class PostgresStore:
                 )
                 return int(cur.rowcount)
 
+    def create_job_with_audit(
+        self,
+        job: ReviewJob,
+        audit: dict[str, Any],
+    ) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO review_jobs (
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    """,
+                    (
+                        job.job_id,
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.created_at,
+                        job.updated_at,
+                    ),
+                )
+                self._append_audit_record_with_cursor(cur, audit)
+
     def create_job_idempotently(
         self,
         job: ReviewJob,
         key_hash: str,
         fingerprint: str,
         scope: str = "global",
+    ) -> tuple[ReviewJob, bool]:
+        return self._create_job_idempotently(
+            job,
+            key_hash,
+            fingerprint,
+            scope=scope,
+            audit=None,
+        )
+
+    def create_job_idempotently_with_audit(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        audit: dict[str, Any],
+        scope: str = "global",
+    ) -> tuple[ReviewJob, bool]:
+        return self._create_job_idempotently(
+            job,
+            key_hash,
+            fingerprint,
+            scope=scope,
+            audit=audit,
+        )
+
+    def _create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        *,
+        scope: str,
+        audit: dict[str, Any] | None,
     ) -> tuple[ReviewJob, bool]:
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -692,6 +807,8 @@ class PostgresStore:
                     ),
                 )
                 if cur.fetchone() is not None:
+                    if audit is not None:
+                        self._append_audit_record_with_cursor(cur, audit)
                     return job, True
                 cur.execute(
                     """
@@ -736,6 +853,39 @@ class PostgresStore:
                 )
                 row = cur.fetchone()
         return _job_from_row(row) if row else None
+
+    def requeue_job_with_audit(
+        self,
+        job_id: str,
+        additional_attempts: int,
+        audit: dict[str, Any],
+    ) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'queued',
+                        max_attempts = attempts + %s,
+                        next_run_at = now(),
+                        error = NULL,
+                        dead_lettered_at = NULL,
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE job_id = %s AND status = 'dead_letter'
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    (max(1, additional_attempts), job_id),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                self._append_audit_record_with_cursor(cur, audit)
+                return _job_from_row(row)
 
     def heartbeat_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> bool:
         """Renew a running job lease only while ``worker_id`` still owns it."""
@@ -814,6 +964,13 @@ class PostgresStore:
     def create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_real_sample(sample)
 
+    def create_real_sample_with_audit(
+        self,
+        sample: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> dict[str, Any]:
+        return self._evaluation_repository.create_real_sample_with_audit(sample, audit)
+
     def list_real_samples(self) -> list[dict[str, Any]]:
         return self._evaluation_repository.list_real_samples()
 
@@ -837,8 +994,30 @@ class PostgresStore:
             updates,
         )
 
+    def update_real_sample_with_audit(
+        self,
+        sample_id: str,
+        updates: dict[str, Any],
+        audit: dict[str, Any],
+        *,
+        expected_label_fingerprint: str | None = None,
+    ) -> dict[str, Any] | None:
+        return self._evaluation_repository.update_real_sample_with_audit(
+            sample_id,
+            updates,
+            audit,
+            expected_label_fingerprint=expected_label_fingerprint,
+        )
+
     def delete_real_sample(self, sample_id: str) -> bool:
         return self._evaluation_repository.delete_real_sample(sample_id)
+
+    def delete_real_sample_with_audit(
+        self,
+        sample_id: str,
+        audit: dict[str, Any],
+    ) -> bool:
+        return self._evaluation_repository.delete_real_sample_with_audit(sample_id, audit)
 
     def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_rule_candidate(candidate)
@@ -862,11 +1041,21 @@ class PostgresStore:
     def record_evaluation_run(self, run: dict[str, Any]) -> None:
         self._evaluation_repository.record_evaluation_run(run)
 
+    def record_evaluation_run_with_audit(
+        self,
+        run: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> None:
+        self._evaluation_repository.record_evaluation_run_with_audit(run, audit)
+
     def list_evaluation_runs(self, limit: int = 12) -> list[dict[str, Any]]:
         return self._evaluation_repository.list_evaluation_runs(limit)
 
     def reset_evaluation_runs(self) -> None:
         self._evaluation_repository.reset_evaluation_runs()
+
+    def reset_evaluation_runs_with_audit(self, audit: dict[str, Any]) -> None:
+        self._evaluation_repository.reset_evaluation_runs_with_audit(audit)
 
     # -- runtime rule state and immutable versions -- #
     def get_rule_runtime_revision(self, scope: str = "default") -> int | None:
@@ -2343,6 +2532,21 @@ class PostgresStore:
             raise AuditWriteError(
                 "关键审计日志写入失败，状态变更已回滚"
             ) from exc
+
+    def _append_audit_record_with_cursor(
+        self,
+        cur: Any,
+        audit: dict[str, Any],
+    ) -> Any:
+        return self._append_audit_with_cursor(
+            cur,
+            audit["action"],
+            audit["resource_type"],
+            audit["resource_id"],
+            audit.get("detail") or {},
+            actor_id=audit.get("actor_id"),
+            credential_id=audit.get("credential_id"),
+        )
 
     @staticmethod
     def _audit_entry_from_row(row: Any) -> AuditLogEntry:

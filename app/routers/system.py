@@ -3,19 +3,89 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api_helpers import store_name
 from app.auth import ActorContext, require_api_key, require_scopes
 from app.config import settings
 from app.contract_taxonomy import contract_type_options
-from app.dependencies import get_agent, get_store, get_tenant_store
+from app.dependencies import get_agent, get_agent_for_tenant, get_store, get_tenant_store
 from app.models import AuditLogEntry
-from app.schemas import ContractTypeOption, HealthResponse, SecurityPolicyResponse
+from app.schemas import (
+    ContractTypeOption,
+    HealthResponse,
+    LivenessResponse,
+    ReadinessResponse,
+    SecurityPolicyResponse,
+)
 from app.services import rules as rule_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
+
+
+@router.get("/health/live", response_model=LivenessResponse)
+def liveness() -> LivenessResponse:
+    """Process liveness only; never touches storage, rules, or external LLMs."""
+    return LivenessResponse()
+
+
+def _readiness_tenant_ids() -> list[str]:
+    credential_tenants = sorted({item.tenant_id for item in settings.api_credentials})
+    if credential_tenants:
+        return credential_tenants
+    return settings.worker_tenants or ["default"]
+
+
+@router.get("/health/ready", response_model=ReadinessResponse)
+def readiness(
+    response: Response,
+    root_store: Any = Depends(get_store),
+) -> ReadinessResponse:
+    """Check rule readiness for configured authenticated tenants without writes."""
+    tenant_ids = _readiness_tenant_ids()
+    ready = 0
+    rule_counts: list[int] = []
+    for tenant_id in tenant_ids:
+        for_tenant = getattr(root_store, "for_tenant", None)
+        if tenant_id != "default" and not callable(for_tenant):
+            rule_counts.append(0)
+            continue
+        try:
+            tenant_store = for_tenant(tenant_id) if callable(for_tenant) else root_store
+            agent = get_agent_for_tenant(tenant_id)
+            rule_service.sync_rule_state(
+                agent,
+                tenant_store,
+                allow_initialize=False,
+            )
+        except Exception:  # noqa: BLE001 - readiness must report 503, never leak backend errors
+            rule_counts.append(0)
+            continue
+        rules = agent.rule_engine.list_rules()
+        rule_counts.append(len(rules))
+        if any(rule.get("enabled", True) for rule in rules):
+            ready += 1
+    rules_ready = ready == len(tenant_ids)
+    if not rules_ready:
+        response.status_code = 503
+    return ReadinessResponse(
+        status="ok" if rules_ready else "degraded",
+        llm_enabled=(
+            bool(settings.deepseek_api_key)
+            and any(
+                settings.llm_policy_for_tenant(tenant_id) == "allow_raw"
+                for tenant_id in tenant_ids
+            )
+        ),
+        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
+        persistent_store=store_name(root_store),
+        iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        rule_count=min(rule_counts, default=0),
+        rules_ready=rules_ready,
+        checked_tenants=len(tenant_ids),
+        ready_tenants=ready,
+    )
 
 
 @router.get("/health", response_model=HealthResponse)

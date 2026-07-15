@@ -15,12 +15,13 @@ from collections import OrderedDict
 from threading import RLock
 from typing import Any, Optional
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 
 from app.agent import ContractReviewAgent
 from app.auth import ActorContext, get_actor_context
 from app.config import Settings, settings
 from app.storage import JsonReportStore
+from app.services.exceptions import TenantNotProvisionedError
 
 # 惰性构建的单例(首次访问时创建,避免导入期副作用)
 _store_singleton = None
@@ -75,7 +76,10 @@ def get_tenant_store(
     tenant_id = _authenticated_tenant_id(actor)
     for_tenant = getattr(root, "for_tenant", None)
     if callable(for_tenant):
-        return for_tenant(tenant_id)
+        try:
+            return for_tenant(tenant_id)
+        except TenantNotProvisionedError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
     return root
 
 

@@ -8,9 +8,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import evaluation
-from app.api_helpers import audit
+from app.api_helpers import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
+from app.postgres_store import AuditWriteError
 from app.routers.evaluation_support import (
     apply_real_sample_update,
     eligible_verified_real_samples,
@@ -67,18 +68,33 @@ def create_real_sample(
         ),
         created_at=labeled_at,
     )
-    if hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
-    else:
-        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
-    audit(
+    audit_entry = audit_record(
         "evaluation.real_sample.create",
         "real_sample",
         sample.sample_id,
         {"name": sample.name, "source_label": sample.source_label},
-        store=store,
         actor=actor_context,
     )
+    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    if callable(atomic_create):
+        try:
+            persisted = atomic_create(sample.model_dump(), audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        sample = RealSampleItem.model_validate(persisted)
+    elif hasattr(store, "create_real_sample"):
+        store.create_real_sample(sample.model_dump())
+    else:
+        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
+    if not callable(atomic_create):
+        audit(
+            "evaluation.real_sample.create",
+            "real_sample",
+            sample.sample_id,
+            {"name": sample.name, "source_label": sample.source_label},
+            store=store,
+            actor=actor_context,
+        )
     return sample
 
 
@@ -138,31 +154,52 @@ def update_real_sample(
                     "label_provenance": item.label_provenance.model_dump(),
                 }
             )
-        if governed_label_changed and hasattr(
+        audit_entry = audit_record(
+            "evaluation.real_sample.update",
+            "real_sample",
+            sample_id,
+            {"name": item.name, "source_label": item.source_label},
+            actor=actor_context,
+        )
+        atomic_update = getattr(store, "update_real_sample_with_audit", None)
+        if callable(atomic_update):
+            try:
+                persisted = atomic_update(
+                    sample_id,
+                    updates,
+                    audit_entry,
+                    expected_label_fingerprint=(
+                        expected_label_fingerprint if governed_label_changed else None
+                    ),
+                )
+            except AuditWriteError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+        elif governed_label_changed and hasattr(
             store, "update_real_sample_if_label_fingerprint"
         ):
             persisted = store.update_real_sample_if_label_fingerprint(
-                sample_id,
-                expected_label_fingerprint,
-                updates,
+                sample_id, expected_label_fingerprint, updates
             )
             if persisted is None:
                 raise HTTPException(status_code=409, detail="样本已被其他主体修改，请刷新后重试")
         else:
             persisted = store.update_real_sample(sample_id, updates)
         if persisted is None:
+            if governed_label_changed:
+                raise HTTPException(status_code=409, detail="样本已被其他主体修改，请刷新后重试")
             raise HTTPException(status_code=404, detail="真实样本不存在")
         item = RealSampleItem.model_validate(persisted)
     else:
         item = evaluation.mutate_real_samples(mutate)
-    audit(
-        "evaluation.real_sample.update",
-        "real_sample",
-        sample_id,
-        {"name": item.name, "source_label": item.source_label},
-        store=store,
-        actor=actor_context,
-    )
+    if not callable(getattr(store, "update_real_sample_with_audit", None)):
+        audit(
+            "evaluation.real_sample.update",
+            "real_sample",
+            sample_id,
+            {"name": item.name, "source_label": item.source_label},
+            store=store,
+            actor=actor_context,
+        )
     return item
 
 
@@ -215,7 +252,28 @@ def verify_real_sample(
         "split": item.split,
         "label_provenance": item.label_provenance.model_dump(),
     }
-    if hasattr(store, "update_real_sample_if_label_fingerprint"):
+    audit_entry = audit_record(
+        "evaluation.real_sample.verify",
+        "real_sample",
+        sample_id,
+        {"split": item.split, "label_policy": item.label_provenance.policy},
+        actor=actor_context,
+    )
+    atomic_update = getattr(store, "update_real_sample_with_audit", None)
+    if callable(atomic_update):
+        try:
+            persisted = atomic_update(
+                sample_id,
+                updates,
+                audit_entry,
+                expected_label_fingerprint=body.expected_label_fingerprint,
+            )
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if persisted is None:
+            raise HTTPException(status_code=409, detail="标签已变化，请刷新样本后重新验证")
+        item = RealSampleItem.model_validate(persisted)
+    elif hasattr(store, "update_real_sample_if_label_fingerprint"):
         persisted = store.update_real_sample_if_label_fingerprint(
             sample_id, body.expected_label_fingerprint, updates
         )
@@ -236,14 +294,15 @@ def verify_real_sample(
             raise HTTPException(status_code=404, detail="真实样本不存在")
 
         item = evaluation.mutate_real_samples(mutate)
-    audit(
-        "evaluation.real_sample.verify",
-        "real_sample",
-        sample_id,
-        {"split": item.split, "label_policy": item.label_provenance.policy},
-        store=store,
-        actor=actor_context,
-    )
+    if not callable(atomic_update):
+        audit(
+            "evaluation.real_sample.verify",
+            "real_sample",
+            sample_id,
+            {"split": item.split, "label_policy": item.label_provenance.policy},
+            store=store,
+            actor=actor_context,
+        )
     return item
 
 
@@ -265,19 +324,35 @@ def delete_real_sample(
                 return
         raise HTTPException(status_code=404, detail="真实样本不存在")
 
-    if hasattr(store, "delete_real_sample"):
-        if not store.delete_real_sample(sample_id):
-            raise HTTPException(status_code=404, detail="真实样本不存在")
-    else:
-        evaluation.mutate_real_samples(mutate)
-    audit(
+    audit_entry = audit_record(
         "evaluation.real_sample.delete",
         "real_sample",
         sample_id,
         {"sample_id": sample_id},
-        store=store,
         actor=actor_context,
     )
+    atomic_delete = getattr(store, "delete_real_sample_with_audit", None)
+    if callable(atomic_delete):
+        try:
+            deleted = atomic_delete(sample_id, audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="真实样本不存在")
+    elif hasattr(store, "delete_real_sample"):
+        if not store.delete_real_sample(sample_id):
+            raise HTTPException(status_code=404, detail="真实样本不存在")
+    else:
+        evaluation.mutate_real_samples(mutate)
+    if not callable(atomic_delete):
+        audit(
+            "evaluation.real_sample.delete",
+            "real_sample",
+            sample_id,
+            {"sample_id": sample_id},
+            store=store,
+            actor=actor_context,
+        )
     return {"status": "deleted"}
 
 

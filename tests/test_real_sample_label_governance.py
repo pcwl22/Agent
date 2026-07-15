@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import api, dependencies
 from app.auth import ActorContext, get_actor_context
+from app.postgres_store import AuditWriteError
 from app.schemas import RealSampleItem
 from app.services.real_sample_labels import real_sample_label_fingerprint
 
@@ -48,6 +49,11 @@ class GovernanceStore:
 
     def add_audit(self, *args, **kwargs) -> None:
         self.logs.append((args, kwargs))
+
+
+class AtomicAuditFailureStore(GovernanceStore):
+    def create_real_sample_with_audit(self, sample: dict, audit: dict) -> dict:
+        raise AuditWriteError("injected audit failure")
 
 
 def _actor(actor_id: str, *, roles: set[str], scopes: set[str]) -> ActorContext:
@@ -153,6 +159,29 @@ def test_manual_create_records_authenticated_labeler_and_audit_actor():
         )
         audit_payload = store.logs[-1][0][3]
         assert audit_payload["actor_id"] == "maker-1"
+    finally:
+        _cleanup()
+
+
+def test_real_sample_create_returns_503_and_does_not_write_when_atomic_audit_fails():
+    store = AtomicAuditFailureStore()
+    maker = _actor(
+        "maker-1", roles={"contract_reviewer"}, scopes={"evaluation:write"}
+    )
+    client = _client(store, maker)
+    try:
+        response = client.post(
+            "/evaluation/real-samples",
+            json={
+                "name": "must-rollback",
+                "text": "甲方应在90日内付款。",
+                "expected_rule_ids": ["R-PAYMENT"],
+            },
+        )
+
+        assert response.status_code == 503
+        assert store.samples == {}
+        assert store.logs == []
     finally:
         _cleanup()
 

@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app import api_state
 from app.api_helpers import (
     audit,
+    audit_record,
     delete_report as delete_stored_report,
     list_jobs,
     load_job,
@@ -26,6 +27,7 @@ from app.config import settings
 from app.dependencies import get_agent, get_store, get_tenant_agent, get_tenant_store
 from app.logger import get_logger
 from app.models import JobStatus, ReviewJob, ReviewPerspective
+from app.postgres_store import AuditWriteError
 from app.upload_utils import delete_job_payload, read_contract_upload, read_job_payload, save_job_payload
 from app.services import canary as canary_service
 from app.services import rules as rule_service
@@ -162,6 +164,14 @@ def _persist_review_job(
         tenant_id=getattr(store, "tenant_id", "default"),
     )
     job.payload_path = str(payload_path)
+    audit_entry = audit_record(
+        "job.create",
+        "job",
+        job.job_id,
+        {"filename": upload.filename, "review_perspective": review_perspective.value},
+        actor=actor_context,
+    )
+    used_atomic_audit = False
     if idempotency_key is not None:
         normalized_key = idempotency_key.strip()
         if not normalized_key or len(normalized_key) > 128:
@@ -178,7 +188,31 @@ def _persist_review_job(
                 )
             )
         ).hexdigest()
-        if hasattr(store, "create_job_idempotently"):
+        atomic_create = getattr(store, "create_job_idempotently_with_audit", None)
+        if callable(atomic_create):
+            used_atomic_audit = True
+            try:
+                persisted_job, created = atomic_create(
+                    job,
+                    key_hash,
+                    fingerprint,
+                    audit_entry,
+                )
+            except ValueError as exc:
+                delete_job_payload(job.payload_path)
+                raise HTTPException(status_code=409, detail="幂等键已用于不同审查请求") from exc
+            except AuditWriteError as exc:
+                delete_job_payload(job.payload_path)
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            except Exception:
+                delete_job_payload(job.payload_path)
+                raise
+            if not created:
+                delete_job_payload(job.payload_path)
+                _cache_job(persisted_job)
+                return persisted_job, False
+            job = persisted_job
+        elif hasattr(store, "create_job_idempotently"):
             try:
                 persisted_job, created = store.create_job_idempotently(
                     job,
@@ -199,16 +233,29 @@ def _persist_review_job(
         else:
             _save_job_or_cleanup(job, store)
     else:
-        _save_job_or_cleanup(job, store)
+        atomic_create = getattr(store, "create_job_with_audit", None)
+        if callable(atomic_create):
+            used_atomic_audit = True
+            try:
+                atomic_create(job, audit_entry)
+            except AuditWriteError as exc:
+                delete_job_payload(job.payload_path)
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            except Exception:
+                delete_job_payload(job.payload_path)
+                raise
+        else:
+            _save_job_or_cleanup(job, store)
     _cache_job(job)
-    audit(
-        "job.create",
-        "job",
-        job.job_id,
-        {"filename": upload.filename, "review_perspective": review_perspective.value},
-        store=store,
-        actor=actor_context,
-    )
+    if not used_atomic_audit:
+        audit(
+            "job.create",
+            "job",
+            job.job_id,
+            {"filename": upload.filename, "review_perspective": review_perspective.value},
+            store=store,
+            actor=actor_context,
+        )
     return job, True
 
 
@@ -254,21 +301,36 @@ def delete_dead_letter_review_job(
         raise HTTPException(status_code=404, detail="任务不存在")
     if job.status != JobStatus.DEAD_LETTER:
         raise HTTPException(status_code=409, detail="只有死信任务可以删除")
-    delete_job = getattr(store, "delete_dead_letter_job", None)
-    if not callable(delete_job):
-        raise HTTPException(status_code=503, detail="当前存储不支持删除死信任务")
-    if not delete_job(job_id):
-        raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
-    api_state.JOBS.pop(job_id, None)
-    _delete_job_payload_safely(job.payload_path)
-    audit(
+    audit_entry = audit_record(
         "job.deleted",
         "job",
         job_id,
         {"status": "dead_letter"},
-        store=store,
         actor=actor_context,
     )
+    atomic_delete = getattr(store, "delete_dead_letter_job_with_audit", None)
+    delete_job = atomic_delete if callable(atomic_delete) else getattr(
+        store, "delete_dead_letter_job", None
+    )
+    if not callable(delete_job):
+        raise HTTPException(status_code=503, detail="当前存储不支持删除死信任务")
+    try:
+        deleted = delete_job(job_id, audit_entry) if callable(atomic_delete) else delete_job(job_id)
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not deleted:
+        raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
+    api_state.JOBS.pop(job_id, None)
+    _delete_job_payload_safely(job.payload_path)
+    if not callable(atomic_delete):
+        audit(
+            "job.deleted",
+            "job",
+            job_id,
+            {"status": "dead_letter"},
+            store=store,
+            actor=actor_context,
+        )
     return {"status": "deleted", "job_id": job_id}
 
 
@@ -285,7 +347,20 @@ def retry_review_job(
         raise HTTPException(status_code=409, detail="只有死信任务可以人工重试")
     if not job.payload_path or not Path(job.payload_path).is_file():
         raise HTTPException(status_code=409, detail="任务原始载荷已不存在，无法重试")
-    if hasattr(store, "requeue_job"):
+    audit_entry = audit_record(
+        "job.requeued",
+        "job",
+        job_id,
+        {"attempts": job.attempts, "additional_attempts": settings.job_max_attempts},
+        actor=actor_context,
+    )
+    atomic_requeue = getattr(store, "requeue_job_with_audit", None)
+    if callable(atomic_requeue):
+        try:
+            requeued = atomic_requeue(job_id, settings.job_max_attempts, audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    elif hasattr(store, "requeue_job"):
         requeued = store.requeue_job(job_id, settings.job_max_attempts)
     else:
         job.status = JobStatus.QUEUED
@@ -298,14 +373,15 @@ def retry_review_job(
     if requeued is None:
         raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
     _cache_job(requeued)
-    audit(
-        "job.requeued",
-        "job",
-        job_id,
-        {"attempts": requeued.attempts, "max_attempts": requeued.max_attempts},
-        store=store,
-        actor=actor_context,
-    )
+    if not callable(atomic_requeue):
+        audit(
+            "job.requeued",
+            "job",
+            job_id,
+            {"attempts": requeued.attempts, "max_attempts": requeued.max_attempts},
+            store=store,
+            actor=actor_context,
+        )
     return requeued
 
 

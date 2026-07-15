@@ -18,6 +18,31 @@ def test_health_exposes_iteration_auto_promote_as_read_only_capability(monkeypat
     assert response.iteration_auto_promote_enabled is True
 
 
+def test_liveness_is_independent_from_database_and_rule_state():
+    from app.routers.system import liveness
+
+    assert liveness().model_dump() == {"status": "ok"}
+
+
+def test_readiness_prefers_authenticated_tenants_over_default_worker(monkeypatch):
+    from app.routers.system import _readiness_tenant_ids
+
+    credential = {
+        "credential_id": "tenant-a-user",
+        "actor_id": "tenant-a-user",
+        "tenant_id": "tenant-a",
+        "roles": ["contract_reviewer"],
+        "scopes": ["contract:review"],
+        "key_sha256": hashlib.sha256(b"tenant-a-secret").hexdigest(),
+        "expires_at": None,
+        "revoked": False,
+    }
+    monkeypatch.setattr(settings, "app_api_credentials_json", json.dumps([credential]))
+    monkeypatch.setattr(settings, "worker_tenant_ids", "default")
+
+    assert _readiness_tenant_ids() == ["tenant-a"]
+
+
 def test_health_and_security_report_hashed_multi_credential_auth(monkeypatch, inmemory_store):
     from app.routers.system import security_policy
 

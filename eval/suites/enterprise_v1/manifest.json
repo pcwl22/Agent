@@ -4,13 +4,13 @@
       "count": 70,
       "format": "jsonl",
       "path": "eval/suites/enterprise_v1/cases.jsonl",
-      "sha256": "057ebea3d6f008c145f2b67c9a6e526525c86735092d9a617b08052300e10374"
+      "sha256": "0a5688d6a27c118c1257877e5c18e1edb8b5b07ee78c5339554865d382c8f4ac"
     },
     "smoke": {
       "count": 250,
       "format": "jsonl",
       "path": "eval/suites/enterprise_v1/smoke_manifest.jsonl",
-      "sha256": "f7be1cc5be3bde214eb6b205a750f79c1ead3c0e41c96319ed8b3a27e22278ce"
+      "sha256": "245adf4394823826cb4f459fbdeef1bf06d46ee90d622b1c357a22bbd2897631"
     }
   },
   "content_policy": {
@@ -128,5 +128,5 @@
     }
   },
   "suite_id": "enterprise_v1",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }

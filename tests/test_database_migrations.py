@@ -439,6 +439,8 @@ def test_audit_chain_migration_backfills_without_losing_legacy_events():
 
 def test_postgres_store_reuses_and_closes_injected_pool():
     class Cursor:
+        sql = ""
+
         def __enter__(self):
             return self
 
@@ -446,10 +448,11 @@ def test_postgres_store_reuses_and_closes_injected_pool():
             return False
 
         def execute(self, _sql, _params=()):
+            self.sql = str(_sql)
             return None
 
         def fetchone(self):
-            return (False,)
+            return ("FROM tenants" in self.sql,)
 
     class Connection:
         def cursor(self):
@@ -493,6 +496,8 @@ def test_tenant_store_shares_pool_and_does_not_close_pool_owner():
     from app.postgres_store import PostgresStore
 
     class Cursor:
+        sql = ""
+
         def __enter__(self):
             return self
 
@@ -500,10 +505,11 @@ def test_tenant_store_shares_pool_and_does_not_close_pool_owner():
             return False
 
         def execute(self, _sql, _params=()):
+            self.sql = str(_sql)
             return None
 
         def fetchone(self):
-            return (False,)
+            return ("FROM tenants" in self.sql,)
 
     class Connection:
         def cursor(self):
@@ -545,6 +551,8 @@ def test_tenant_store_keeps_temporary_pool_owner_alive():
     from app.postgres_store import PostgresStore
 
     class Cursor:
+        sql = ""
+
         def __enter__(self):
             return self
 
@@ -552,10 +560,11 @@ def test_tenant_store_keeps_temporary_pool_owner_alive():
             return False
 
         def execute(self, _sql, _params=()):
+            self.sql = str(_sql)
             return None
 
         def fetchone(self):
-            return (False,)
+            return ("FROM tenants" in self.sql,)
 
     class Connection:
         def cursor(self):

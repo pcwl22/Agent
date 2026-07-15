@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from app.config import Settings
 
@@ -13,12 +14,28 @@ from app.config import Settings
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_compose_requires_database_password_and_binds_postgres_to_loopback():
+def test_compose_requires_database_password_and_binds_services_to_loopback():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
 
     assert "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?" in compose
     assert '${POSTGRES_HOST_BIND:-127.0.0.1}:5432:5432' in compose
+    assert '${BACKEND_HOST_BIND:-127.0.0.1}:18080:18080' in compose
+    assert '${FRONTEND_HOST_BIND:-127.0.0.1}:5173:80' in compose
+    assert "FRONTEND_HOST_BIND=127.0.0.1" in env_example
     assert "postgresql://contract_agent:contract_agent@postgres" not in compose
+
+
+def test_ci_runs_rule_only_real_user_workflow_with_two_generated_credentials():
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    parsed = yaml.safe_load(workflow)
+
+    assert "real-user-workflow" in parsed["jobs"]
+    assert "real-user-workflow:" in workflow
+    assert "USER_SIM_API_KEY" in workflow
+    assert "USER_SIM_CHECKER_API_KEY" in workflow
+    assert 'USER_SIM_RUN_REVIEW: "1"' in workflow
+    assert "real-user-simulation.spec.ts" in workflow
 
 
 def test_production_requires_api_key():

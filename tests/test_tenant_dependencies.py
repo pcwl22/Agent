@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app import dependencies
 from app.auth import ActorContext, get_actor_context
 from app.storage import InMemoryStore
+from app.services.exceptions import TenantNotProvisionedError
 
 
 def _actor(tenant_id: str, actor_id: str = "actor-1") -> ActorContext:
@@ -64,6 +65,26 @@ def test_local_store_keeps_legacy_single_store() -> None:
 
     assert tenant_a is root
     assert tenant_b is root
+
+
+def test_unknown_authenticated_tenant_returns_service_unavailable() -> None:
+    class RootStore:
+        def for_tenant(self, _tenant_id: str):
+            raise TenantNotProvisionedError("当前凭证所属租户不存在或未启用")
+
+    app = FastAPI()
+
+    @app.get("/tenant-store")
+    def tenant_store(store=Depends(dependencies.get_tenant_store)) -> dict:
+        return {"tenant_id": store.tenant_id}
+
+    app.dependency_overrides[get_actor_context] = lambda: _actor("missing-tenant")
+    app.dependency_overrides[dependencies.get_store] = RootStore
+
+    response = TestClient(app).get("/tenant-store")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "当前凭证所属租户不存在或未启用"
 
 
 def test_tenant_agent_cache_reuses_within_tenant_and_isolates_tenants() -> None:

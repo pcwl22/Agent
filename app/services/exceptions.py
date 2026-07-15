@@ -19,3 +19,7 @@ class ValidationError(ServiceError):
 
 class ConflictError(ServiceError):
     """The resource changed after it was loaded."""
+
+
+class TenantNotProvisionedError(ServiceError):
+    """An authenticated credential references an unknown tenant."""

@@ -120,6 +120,39 @@ def test_postgres_due_claim_and_idempotency(postgres_store):
     assert postgres_store.claim_job(first.job_id, "worker-idem", 30) is not None
 
 
+def test_postgres_job_create_rolls_back_when_atomic_audit_fails(
+    postgres_store, monkeypatch
+):
+    from app.postgres_store import AuditWriteError
+
+    suffix = uuid.uuid4().hex[:10]
+    job = ReviewJob(
+        job_id=f"job-postgres-audit-{suffix}",
+        status=JobStatus.QUEUED,
+        filename="audit.txt",
+    )
+    monkeypatch.setattr(
+        postgres_store,
+        "_append_audit_record_with_cursor",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AuditWriteError("injected audit failure")
+        ),
+    )
+
+    with pytest.raises(AuditWriteError, match="injected audit failure"):
+        postgres_store.create_job_with_audit(
+            job,
+            {
+                "action": "job.create",
+                "resource_type": "job",
+                "resource_id": job.job_id,
+                "detail": {},
+            },
+        )
+
+    assert postgres_store.get_job(job.job_id) is None
+
+
 def test_retryable_failure_requeues_then_moves_to_dead_letter(monkeypatch, tmp_path):
     from app.routers.jobs import run_review_job
 

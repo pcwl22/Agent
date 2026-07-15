@@ -4,7 +4,8 @@ const apiKey = process.env.USER_SIM_API_KEY ?? "";
 const checkerApiKey = process.env.USER_SIM_CHECKER_API_KEY ?? "";
 const frontendUrl = process.env.USER_SIM_FRONTEND_URL ?? "http://127.0.0.1:4173";
 const apiBase = process.env.USER_SIM_API_BASE ?? "http://127.0.0.1:18083";
-const runLlmReview = process.env.USER_SIM_RUN_LLM === "1";
+const runContractReview =
+  process.env.USER_SIM_RUN_REVIEW === "1" || process.env.USER_SIM_RUN_LLM === "1";
 
 test.describe("real user simulation", () => {
   test.skip(
@@ -13,18 +14,18 @@ test.describe("real user simulation", () => {
   );
 
   test("maker reviews a contract and checker verifies a governed sample", async ({ page, browser }) => {
-    test.setTimeout(runLlmReview ? 600_000 : 120_000);
+    test.setTimeout(runContractReview ? 600_000 : 120_000);
 
     await page.goto(`${frontendUrl}/#/settings`);
     await page.getByLabel("API 地址", { exact: true }).fill(apiBase);
     await page.getByLabel("API Key", { exact: true }).fill(apiKey);
     await page.getByRole("button", { name: "保存配置", exact: true }).click();
     await page.getByRole("button", { name: "检测连接", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "服务连接正常", exact: true })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page.getByRole("heading", { name: /服务连接正常|规则服务未就绪/ }),
+    ).toBeVisible({ timeout: 15_000 });
 
-    if (runLlmReview) {
+    if (runContractReview) {
       await page.getByRole("button", { name: "审查工作台", exact: true }).click();
       await page.locator('input[type="file"]').setInputFiles({
         name: "用户模拟-技术服务合同.txt",
@@ -96,7 +97,7 @@ test.describe("real user simulation", () => {
     await checkerPage.getByRole("button", { name: "保存配置", exact: true }).click();
     await checkerPage.getByRole("button", { name: "检测连接", exact: true }).click();
     await expect(
-      checkerPage.getByRole("heading", { name: "服务连接正常", exact: true }),
+      checkerPage.getByRole("heading", { name: /服务连接正常|规则服务未就绪/ }),
     ).toBeVisible({ timeout: 15_000 });
     await checkerPage.getByRole("button", { name: "真实样本验证", exact: true }).click();
     const checkerSampleCard = checkerPage

@@ -12,6 +12,11 @@
 
 ## 2. Suite manifest
 
+仓库中的文本必须在所有支持平台上以 LF 检出。评估制品按源文件原始字节计算摘要，因此
+`.gitattributes` 必须保证文本夹具和生成的 JSON/JSONL 在 Windows、Linux 上字节一致，
+DOCX 等二进制夹具不得参与文本转换。换行修复会改变制品摘要，必须提升 suite 版本，不能
+在已有版本下直接替换摘要锁。
+
 版本化 suite 使用以下顶层结构：
 
 ```json

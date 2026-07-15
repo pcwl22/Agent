@@ -51,6 +51,15 @@ class HealthResponse(BaseModel):
     rules_ready: bool
 
 
+class LivenessResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+
+
+class ReadinessResponse(HealthResponse):
+    checked_tenants: int
+    ready_tenants: int
+
+
 class ReportListItem(BaseModel):
     report_id: str
     contract_name: str

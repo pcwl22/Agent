@@ -48,12 +48,18 @@ $sha256
 docker compose up -d postgres
 $env:DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
 python -m alembic upgrade head
+python scripts/provision_tenant.py --tenant-id tenant-a --display-name "Tenant A"
 ```
 
 Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` 或 secret 管理器提供
-`POSTGRES_PASSWORD`（URL 中使用时应为 URL-safe 值）。宿主机端口默认只绑定
-`127.0.0.1:5432`；生产网络不需要宿主机直连数据库时，应在生产 Compose override 中移除
-`postgres.ports`。
+`POSTGRES_PASSWORD`（URL 中使用时应为 URL-safe 值）。PostgreSQL、后端和前端的宿主机
+端口默认分别通过 `POSTGRES_HOST_BIND`、`BACKEND_HOST_BIND`、`FRONTEND_HOST_BIND` 绑定
+`127.0.0.1`。需要经反向代理对外服务时应显式配置监听地址、认证和可信 Host；生产网络不
+需要宿主机直连数据库时，应在生产 Compose override 中移除 `postgres.ports`。
+
+迁移只创建 `default` 租户。签发非 default 的 `APP_API_CREDENTIALS_JSON` 凭证前，必须使用
+`scripts/provision_tenant.py` 幂等预置租户；未知租户凭证访问业务接口会得到 HTTP 503，
+不会在首次审查时隐式创建租户或落成外键错误。
 
 本项目使用 psycopg_pool 连接 PostgreSQL，数据库结构由 Alembic 管理。应用启动时只校验 revision，不再自动创建或修改表：
 
@@ -247,11 +253,17 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 公开接口：
 
 - `GET /health`
+- `GET /health/live`
+- `GET /health/ready`
 
 `GET /health` 只检查进程、数据库连接和现有运行时规则状态，不创建或修改规则快照。它返回
 `rule_count`、`rules_ready`；只有至少一条启用中的运行时规则时 `status` 才为 `ok`。空规则库
 或全部停用时返回 `status=degraded`，规则初始化应通过受治理的规则接口显式完成，部署就绪
 探针和运维告警应检查该字段。
+
+容器存活探针使用 `GET /health/live`，该端点不访问数据库、规则或外部模型。流量就绪探针
+使用 `GET /health/ready`，它按已配置认证租户（无多凭证时按 worker 租户）只读检查规则状态；
+任一租户未就绪时返回 HTTP 503，并仅暴露租户总数和就绪数量，不返回租户标识。
 
 `GET /evaluation/summary` 只生成预览，不写入趋势；只有 `POST /evaluation/runs` 会执行评估并记录趋势快照。报告状态、人工发现和条款修改接口支持 `expected_revision`，版本冲突返回 HTTP 409，前端应刷新报告后再重试。
 

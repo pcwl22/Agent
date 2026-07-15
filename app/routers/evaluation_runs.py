@@ -4,12 +4,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app import evaluation
-from app.api_helpers import audit
+from app.api_helpers import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
+from app.postgres_store import AuditWriteError
 from app.routers.evaluation_support import (
     eligible_verified_real_samples,
     load_evaluation_trend,
@@ -72,14 +73,10 @@ def create_evaluation_run(
         "violations": summary.violations,
         "unexpected": summary.unexpected,
     }
-    if hasattr(store, "record_evaluation_run"):
-        store.record_evaluation_run(run)
-    else:
-        evaluation.record_evaluation_run(summary)
-    audit(
+    audit_entry = audit_record(
         "evaluation.run.create",
         "evaluation_run",
-        datetime.now(timezone.utc).isoformat(),
+        run["created_at"],
         {
             "cases": summary.cases,
             "failed": summary.failed,
@@ -87,9 +84,27 @@ def create_evaluation_run(
             "real_samples_observed": len(samples),
             "real_samples_eligible": len(eligible_samples),
         },
-        store=store,
         actor=actor_context,
     )
+    atomic_record = getattr(store, "record_evaluation_run_with_audit", None)
+    if callable(atomic_record):
+        try:
+            atomic_record(run, audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    elif hasattr(store, "record_evaluation_run"):
+        store.record_evaluation_run(run)
+    else:
+        evaluation.record_evaluation_run(summary)
+    if not callable(atomic_record):
+        audit(
+            "evaluation.run.create",
+            "evaluation_run",
+            run["created_at"],
+            audit_entry["detail"],
+            store=store,
+            actor=actor_context,
+        )
     return summary
 
 
@@ -131,16 +146,30 @@ def reset_evaluation_runs(
     store: Any = Depends(get_tenant_store),
 ) -> dict[str, str]:
     """清空评估趋势记录，不影响真实样本、规则和反馈数据。"""
-    if hasattr(store, "reset_evaluation_runs"):
-        store.reset_evaluation_runs()
-    else:
-        evaluation.reset_evaluation_runs()
-    audit(
+    audit_entry = audit_record(
         "evaluation.run.reset",
         "evaluation_run",
         "all",
         {},
-        store=store,
         actor=actor_context,
     )
+    atomic_reset = getattr(store, "reset_evaluation_runs_with_audit", None)
+    if callable(atomic_reset):
+        try:
+            atomic_reset(audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    elif hasattr(store, "reset_evaluation_runs"):
+        store.reset_evaluation_runs()
+    else:
+        evaluation.reset_evaluation_runs()
+    if not callable(atomic_reset):
+        audit(
+            "evaluation.run.reset",
+            "evaluation_run",
+            "all",
+            {},
+            store=store,
+            actor=actor_context,
+        )
     return {"status": "reset"}

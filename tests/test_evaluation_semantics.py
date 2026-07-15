@@ -13,6 +13,7 @@ from app import evaluation
 from app.auth import ActorContext
 from app.evaluation import build_summary_from_cases
 from app.models import Evidence, Finding, FindingType, RiskLevel, SourceType
+from app.postgres_store import AuditWriteError
 from app.routers.evaluation_runs import reset_evaluation_runs
 from app.routers.feedback import accept_rule_candidate
 
@@ -163,6 +164,25 @@ def test_reset_evaluation_runs_writes_audit_log(monkeypatch, tmp_path: Path):
     )
     assert store.logs[0][3]["actor_id"] == "evaluator"
     assert store.logs[0][3]["credential_id"] == "test:evaluator"
+
+
+def test_reset_evaluation_runs_returns_503_when_atomic_audit_fails():
+    class AtomicFailureStore:
+        def reset_evaluation_runs_with_audit(self, _audit: dict) -> None:
+            raise AuditWriteError("injected audit failure")
+
+    with pytest.raises(HTTPException) as exc_info:
+        reset_evaluation_runs(
+            actor_context=ActorContext(
+                actor_id="evaluator",
+                roles=frozenset({"system_admin"}),
+                scopes=frozenset({"evaluation:write"}),
+                auth_method="test",
+            ),
+            store=AtomicFailureStore(),
+        )
+
+    assert exc_info.value.status_code == 503
 
 
 class _WriteTrackingRuleEngine:

@@ -32,6 +32,35 @@ def audit(
     actor: ActorContext | None = None,
 ) -> None:
     store = store or get_store()
+    record = audit_record(
+        action,
+        resource_type,
+        resource_id,
+        detail,
+        actor=actor,
+    )
+    payload = record["detail"]
+    try:
+        if hasattr(store, "add_audit"):
+            store.add_audit(
+                record["action"],
+                record["resource_type"],
+                record["resource_id"],
+                payload,
+            )
+    except Exception:  # noqa: BLE001
+        logger.exception("审计日志写入失败")
+
+
+def audit_record(
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    detail: dict | None = None,
+    *,
+    actor: ActorContext | None = None,
+) -> dict[str, Any]:
+    """Build one redacted audit record for transactional store operations."""
     payload = dict(detail or {})
     if actor is not None:
         payload.update(
@@ -49,16 +78,14 @@ def audit(
         payload.setdefault("credential_id", "internal")
         payload.setdefault("actor_auth_method", "internal")
     payload = dlp.redact_data(payload)
-    try:
-        if hasattr(store, "add_audit"):
-            store.add_audit(
-                dlp.redact_text(action),
-                dlp.redact_text(resource_type),
-                dlp.redact_text(resource_id),
-                payload,
-            )
-    except Exception:  # noqa: BLE001
-        logger.exception("审计日志写入失败")
+    return {
+        "action": dlp.redact_text(action),
+        "resource_type": dlp.redact_text(resource_type),
+        "resource_id": dlp.redact_text(resource_id),
+        "detail": payload,
+        "actor_id": payload.get("actor_id"),
+        "credential_id": payload.get("credential_id"),
+    }
 
 
 def get_report_or_404(report_id: str, store: Any | None = None) -> ReviewReport:

@@ -9,6 +9,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import api_state
@@ -16,6 +17,7 @@ from app import dependencies as _deps
 from app.config import settings
 from app.dependencies import get_store
 from app.models import Evidence, Finding, FindingType, JobStatus, ReviewJob, ReviewReport, RiskLevel, RiskSummary, SourceType
+from app.postgres_store import AuditWriteError
 from app.storage import InMemoryStore, JsonReportStore
 from app.upload_utils import UploadedContract, read_job_payload, save_job_payload
 
@@ -41,6 +43,31 @@ def test_enqueue_persistence_failure_removes_new_payload(monkeypatch, tmp_path):
             FailingStore(),
         )
 
+    assert list(tmp_path.rglob("*.txt")) == []
+
+
+def test_enqueue_atomic_audit_failure_returns_503_and_removes_payload(monkeypatch, tmp_path):
+    from app.models import ReviewPerspective
+    from app.routers.jobs import _persist_review_job
+
+    class AtomicFailureStore(InMemoryStore):
+        tenant_id = "default"
+
+        def create_job_with_audit(self, _job, _audit):
+            raise AuditWriteError("injected audit failure")
+
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+
+    with pytest.raises(HTTPException) as exc_info:
+        _persist_review_job(
+            UploadedContract("contract.txt", b"contract body", ".txt"),
+            False,
+            ReviewPerspective.NEUTRAL,
+            None,
+            AtomicFailureStore(),
+        )
+
+    assert exc_info.value.status_code == 503
     assert list(tmp_path.rglob("*.txt")) == []
 
 

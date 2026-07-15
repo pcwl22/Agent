@@ -1,0 +1,12 @@
+# Keep repository text byte-stable across Windows and Linux. Evaluation
+# manifests hash raw source bytes, so checkout-time CRLF conversion is unsafe.
+* text=auto eol=lf
+
+# Binary fixtures and visual assets must never pass through text filters.
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary

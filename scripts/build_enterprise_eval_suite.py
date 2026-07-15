@@ -82,7 +82,7 @@ def build_suite(root: Path) -> dict[str, bytes]:
     manifest = {
         "schema_version": "contract-agent-eval-suite/v1",
         "suite_id": "enterprise_v1",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "description": (
             "Versioned enterprise contract-review evaluation data: complete-label "
             "deterministic regression, manually reviewed partial real positives, "

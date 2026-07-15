@@ -1,5 +1,69 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/health", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "ok",
+        llm_enabled: false,
+        auth_enabled: true,
+        persistent_store: "test",
+        iteration_auto_promote_enabled: false,
+        rule_count: 40,
+        rules_ready: true,
+      }),
+    });
+  });
+  await page.route("**/api/auth/me", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        schema_version: 1,
+        actor_id: "navigation-test",
+        tenant_id: "test",
+        credential_id: "navigation-test",
+        auth_method: "test",
+        local_development: false,
+        roles: ["system_admin"],
+        scopes: ["*"],
+        capabilities: {
+          contract_review: true,
+          evaluation_read: true,
+          evaluation_write: true,
+          evaluation_verify: true,
+          rules_read: true,
+          rules_test: true,
+          rules_break_glass: true,
+          rules_version_write: true,
+          iteration_evaluate: true,
+          iteration_read: true,
+          iteration_deploy: true,
+          iteration_approve: true,
+          iteration_rollback: true,
+          audit_read: true,
+        },
+      }),
+    });
+  });
+  await page.route("**/api/security/policy", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        auth_enabled: true,
+        tenant_isolation: "test",
+        data_redaction: "test",
+        retention_policy: "test",
+        audit_logging: "test",
+        external_llm_processing: "deny",
+      }),
+    });
+  });
+  await page.route("**/api/reports", async (route) => {
+    await route.fulfill({ contentType: "application/json", body: "[]" });
+  });
+});
+
 const detailRoutes = [
   ["/reports", "报告归档"],
   ["/rules/library", "规则库管理"],
