@@ -359,6 +359,24 @@ def evaluate_suites(
     aggregate_smoke = _aggregate_smoke(smoke_results)
     aggregate_metrics["smoke_failed_cases"] = aggregate_smoke["failed_cases"]
     rule_slices = _build_rule_slices(public_case_results)
+    rule_coverage = _build_rule_coverage(
+        rule_slices,
+        _resolver_rule_ids(resolver),
+        _resolver_example_rule_ids(resolver),
+    )
+    release_gate_enforced = normalized_mode in {"release", "production"}
+    rule_coverage["release_gate_enforced"] = release_gate_enforced
+    unprotected_rules = rule_coverage["unprotected_rules"]
+    if release_gate_enforced and unprotected_rules:
+        gate_failures.append(
+            {
+                "gate": "max_unprotected_rules",
+                "operator": "<=",
+                "threshold": 0,
+                "actual": len(unprotected_rules),
+                "rule_ids": unprotected_rules,
+            }
+        )
     return {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -369,11 +387,7 @@ def evaluate_suites(
         "smoke": aggregate_smoke,
         "slices": _build_slices(public_case_results),
         "rule_slices": rule_slices,
-        "rule_coverage": _build_rule_coverage(
-            rule_slices,
-            _resolver_rule_ids(resolver),
-            _resolver_example_rule_ids(resolver),
-        ),
+        "rule_coverage": rule_coverage,
         "cases": public_case_results,
         "review_queue": public_review_queue,
         "private_review_queue_count": len(review_queue) - len(public_review_queue),

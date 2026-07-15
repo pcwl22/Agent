@@ -18,6 +18,18 @@ def normalize_rule_ids(values: Iterable[str]) -> list[str]:
     )
 
 
+def overlapping_rule_ids(
+    expected_rule_ids: Iterable[str],
+    must_not_hit: Iterable[str],
+) -> list[str]:
+    """Return contradictory labels that appear in both positive and negative sets."""
+    return sorted(
+        set(normalize_rule_ids(expected_rule_ids)).intersection(
+            normalize_rule_ids(must_not_hit)
+        )
+    )
+
+
 def real_sample_label_fingerprint(
     redacted_text: str,
     expected_rule_ids: Iterable[str],

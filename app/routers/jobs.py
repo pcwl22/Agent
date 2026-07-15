@@ -21,7 +21,7 @@ from app.api_helpers import (
     save_job,
     save_report,
 )
-from app.auth import require_api_key
+from app.auth import ActorContext, require_api_key, require_scopes
 from app.config import settings
 from app.dependencies import get_agent, get_store, get_tenant_agent, get_tenant_store
 from app.logger import get_logger
@@ -31,7 +31,12 @@ from app.services import canary as canary_service
 from app.services import rules as rule_service
 
 logger = get_logger("api")
-router = APIRouter(dependencies=[Depends(require_api_key)])
+router = APIRouter(
+    dependencies=[
+        Depends(require_api_key),
+        Depends(require_scopes("contract:review")),
+    ]
+)
 _WORKER_ID = f"api-{uuid.uuid4().hex[:12]}"
 _PUBLIC_JOB_FAILURE = "审查任务执行失败"
 _PUBLIC_JOB_DEAD_LETTER = "审查任务多次重试后仍失败"
@@ -101,6 +106,7 @@ async def create_review_job(
     span_extraction: bool = Form(default=False),
     review_perspective: ReviewPerspective = Form(default=ReviewPerspective.NEUTRAL),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    actor_context: ActorContext = Depends(require_api_key),
     agent: Any = Depends(get_tenant_agent),
     store: Any = Depends(get_tenant_store),
 ) -> ReviewJob:
@@ -115,6 +121,7 @@ async def create_review_job(
         review_perspective,
         idempotency_key,
         store,
+        actor_context,
     )
     if created and settings.job_run_inline:
         background_tasks.add_task(
@@ -136,6 +143,7 @@ def _persist_review_job(
     review_perspective: ReviewPerspective,
     idempotency_key: str | None,
     store: Any,
+    actor_context: ActorContext | None = None,
 ) -> tuple[ReviewJob, bool]:
     """Persist a new review job; returns (job, created)."""
     job = ReviewJob(
@@ -180,24 +188,43 @@ def _persist_review_job(
             except ValueError as exc:
                 delete_job_payload(job.payload_path)
                 raise HTTPException(status_code=409, detail="幂等键已用于不同审查请求") from exc
+            except Exception:
+                delete_job_payload(job.payload_path)
+                raise
             if not created:
                 delete_job_payload(job.payload_path)
-                api_state.JOBS[persisted_job.job_id] = persisted_job
+                _cache_job(persisted_job)
                 return persisted_job, False
             job = persisted_job
         else:
-            save_job(job, store=store)
+            _save_job_or_cleanup(job, store)
     else:
-        save_job(job, store=store)
-    api_state.JOBS[job.job_id] = job
+        _save_job_or_cleanup(job, store)
+    _cache_job(job)
     audit(
         "job.create",
         "job",
         job.job_id,
         {"filename": upload.filename, "review_perspective": review_perspective.value},
         store=store,
+        actor=actor_context,
     )
     return job, True
+
+
+def _save_job_or_cleanup(job: ReviewJob, store: Any) -> None:
+    try:
+        save_job(job, store=store)
+    except Exception:
+        delete_job_payload(job.payload_path)
+        raise
+
+
+def _cache_job(job: ReviewJob) -> None:
+    if job.status in {JobStatus.QUEUED, JobStatus.RUNNING}:
+        api_state.JOBS[job.job_id] = job
+    else:
+        api_state.JOBS.pop(job.job_id, None)
 
 
 @router.get("/review-jobs/{job_id}", response_model=ReviewJob)
@@ -206,7 +233,7 @@ def get_review_job(job_id: str, store: Any = Depends(get_tenant_store)) -> Revie
     if hasattr(store, "get_job"):
         job = store.get_job(job_id)
         if job is not None:
-            api_state.JOBS[job.job_id] = job
+            _cache_job(job)
         else:
             api_state.JOBS.pop(job_id, None)
     else:
@@ -216,8 +243,41 @@ def get_review_job(job_id: str, store: Any = Depends(get_tenant_store)) -> Revie
     return job
 
 
+@router.delete("/review-jobs/{job_id}")
+def delete_dead_letter_review_job(
+    job_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> dict[str, str]:
+    job = store.get_job(job_id) if hasattr(store, "get_job") else api_state.JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    if job.status != JobStatus.DEAD_LETTER:
+        raise HTTPException(status_code=409, detail="只有死信任务可以删除")
+    delete_job = getattr(store, "delete_dead_letter_job", None)
+    if not callable(delete_job):
+        raise HTTPException(status_code=503, detail="当前存储不支持删除死信任务")
+    if not delete_job(job_id):
+        raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
+    api_state.JOBS.pop(job_id, None)
+    _delete_job_payload_safely(job.payload_path)
+    audit(
+        "job.deleted",
+        "job",
+        job_id,
+        {"status": "dead_letter"},
+        store=store,
+        actor=actor_context,
+    )
+    return {"status": "deleted", "job_id": job_id}
+
+
 @router.post("/review-jobs/{job_id}/retry", response_model=ReviewJob)
-def retry_review_job(job_id: str, store: Any = Depends(get_tenant_store)) -> ReviewJob:
+def retry_review_job(
+    job_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> ReviewJob:
     job = store.get_job(job_id) if hasattr(store, "get_job") else api_state.JOBS.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="任务不存在")
@@ -237,13 +297,14 @@ def retry_review_job(job_id: str, store: Any = Depends(get_tenant_store)) -> Rev
         requeued = job
     if requeued is None:
         raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
-    api_state.JOBS[job_id] = requeued
+    _cache_job(requeued)
     audit(
         "job.requeued",
         "job",
         job_id,
         {"attempts": requeued.attempts, "max_attempts": requeued.max_attempts},
         store=store,
+        actor=actor_context,
     )
     return requeued
 
@@ -277,7 +338,7 @@ def run_review_job(
         logger.info("异步审查任务不存在或已被其他 worker 领取: %s", job_id)
         return
     worker_id = job.lease_owner or _WORKER_ID
-    api_state.JOBS[job_id] = job
+    _cache_job(job)
     job.status = JobStatus.RUNNING
     job.updated_at = datetime.now(timezone.utc)
     if not claimed_with_lease:
@@ -345,7 +406,7 @@ def run_review_job(
                 return
         if not lease_guarded:
             save_job(job, store=store)
-        api_state.JOBS[job_id] = job
+        _cache_job(job)
         _delete_job_payload_safely(job.payload_path)
         audit(
             "job.succeeded",
@@ -400,7 +461,7 @@ def run_review_job(
         if updated:
             if not lease_guarded:
                 save_job(job, store=store)
-            api_state.JOBS[job_id] = job
+            _cache_job(job)
             if job.status == JobStatus.FAILED:
                 _delete_job_payload_safely(job.payload_path)
             if job.status == JobStatus.QUEUED and settings.job_run_inline:
@@ -502,6 +563,7 @@ def run_queued_jobs_once(
     store = store or get_store()
     agent = agent or get_agent()
     limit = max(0, limit)
+    _purge_expired_dead_letters(store)
     if hasattr(store, "sweep_exhausted_jobs"):
         store.sweep_exhausted_jobs()
     if hasattr(store, "claim_jobs"):
@@ -537,3 +599,22 @@ def run_queued_jobs_once(
             job if hasattr(store, "claim_jobs") else None,
         )
     return len(candidates)
+
+
+def _purge_expired_dead_letters(store: Any) -> None:
+    purge = getattr(store, "purge_expired_dead_letter_jobs", None)
+    if not callable(purge):
+        return
+    before = datetime.now(timezone.utc) - timedelta(
+        days=settings.job_dead_letter_retention_days
+    )
+    for job_id, payload_path in purge(before):
+        api_state.JOBS.pop(job_id, None)
+        _delete_job_payload_safely(payload_path)
+        audit(
+            "job.retention_purged",
+            "job",
+            job_id,
+            {"retention_days": settings.job_dead_letter_retention_days},
+            store=store,
+        )

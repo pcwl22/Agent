@@ -160,7 +160,9 @@ def test_manual_create_records_authenticated_labeler_and_audit_actor():
 def test_verify_requires_current_fingerprint_and_independent_checker():
     store = GovernanceStore()
     maker = _actor(
-        "maker-1", roles={"evaluation_curator"}, scopes={"evaluation:verify"}
+        "maker-1",
+        roles={"evaluation_curator"},
+        scopes={"evaluation:write", "evaluation:verify"},
     )
     client = _client(store, maker)
     try:
@@ -170,6 +172,7 @@ def test_verify_requires_current_fingerprint_and_independent_checker():
                 "name": "maker-checker",
                 "text": "甲方应在90日内付款。",
                 "expected_rule_ids": ["R-PAYMENT"],
+                "review_perspective": "party_a",
             },
         )
         assert created.status_code == 200, created.text
@@ -193,6 +196,20 @@ def test_verify_requires_current_fingerprint_and_independent_checker():
                 "expected_label_fingerprint": sample["label_provenance"][
                     "label_fingerprint"
                 ],
+                "expected_review_perspective": "party_b",
+            },
+        )
+        assert same_actor.status_code == 409
+        assert "审查视角已变化" in same_actor.json()["detail"]
+
+        same_actor = client.post(
+            url,
+            json={
+                "split": "validation",
+                "expected_label_fingerprint": sample["label_provenance"][
+                    "label_fingerprint"
+                ],
+                "expected_review_perspective": "party_a",
             },
         )
         assert same_actor.status_code == 409
@@ -211,6 +228,7 @@ def test_verify_requires_current_fingerprint_and_independent_checker():
                 "expected_label_fingerprint": sample["label_provenance"][
                     "label_fingerprint"
                 ],
+                "expected_review_perspective": "party_a",
             },
         )
         assert verified.status_code == 200, verified.text
@@ -334,6 +352,37 @@ def test_patch_real_changes_rotate_label_identity_but_display_and_same_values_do
         _cleanup()
 
 
+def test_real_sample_rejects_overlapping_positive_and_negative_rule_labels():
+    store = GovernanceStore()
+    client = _client(
+        store,
+        _actor("editor-2", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+    )
+    store.create_real_sample(_verified_payload("real-overlap"))
+    try:
+        created = client.post(
+            "/evaluation/real-samples",
+            json={
+                "name": "invalid-overlap",
+                "text": "甲方应在90日内付款。",
+                "expected_rule_ids": ["R-PAYMENT"],
+                "must_not_hit": ["R-PAYMENT"],
+                "source_label": "manual",
+            },
+        )
+        assert created.status_code == 422
+
+        patched = client.patch(
+            "/evaluation/real-samples/real-overlap",
+            json={"must_not_hit": ["R-PAYMENT"]},
+        )
+        assert patched.status_code == 400
+        assert "不能同时" in patched.json()["detail"]
+        assert store.samples["real-overlap"]["must_not_hit"] == []
+    finally:
+        _cleanup()
+
+
 def test_name_only_patch_preserves_a_concurrent_verification():
     class ConcurrentVerifyStore(GovernanceStore):
         def __init__(self) -> None:
@@ -401,14 +450,26 @@ def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
         assert regular.status_code == 200, regular.text
         assert [item["sample_id"] for item in regular.json()] == ["validation"]
 
-        _use_actor(_actor("curator", roles={"evaluation_curator"}, scopes=set()))
+        _use_actor(
+            _actor(
+                "curator",
+                roles={"evaluation_curator"},
+                scopes={"evaluation:read"},
+            )
+        )
         curator = client.get("/evaluation/real-samples")
         assert {item["sample_id"] for item in curator.json()} == {
             "validation",
             "holdout",
         }
 
-        _use_actor(_actor("admin", roles={"system_admin"}, scopes=set()))
+        _use_actor(
+            _actor(
+                "admin",
+                roles={"system_admin"},
+                scopes={"evaluation:read"},
+            )
+        )
         admin = client.get("/evaluation/real-samples")
         assert {item["sample_id"] for item in admin.json()} == {
             "validation",
@@ -419,7 +480,7 @@ def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
 
 
 def test_real_sample_summary_excludes_holdout_details(monkeypatch):
-    from app.routers import evaluation as evaluation_router
+    from app.routers import real_samples as real_samples_router
 
     store = GovernanceStore()
     store.create_real_sample(_verified_payload("validation", split="validation"))
@@ -441,7 +502,7 @@ def test_real_sample_summary_excludes_holdout_details(monkeypatch):
         }
 
     monkeypatch.setattr(
-        evaluation_router.evaluation, "build_summary_from_cases", fake_summary
+        real_samples_router.evaluation, "build_summary_from_cases", fake_summary
     )
     client = _client(
         store, _actor("admin", roles={"system_admin"}, scopes={"*"})
@@ -455,8 +516,41 @@ def test_real_sample_summary_excludes_holdout_details(monkeypatch):
         _cleanup()
 
 
+def test_evaluation_dashboard_excludes_holdout_and_holdout_endpoint_is_aggregate_only():
+    store = GovernanceStore()
+    store.create_real_sample(_verified_payload("validation", split="validation"))
+    store.create_real_sample(_verified_payload("holdout", split="holdout"))
+    client = _client(
+        store,
+        _actor("reviewer", roles={"contract_reviewer"}, scopes={"evaluation:read"}),
+    )
+    try:
+        dashboard = client.get("/evaluation/summary")
+        assert dashboard.status_code == 200, dashboard.text
+        assert dashboard.json()["cases"] == 1
+        assert [item["file"] for item in dashboard.json()["results"]] == ["validation"]
+
+        forbidden = client.get("/evaluation/holdout-summary")
+        assert forbidden.status_code == 403
+
+        _use_actor(
+            _actor(
+                "curator",
+                roles={"evaluation_curator"},
+                scopes={"evaluation:verify"},
+            )
+        )
+        aggregate = client.get("/evaluation/holdout-summary")
+        assert aggregate.status_code == 200, aggregate.text
+        assert aggregate.json()["cases"] == 1
+        assert "results" not in aggregate.json()
+        assert "trend" not in aggregate.json()
+    finally:
+        _cleanup()
+
+
 def test_feedback_conversion_records_trigger_actor(monkeypatch):
-    from app.routers import evaluation as evaluation_router
+    from app.routers import feedback as feedback_router
 
     store = GovernanceStore()
     client = _client(
@@ -464,14 +558,14 @@ def test_feedback_conversion_records_trigger_actor(monkeypatch):
         _actor("reviewer-1", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
     )
     monkeypatch.setattr(
-        evaluation_router,
+        feedback_router,
         "_rule_improvement_item",
         lambda rule_id, store: SimpleNamespace(
             rule_id=rule_id, action="promote", title="付款周期"
         ),
     )
     monkeypatch.setattr(
-        evaluation_router.feedback_service,
+        feedback_router.feedback_service,
         "feedback_evidence_for_rule",
         lambda *_args: [
             {

@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from app.agent import ContractReviewAgent
+from app.config import settings
 from app.models import ReviewPerspective
 from app.schemas import RuleTestRequest, RuleUpdate
 from app.services import rules as rule_service
@@ -208,3 +209,39 @@ def test_sync_rule_state_read_only_mode_does_not_initialize_state():
 
     assert store.writes == 0
     assert revision == 0
+
+
+def test_production_missing_runtime_requires_signed_baseline(monkeypatch):
+    monkeypatch.setattr(settings, "app_environment", "production")
+    agent = ContractReviewAgent()
+
+    class EmptyStore(InMemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.writes = 0
+
+        def get_rule_runtime_state(self):
+            return None
+
+        def save_rule_runtime_state(self, *args, **kwargs):
+            self.writes += 1
+
+    store = EmptyStore()
+
+    with pytest.raises(ConflictError, match="签名基线"):
+        rule_service.sync_rule_state(agent, store)
+
+    assert store.writes == 0
+
+
+def test_production_rejects_legacy_runtime_without_active_version(monkeypatch):
+    monkeypatch.setattr(settings, "app_environment", "production")
+    agent = ContractReviewAgent()
+    snapshot = agent.rule_engine.snapshot()
+
+    class LegacyStore(InMemoryStore):
+        def get_rule_runtime_state(self):
+            return dict(snapshot, revision=4, active_version_id=None)
+
+    with pytest.raises(ConflictError, match="legacy"):
+        rule_service.sync_rule_state(agent, LegacyStore())

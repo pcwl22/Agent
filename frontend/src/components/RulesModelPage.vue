@@ -11,7 +11,7 @@
           <p>按通用/专属和合同类型筛选运行时规则，支持启停和编辑建议；当前规则库以中文合同规则为主。</p>
         </div>
         <div class="inline-actions">
-          <button class="outline-icon-button" type="button" @click="loadRules">刷新</button>
+          <button class="outline-icon-button" type="button" @click="refreshRulesFromUi">刷新</button>
           <button
             class="outline-icon-button"
             type="button"
@@ -184,7 +184,7 @@
             <strong>规则版本</strong>
             <small>保存当前运行时配置，必要时回滚或删除旧版本。</small>
           </div>
-          <button class="text-button" type="button" @click="loadRuleVersions">刷新版本</button>
+          <button class="text-button" type="button" @click="refreshRuleVersionsFromUi">刷新版本</button>
         </div>
         <section v-if="ruleVersionNotice" class="notice" role="status">{{ ruleVersionNotice }}</section>
         <section v-if="ruleVersionError" class="notice error" role="alert">{{ ruleVersionError }}</section>
@@ -269,138 +269,32 @@
       :api-key="apiKey"
       :contract-types="contractTypes"
       :rules="rules"
-      @refresh-rules="loadRules"
+      @refresh-rules="refreshRulesFromUi"
     />
 
-    <section v-if="activeSection === 'candidates'" class="subsection-panel">
-      <div class="panel-head compact">
-        <div>
-          <h4>规则候选队列</h4>
-          <p>查看由人工反馈沉淀出的规则候选；候选必须进入迭代控制台完成隔离评估、质量门禁和审批后才能晋级。</p>
-        </div>
-        <button class="outline-icon-button" type="button" @click="loadRuleCandidates">刷新</button>
-      </div>
-      <section v-if="candidateNotice" class="notice" role="status">{{ candidateNotice }}</section>
-      <section v-if="candidateError" class="notice error" role="alert">{{ candidateError }}</section>
+    <RuleCandidatesSection
+      v-if="activeSection === 'candidates'"
+      :candidates="ruleCandidates"
+      :notice="candidateNotice"
+      :error="candidateError"
+      :busy-id="candidateBusyId"
+      :can-write="evaluationCanWrite"
+      :can-evaluate="ruleAccess.canEvaluateCandidate"
+      @refresh="refreshRuleCandidatesFromUi"
+      @open-iteration="guideCandidateToIteration"
+      @reject="rejectCandidate"
+    />
 
-      <div v-if="ruleCandidates.length" class="candidate-queue">
-        <article v-for="candidate in ruleCandidates" :key="candidate.candidate_id" class="candidate-card">
-          <div class="feedback-card-head">
-            <div>
-              <strong>{{ candidate.title }}</strong>
-              <small>{{ candidate.candidate_id }} / {{ candidate.rule_id }}</small>
-            </div>
-            <span :class="['feedback-priority', candidate.priority]">{{ feedbackPriorityText(candidate.priority) }}</span>
-          </div>
-          <div class="candidate-meta">
-            <span>{{ feedbackActionText(candidate.action) }}</span>
-            <span>{{ candidateStatusText(candidate.status) }}</span>
-            <span>{{ formatDate(candidate.created_at) }}</span>
-          </div>
-          <p>{{ candidate.recommendation }}</p>
-          <div v-if="candidate.examples.length" class="candidate-examples">
-            <strong>样例片段</strong>
-            <blockquote v-for="example in candidate.examples.slice(0, 3)" :key="example">
-              {{ example }}
-            </blockquote>
-          </div>
-          <section v-else class="empty-results compact">暂无样例片段。</section>
-          <div class="candidate-provenance-note">
-            <strong>训练证据</strong>
-            <span>
-              内容指纹 {{ candidate.example_fingerprints.length }} 条 · 来源引用 {{ candidate.source_refs.length }} 条
-            </span>
-            <small>这些证据用于生成候选，不计入本候选质量门禁；同源真实样本会被隔离评估排除。</small>
-          </div>
-          <div class="candidate-actions">
-            <button
-              class="primary-button"
-              type="button"
-              :disabled="candidate.status !== 'open' || candidateBusyId === candidate.candidate_id"
-              @click="guideCandidateToIteration(candidate)"
-            >
-              {{ candidateBusyId === candidate.candidate_id ? "正在创建迭代..." : "前往迭代控制台评估" }}
-            </button>
-            <button
-              class="ghost-button"
-              type="button"
-              :disabled="candidate.status !== 'open' || candidateBusyId === candidate.candidate_id"
-              @click="rejectCandidate(candidate)"
-            >
-              驳回
-            </button>
-          </div>
-        </article>
-      </div>
-      <section v-else class="empty-results">暂无规则候选。请先在人工反馈沉淀中点击“转规则候选”。</section>
-    </section>
-
-    <section v-if="activeSection === 'evaluation'" class="subsection-panel">
-      <div class="panel-head compact">
-        <div>
-          <h4>评估仪表盘</h4>
-          <p>持续观察样本集召回、漏报、违规命中和规则稳定性。</p>
-        </div>
-        <div class="inline-actions">
-          <button class="outline-icon-button" type="button" :disabled="evaluationRefreshing" @click="loadEvaluation(true)">
-            刷新并记录
-          </button>
-          <button class="ghost-button" type="button" :disabled="evaluationRefreshing" @click="resetEvaluationDashboard">
-            重置趋势
-          </button>
-        </div>
-      </div>
-      <section v-if="evaluationNotice" class="notice success">{{ evaluationNotice }}</section>
-      <section v-if="evaluationError" class="notice error" role="alert">{{ evaluationError }}</section>
-
-      <div v-if="evaluation" class="evaluation-grid">
-        <article class="mini-metric">
-          <span>平均召回率</span>
-          <strong>{{ formatPercent(evaluation.average_recall) }}</strong>
-          <small>{{ evaluation.passed }} / {{ evaluation.cases }} 个样本通过</small>
-        </article>
-        <article class="mini-metric">
-          <span>漏报</span>
-          <strong>{{ evaluation.missed }}</strong>
-          <small>期望命中但未命中</small>
-        </article>
-        <article class="mini-metric">
-          <span>违规命中</span>
-          <strong>{{ evaluation.violations }}</strong>
-          <small>不应命中的规则</small>
-        </article>
-      </div>
-
-      <details class="fold-panel">
-        <summary>评估趋势与用例明细</summary>
-        <div v-if="evaluation?.trend.length" class="eval-case-list">
-          <article v-for="run in evaluation.trend" :key="run.created_at" class="eval-case-card">
-            <div>
-              <strong>{{ formatDate(run.created_at) }}</strong>
-              <span :class="['status-pill', run.failed ? 'failed' : 'succeeded']">{{ run.failed ? "存在失败" : "全部通过" }}</span>
-            </div>
-            <meter min="0" max="1" :value="run.average_recall"></meter>
-            <small>
-              {{ run.cases }} 样本 / recall {{ formatPercent(run.average_recall) }} / 漏报 {{ run.missed }} / 违规 {{ run.violations }}
-            </small>
-          </article>
-        </div>
-        <section v-else class="empty-results">暂无趋势记录。</section>
-
-        <div v-if="evaluation" class="eval-case-list">
-          <article v-for="item in evaluation.results" :key="item.file" class="eval-case-card">
-            <div>
-              <strong>{{ item.file }}</strong>
-              <span :class="['status-pill', item.passed ? 'succeeded' : 'failed']">{{ item.passed ? "通过" : "失败" }}</span>
-            </div>
-            <meter min="0" max="1" :value="item.recall"></meter>
-            <small>
-              recall {{ formatPercent(item.recall) }} / 漏报 {{ item.missed.length }} / 违规 {{ item.violations.length }} / 未标注命中 {{ item.unexpected.length }}
-            </small>
-          </article>
-        </div>
-      </details>
-    </section>
+    <EvaluationDashboardSection
+      v-if="activeSection === 'evaluation'"
+      :evaluation="evaluation"
+      :refreshing="evaluationRefreshing"
+      :notice="evaluationNotice"
+      :error="evaluationError"
+      :can-write="evaluationCanWrite"
+      @refresh="loadEvaluation"
+      @reset="resetEvaluationDashboard"
+    />
 
     <section v-if="activeSection === 'real-samples'" class="subsection-panel">
       <div class="panel-head compact">
@@ -408,7 +302,7 @@
           <h4>真实样本验证</h4>
           <p>登记脱敏后的真实合同片段，持续验证规则在真实场景里的稳定性。</p>
         </div>
-        <button class="outline-icon-button" type="button" @click="loadRealSamples">刷新</button>
+        <button class="outline-icon-button" type="button" @click="refreshRealSamplesFromUi">刷新</button>
       </div>
       <section v-if="realSampleError" class="notice error" role="alert">{{ realSampleError }}</section>
 
@@ -436,11 +330,31 @@
             合同文本
             <textarea v-model="realSampleText" rows="6" placeholder="粘贴真实合同片段，后端会脱敏后保存。"></textarea>
           </label>
+          <section class="review-perspective-panel" aria-label="样本审查视角">
+            <div>
+              <strong>样本审查视角</strong>
+              <small>该视角会同时作用于规则匹配和迭代质量门禁。</small>
+            </div>
+            <div class="segmented-control" role="radiogroup">
+              <button
+                v-for="option in samplePerspectiveOptions"
+                :key="option.value"
+                type="button"
+                role="radio"
+                :class="{ active: realSamplePerspective === option.value }"
+                :aria-checked="realSamplePerspective === option.value"
+                @click="realSamplePerspective = option.value"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </section>
           <label class="rule-picker-search">
             <span>搜索规则</span>
             <input
               v-model="realSampleRuleQuery"
               type="search"
+              aria-label="搜索规则"
               placeholder="按规则名称、标识或依据搜索"
             />
             <small>显示 {{ filteredExpectedRules.length }} / {{ rules.length }} 条规则</small>
@@ -500,7 +414,7 @@
             <p v-else class="rule-pick-empty">没有匹配的规则。</p>
           </details>
           <div class="inline-actions">
-            <button class="primary-button" type="button" :disabled="!realSampleText.trim()" @click="saveRealSample">
+            <button class="primary-button" type="button" :disabled="!evaluationCanWrite || !realSampleText.trim()" @click="saveRealSample">
               {{ editingRealSampleId ? "保存样本" : "登记样本" }}
             </button>
             <button
@@ -540,6 +454,7 @@
               </div>
               <small>
                 {{ item.sample.source_label }} / {{ formatDate(item.sample.created_at) }}
+                / {{ perspectiveLabel(item.sample.review_perspective) }}
                 <template v-if="item.result">
                   / recall {{ formatPercent(item.result.recall) }}
                 </template>
@@ -565,7 +480,7 @@
                 <small v-if="item.result.violations.length">违规：{{ item.result.violations.map(ruleIdentifierText).join("、") }}</small>
               </div>
               <div class="sample-card-actions">
-                <template v-if="pendingDeleteRealSampleId === item.sample.sample_id">
+                <template v-if="evaluationCanWrite && pendingDeleteRealSampleId === item.sample.sample_id">
                   <button class="text-button danger" type="button" @click="deleteRealSample(item.sample.sample_id)">确认删除</button>
                   <button class="text-button" type="button" @click="pendingDeleteRealSampleId = null">取消</button>
                 </template>
@@ -588,8 +503,8 @@
                   >
                     验证为留出集
                   </button>
-                  <button class="text-button" type="button" @click="editRealSample(item.sample)">编辑</button>
-                  <button class="text-button danger" type="button" @click="pendingDeleteRealSampleId = item.sample.sample_id">删除</button>
+                  <button v-if="evaluationCanWrite" class="text-button" type="button" @click="editRealSample(item.sample)">编辑</button>
+                  <button v-if="evaluationCanWrite" class="text-button danger" type="button" @click="pendingDeleteRealSampleId = item.sample.sample_id">删除</button>
                 </template>
               </div>
               <small
@@ -605,126 +520,28 @@
       </div>
     </section>
 
-    <section v-if="activeSection === 'feedback'" class="subsection-panel">
-      <div class="panel-head compact">
-        <div>
-          <h4>人工反馈沉淀</h4>
-          <p>把确认和误报结果转成规则后续优化依据；修改仅用于修订合同原文和导出。</p>
-        </div>
-        <button class="outline-icon-button" type="button" @click="loadFeedbackSummary">刷新</button>
-      </div>
-      <section v-if="feedbackNotice" class="notice" role="status">{{ feedbackNotice }}</section>
-      <section v-if="feedbackError" class="notice error" role="alert">{{ feedbackError }}</section>
+    <FeedbackSection
+      v-if="activeSection === 'feedback'"
+      :summary="feedbackSummary"
+      :improvements="ruleImprovements"
+      :notice="feedbackNotice"
+      :error="feedbackError"
+      :busy-id="feedbackBusyId"
+      :can-write="evaluationCanWrite"
+      :rule-label="ruleIdentifierText"
+      @refresh="refreshFeedbackFromUi"
+      @convert-sample="convertFeedbackToRealSample"
+      @convert-candidate="convertFeedbackToCandidate"
+    />
 
-      <div class="feedback-guide" aria-label="人工反馈转换说明">
-        <article>
-          <strong>转真实样本</strong>
-          <p>把已确认或误报的人工审查片段写入“真实样本验证”，用于后续自动检测召回和误报。</p>
-        </article>
-        <article>
-          <strong>转规则候选</strong>
-          <p>把同一规则的人工反馈整理成“规则候选队列”，供迭代控制台隔离评估、审批晋级或人工驳回。</p>
-        </article>
-      </div>
-
-      <div v-if="feedbackSummary" class="evaluation-grid">
-        <article class="mini-metric">
-          <span>发现项</span>
-          <strong>{{ feedbackSummary.findings }}</strong>
-          <small>{{ feedbackSummary.reports }} 份报告</small>
-        </article>
-        <article class="mini-metric">
-          <span>待审查</span>
-          <strong>{{ feedbackSummary.pending }}</strong>
-          <small>需继续沉淀的人工判断</small>
-        </article>
-        <article class="mini-metric">
-          <span>审查结果</span>
-          <strong>{{ feedbackSummary.resolved }} / {{ feedbackSummary.confirmed }} / {{ feedbackSummary.dismissed }}</strong>
-          <small>修改 / 确认 / 误报</small>
-        </article>
-        <article class="mini-metric">
-          <span>规则反馈</span>
-          <strong>{{ feedbackSummary.rule_total }}</strong>
-          <small>
-            确认 {{ feedbackSummary.rule_confirmed }} / 误报 {{ feedbackSummary.rule_dismissed }}
-          </small>
-        </article>
-      </div>
-      <div v-if="ruleImprovements.length" class="feedback-queue">
-        <article v-for="item in ruleImprovements.slice(0, 8)" :key="item.rule_id" class="feedback-card">
-          <div class="feedback-card-head">
-            <div>
-              <strong>{{ item.title }}</strong>
-              <small>{{ ruleIdentifierText(item.rule_id) }} / 样本 {{ item.total }} / 待审查 {{ item.pending }}</small>
-            </div>
-            <span :class="['feedback-priority', item.priority]">{{ feedbackPriorityText(item.priority) }}</span>
-          </div>
-          <div class="feedback-action-row">
-            <span>{{ feedbackActionText(item.action) }}</span>
-            <small>确认 {{ item.confirmed }} / 误报 {{ item.dismissed }}</small>
-          </div>
-          <div class="feedback-bars" aria-label="人工反馈比例">
-            <span class="confirmed" :style="{ width: `${Math.max(item.confirmed_rate * 100, item.confirmed ? 8 : 0)}%` }"></span>
-            <span class="dismissed" :style="{ width: `${Math.max(item.dismissed_rate * 100, item.dismissed ? 8 : 0)}%` }"></span>
-          </div>
-          <p>{{ item.recommendation }}</p>
-          <div class="feedback-card-actions">
-            <button
-              class="text-button"
-              type="button"
-              :disabled="feedbackBusyId === item.rule_id || !canConvertFeedbackToRealSample(item)"
-              :title="feedbackRealSampleTitle(item)"
-              @click="convertFeedbackToRealSample(item)"
-            >
-              转真实样本
-            </button>
-            <button
-              class="text-button"
-              type="button"
-              :disabled="feedbackBusyId === item.rule_id"
-              @click="convertFeedbackToCandidate(item)"
-            >
-              转规则候选
-            </button>
-          </div>
-        </article>
-      </div>
-      <section v-else class="empty-results">暂无可沉淀的规则反馈，请先在报告中确认或标记误报。</section>
-    </section>
-
-    <section v-if="activeSection === 'coverage'" class="subsection-panel">
-      <div class="panel-head compact">
-        <div>
-          <h4>覆盖矩阵</h4>
-          <p>按风险主题实时检测当前规则、真实样本和人工反馈状态。</p>
-          <small v-if="coverageLastChecked" class="reference">最近检测：{{ formatDate(coverageLastChecked) }}</small>
-        </div>
-        <div class="inline-actions">
-          <button class="outline-icon-button" type="button" :disabled="coverageRefreshing" @click="refreshCoverageMatrix">
-            {{ coverageRefreshing ? "检测中" : "刷新检测" }}
-          </button>
-        </div>
-      </div>
-      <section v-if="coverageError" class="notice error" role="alert">{{ coverageError }}</section>
-
-      <div class="coverage-table" role="table" aria-label="规则覆盖矩阵">
-        <div class="coverage-row header" role="row">
-          <span role="columnheader">风险主题</span>
-          <span role="columnheader">当前来源</span>
-          <span role="columnheader">覆盖状态</span>
-          <span role="columnheader">优先级</span>
-          <span role="columnheader">下一步</span>
-        </div>
-        <div v-for="row in coverageRows" :key="row.topic" class="coverage-row" role="row">
-          <strong role="cell">{{ row.topic }}</strong>
-          <span role="cell">{{ row.source }}</span>
-          <span role="cell"><mark :class="row.levelClass">{{ row.level }}</mark></span>
-          <span role="cell"><mark :class="row.priorityClass">{{ row.priority }}</mark></span>
-          <span role="cell">{{ row.next }}</span>
-        </div>
-      </div>
-    </section>
+    <CoverageMatrixSection
+      v-if="activeSection === 'coverage'"
+      :rows="coverageRows"
+      :refreshing="coverageRefreshing"
+      :error="coverageError"
+      :last-checked="coverageLastChecked"
+      @refresh="refreshCoverageMatrix"
+    />
   </section>
 </template>
 
@@ -749,6 +566,10 @@ import {
 } from "../ruleDisplay";
 import { formatDate, formatPercent } from "../utils";
 import RuleTestPage from "./RuleTestPage.vue";
+import CoverageMatrixSection from "./rules/CoverageMatrixSection.vue";
+import EvaluationDashboardSection from "./rules/EvaluationDashboardSection.vue";
+import FeedbackSection from "./rules/FeedbackSection.vue";
+import RuleCandidatesSection from "./rules/RuleCandidatesSection.vue";
 import type {
   AuthMeResponse,
   ContractTypeOption,
@@ -757,6 +578,7 @@ import type {
   FeedbackSummary,
   HealthResponse,
   RealSample,
+  ReviewPerspective,
   RuleCandidateItem,
   RuleImprovementItem,
   RuleItem,
@@ -795,6 +617,16 @@ const ruleCandidates = ref<RuleCandidateItem[]>([]);
 const realSamples = ref<RealSample[]>([]);
 const realSampleName = ref("");
 const realSampleText = ref("");
+const realSamplePerspective = ref<ReviewPerspective>("neutral");
+const samplePerspectiveOptions: Array<{ label: string; value: ReviewPerspective }> = [
+  { label: "中立", value: "neutral" },
+  { label: "甲方", value: "party_a" },
+  { label: "乙方", value: "party_b" },
+];
+
+function perspectiveLabel(value: ReviewPerspective): string {
+  return samplePerspectiveOptions.find((option) => option.value === value)?.label ?? "中立";
+}
 const realSampleExpectedIds = ref<string[]>([]);
 const realSampleMustNotIds = ref<string[]>([]);
 const realSampleRuleQuery = ref("");
@@ -823,6 +655,7 @@ const latestVersionDiff = ref<RuleVersionDiff | null>(null);
 // Shared ApiClient provided by App.vue; ComputedRef keeps apiBase/apiKey reactivity.
 const rulesClient = inject("apiClient") as ComputedRef<ApiClient>;
 const ruleAccess = computed(() => resolveRuleAccess(props.identity, breakGlassArmed.value));
+const evaluationCanWrite = computed(() => props.identity?.capabilities.evaluation_write === true);
 const ruleGovernanceTitle = computed(() => {
   if (ruleAccess.value.localDevelopment) return "本地开发模式：允许直接编辑运行时规则";
   if (ruleAccess.value.breakGlassArmed) return "紧急直改已启用";
@@ -1042,47 +875,6 @@ function ruleFieldText(field: string): string {
   return labels[field] ?? field;
 }
 
-function feedbackPriorityText(priority: RuleImprovementItem["priority"]): string {
-  const labels = {
-    high: "高优先级",
-    medium: "中优先级",
-    low: "低优先级",
-  };
-  return labels[priority];
-}
-
-function feedbackActionText(action: RuleImprovementItem["action"]): string {
-  const labels = {
-    narrow: "收窄误报",
-    promote: "沉淀样本",
-    review: "集中审查",
-    observe: "继续观察",
-  };
-  return labels[action];
-}
-
-function candidateStatusText(status: RuleCandidateItem["status"]): string {
-  const labels = {
-    open: "待评审",
-    accepted: "已采纳",
-    rejected: "已驳回",
-  };
-  return labels[status];
-}
-
-function canConvertFeedbackToRealSample(item: RuleImprovementItem): boolean {
-  return item.action === "narrow"
-    ? item.dismissed > 0
-    : item.confirmed > 0;
-}
-
-function feedbackRealSampleTitle(item: RuleImprovementItem): string {
-  if (canConvertFeedbackToRealSample(item)) return "将人工审查片段写入真实样本集";
-  return item.action === "narrow"
-    ? "需要至少一条误报反馈才能生成压制误报样本"
-    : "需要至少一条已确认反馈才能生成真实样本";
-}
-
 async function loadEvaluation(record = true) {
   evaluationRefreshing.value = true;
   evaluationError.value = "";
@@ -1102,6 +894,7 @@ async function loadEvaluation(record = true) {
 }
 
 async function resetEvaluationDashboard() {
+  if (!evaluationCanWrite.value) return;
   evaluationRefreshing.value = true;
   evaluationNotice.value = "";
   evaluationError.value = "";
@@ -1125,6 +918,7 @@ async function loadRealSamples() {
 }
 
 async function saveRealSample() {
+  if (!evaluationCanWrite.value) return;
   realSampleError.value = "";
   const payload = {
     name: realSampleName.value,
@@ -1132,6 +926,7 @@ async function saveRealSample() {
     expected_rule_ids: realSampleExpectedIds.value,
     must_not_hit: realSampleMustNotIds.value,
     source_label: "real_contract",
+    review_perspective: realSamplePerspective.value,
   };
   await runMutationAndRefresh(
     async () => {
@@ -1156,19 +951,23 @@ function resetRealSampleForm() {
   realSampleText.value = "";
   realSampleExpectedIds.value = [];
   realSampleMustNotIds.value = [];
+  realSamplePerspective.value = "neutral";
   resetRealSampleRulePicker();
 }
 
 function editRealSample(sample: RealSample) {
+  if (!evaluationCanWrite.value) return;
   resetRealSampleRulePicker();
   editingRealSampleId.value = sample.sample_id;
   realSampleName.value = sample.name;
   realSampleText.value = sample.redacted_text;
   realSampleExpectedIds.value = [...sample.expected_rule_ids];
   realSampleMustNotIds.value = [...sample.must_not_hit];
+  realSamplePerspective.value = sample.review_perspective;
 }
 
 async function deleteRealSample(sampleId: string) {
+  if (!evaluationCanWrite.value) return;
   realSampleError.value = "";
   await runMutationAndRefresh(
     () => rulesClient.value.deleteRealSample(sampleId),
@@ -1224,6 +1023,7 @@ async function verifyRealSample(sample: RealSample, split: "validation" | "holdo
       sample.sample_id,
       split,
       sample.label_provenance.label_fingerprint,
+      sample.review_perspective,
     );
     await loadRealSamples();
   } catch (err) {
@@ -1266,7 +1066,48 @@ async function loadRuleCandidates() {
   ruleCandidates.value = await rulesClient.value.listRuleCandidates();
 }
 
+function refreshRulesFromUi() {
+  void runUiTask(
+    loadRules,
+    (message) => { ruleEditError.value = message; },
+    "加载规则失败",
+  );
+}
+
+function refreshRuleVersionsFromUi() {
+  void runUiTask(
+    loadRuleVersions,
+    (message) => { ruleVersionError.value = message; },
+    "加载规则版本失败",
+  );
+}
+
+function refreshRealSamplesFromUi() {
+  void runUiTask(
+    loadRealSamples,
+    (message) => { realSampleError.value = message; },
+    "加载真实样本失败",
+  );
+}
+
+function refreshFeedbackFromUi() {
+  void runUiTask(
+    loadFeedbackSummary,
+    (message) => { feedbackError.value = message; },
+    "加载人工反馈失败",
+  );
+}
+
+function refreshRuleCandidatesFromUi() {
+  void runUiTask(
+    loadRuleCandidates,
+    (message) => { candidateError.value = message; },
+    "加载规则候选失败",
+  );
+}
+
 async function guideCandidateToIteration(candidate: RuleCandidateItem) {
+  if (!ruleAccess.value.canEvaluateCandidate) return;
   candidateNotice.value = "";
   candidateError.value = "";
   candidateBusyId.value = candidate.candidate_id;
@@ -1284,6 +1125,7 @@ async function guideCandidateToIteration(candidate: RuleCandidateItem) {
 }
 
 async function rejectCandidate(candidate: RuleCandidateItem) {
+  if (!evaluationCanWrite.value) return;
   candidateNotice.value = "";
   candidateError.value = "";
   candidateBusyId.value = candidate.candidate_id;
@@ -1299,6 +1141,7 @@ async function rejectCandidate(candidate: RuleCandidateItem) {
 }
 
 async function convertFeedbackToRealSample(item: RuleImprovementItem) {
+  if (!evaluationCanWrite.value) return;
   feedbackNotice.value = "";
   feedbackError.value = "";
   feedbackBusyId.value = item.rule_id;
@@ -1315,6 +1158,7 @@ async function convertFeedbackToRealSample(item: RuleImprovementItem) {
 }
 
 async function convertFeedbackToCandidate(item: RuleImprovementItem) {
+  if (!evaluationCanWrite.value) return;
   feedbackNotice.value = "";
   feedbackError.value = "";
   feedbackBusyId.value = item.rule_id;
@@ -1623,5 +1467,3 @@ function coverageNextText(
   return `${metrics}${base}`;
 }
 </script>
-
-

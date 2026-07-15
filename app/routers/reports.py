@@ -25,7 +25,12 @@ from app.services.exceptions import ConflictError, NotFoundError, ValidationErro
 from app.upload_utils import read_contract_upload
 
 logger = get_logger("api")
-router = APIRouter(dependencies=[Depends(require_api_key)])
+router = APIRouter(
+    dependencies=[
+        Depends(require_api_key),
+        Depends(require_scopes("contract:review")),
+    ]
+)
 
 
 @router.get("/reports", response_model=list[ReportListItem])
@@ -39,6 +44,7 @@ async def review(
     file: UploadFile = File(...),
     span_extraction: bool = Form(default=False),
     review_perspective: ReviewPerspective = Form(default=ReviewPerspective.NEUTRAL),
+    actor_context: ActorContext = Depends(require_api_key),
     agent: Any = Depends(get_tenant_agent),
     store: Any = Depends(get_tenant_store),
 ) -> ReviewReport:
@@ -56,6 +62,7 @@ async def review(
             review_perspective=review_perspective,
             agent=agent,
             store=store,
+            actor=actor_context,
         )
     except ValueError as exc:
         logger.info("合同解析失败: %s", type(exc).__name__)
@@ -66,10 +73,14 @@ async def review(
 
 
 @router.get("/report/{report_id}", response_model=ReviewReport)
-def get_report(report_id: str, store: Any = Depends(get_tenant_store)) -> ReviewReport:
+def get_report(
+    report_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> ReviewReport:
     """按 id 获取已生成的报告。"""
     try:
-        return report_service.get_report(report_id, store)
+        return report_service.get_report(report_id, store, actor=actor_context)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -88,10 +99,14 @@ def delete_report(
 
 
 @router.get("/report/{report_id}/pdf")
-def download_report_pdf(report_id: str, store: Any = Depends(get_tenant_store)) -> Response:
+def download_report_pdf(
+    report_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> Response:
     """导出审查报告为 PDF 附件下载。"""
     try:
-        pdf_bytes = report_service.report_pdf(report_id, store)
+        pdf_bytes = report_service.report_pdf(report_id, store, actor=actor_context)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return Response(
@@ -104,11 +119,12 @@ def download_report_pdf(report_id: str, store: Any = Depends(get_tenant_store)) 
 @router.get("/report/{report_id}/pdf-data", response_model=PdfDownloadData)
 def download_report_pdf_data(
     report_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> PdfDownloadData:
     """Return an authenticated JSON/Base64 fallback for blocked binary downloads."""
     try:
-        pdf_bytes = report_service.report_pdf(report_id, store)
+        pdf_bytes = report_service.report_pdf(report_id, store, actor=actor_context)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return PdfDownloadData(
@@ -119,16 +135,48 @@ def download_report_pdf_data(
     )
 
 
+@router.get("/report/{report_id}/contract-docx")
+def download_modified_contract_docx(
+    report_id: str,
+    actor_context: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> Response:
+    """Export the current reviewed contract text as an editable DOCX draft."""
+    try:
+        docx_bytes = report_service.modified_contract_docx(
+            report_id,
+            store,
+            actor=actor_context,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(
+        content=docx_bytes,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document"
+        ),
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{report_id}-modified-contract.docx"'
+            )
+        },
+    )
+
+
 @router.patch("/report/{report_id}/finding/{finding_id}", response_model=ReviewReport)
 def update_finding_status(
     report_id: str,
     finding_id: str,
     body: ReviewStatusUpdate,
+    actor_context: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> ReviewReport:
     """更新某条发现的人工复核状态。"""
     try:
-        return report_service.update_finding_status(report_id, finding_id, body, store)
+        return report_service.update_finding_status(
+            report_id, finding_id, body, store, actor=actor_context
+        )
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except NotFoundError as exc:
@@ -139,11 +187,14 @@ def update_finding_status(
 def add_manual_finding(
     report_id: str,
     body: ManualFindingCreate,
+    actor_context: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> ReviewReport:
     """人工补充 AI/规则未审查到的发现项。"""
     try:
-        return report_service.add_manual_finding(report_id, body, store)
+        return report_service.add_manual_finding(
+            report_id, body, store, actor=actor_context
+        )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ConflictError as exc:
@@ -157,11 +208,14 @@ def update_clause_text(
     report_id: str,
     clause_id: str,
     body: ClauseUpdate,
+    actor_context: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> ReviewReport:
     """修改报告中的合同条款文本,并将相关发现标记为已处理。"""
     try:
-        return report_service.update_clause_text(report_id, clause_id, body, store)
+        return report_service.update_clause_text(
+            report_id, clause_id, body, store, actor=actor_context
+        )
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ConflictError as exc:

@@ -144,6 +144,52 @@ def test_quality_gate_service_rejects_policy_weaker_than_default():
         evaluate_quality_gates(metrics, metrics, {"min_cases": 1})
 
 
+@pytest.mark.parametrize("action", ["review", "observe"])
+def test_non_deployable_candidate_actions_are_rejected_before_iteration_creation(action):
+    from app.services.iterations import IterationError, start_iteration
+
+    class Store:
+        def list_rule_candidates(self, status):
+            assert status == "all"
+            return [
+                {
+                    "candidate_id": f"cand-{action}",
+                    "rule_id": "R-PATTERN-PAYMENT-CYCLE",
+                    "title": "需要更多证据",
+                    "action": action,
+                    "priority": "low",
+                    "recommendation": "继续观察",
+                    "examples": ["甲方应在收到发票后90日内付款。"],
+                    "status": "open",
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ]
+
+        def create_iteration_run(self, run):
+            raise AssertionError("non-deployable candidate must not create an iteration")
+
+        def get_iteration_run(self, iteration_id):
+            raise AssertionError("must not read an iteration")
+
+        def update_iteration_run_if_status(self, *args, **kwargs):
+            raise AssertionError("must not update an iteration")
+
+        def add_iteration_event(self, *args, **kwargs):
+            raise AssertionError("must not append an event")
+
+        def promote_iteration_and_candidate(self, *args, **kwargs):
+            raise AssertionError("must not promote")
+
+    with pytest.raises(IterationError, match="不能进入规则晋级流程"):
+        start_iteration(
+            f"cand-{action}",
+            mode="manual",
+            policy=None,
+            agent=object(),
+            store=Store(),
+        )
+
+
 def test_approval_rejects_historical_iteration_with_weakened_policy_before_side_effects():
     from app.services.iterations import IterationError, approve_iteration
 
@@ -185,10 +231,47 @@ def postgres_store():
         pytest.skip("Set TEST_DATABASE_URL to run iteration service integration tests")
     from app.postgres_store import PostgresStore
 
+    from app.services.real_sample_labels import real_sample_label_fingerprint
+
     store = PostgresStore(database_url)
+    text = "甲方应在收到发票后90日内付款。"
+    rule_id = "R-PATTERN-PAYMENT-CYCLE"
+    created_at = datetime.now(timezone.utc).isoformat()
+    sample_ids: list[str] = []
+    for index in range(40):
+        sample_id = f"real-service-{uuid.uuid4().hex[:10]}-{index:02d}"
+        sample_ids.append(sample_id)
+        store.create_real_sample(
+            {
+                "sample_id": sample_id,
+                "name": sample_id,
+                "source_label": "integration-test",
+                "review_perspective": "party_a" if index % 2 == 0 else "party_b",
+                "redacted_text": text,
+                "expected_rule_ids": [rule_id],
+                "must_not_hit": [],
+                "example_fingerprints": [],
+                "source_refs": [f"integration:{sample_id}"],
+                "split": "validation",
+                "label_provenance": {
+                    "policy": "complete",
+                    "status": "verified",
+                    "source": "manual",
+                    "derived_from_prediction": False,
+                    "label_fingerprint": real_sample_label_fingerprint(text, [rule_id], []),
+                    "labeled_by": "fixture-maker",
+                    "labeled_at": created_at,
+                    "verified_by": "fixture-checker",
+                    "verified_at": created_at,
+                },
+                "created_at": created_at,
+            }
+        )
     try:
         yield store
     finally:
+        for sample_id in sample_ids:
+            store.delete_real_sample(sample_id)
         store.close()
 
 

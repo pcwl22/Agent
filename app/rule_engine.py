@@ -477,9 +477,9 @@ class RuleEngine:
                 )
             rule["_none_of"] = [prepare(p) for p in (rule.get("none_of") or [])]
             compare = rule.get("compare")
-            if compare not in (None, "", "gt", "lt"):
+            if compare not in (None, "", "gt", "gte", "lt", "lte"):
                 logger.warning(
-                    "规则 %s 的 compare=%r 不受支持(仅 gt/lt),阈值判断将永不命中",
+                    "规则 %s 的 compare=%r 不受支持(仅 gt/gte/lt/lte),阈值判断将永不命中",
                     rule.get("id"),
                     compare,
                 )
@@ -774,8 +774,12 @@ class _Counter:
 def _threshold_hit(value: float, threshold: float, compare: Optional[str]) -> bool:
     if compare == "gt":
         return value > threshold
+    if compare == "gte":
+        return value >= threshold
     if compare == "lt":
         return value < threshold
+    if compare == "lte":
+        return value <= threshold
     return False
 
 
@@ -787,7 +791,12 @@ def _downgrade_risk(level: RiskLevel) -> RiskLevel:
 
 
 def _compare_desc(compare: Optional[str]) -> str:
-    return {"gt": "超过", "lt": "低于"}.get(compare or "", "达到")
+    return {
+        "gt": "超过",
+        "gte": "达到或超过",
+        "lt": "低于",
+        "lte": "达到或低于",
+    }.get(compare or "", "达到")
 
 
 def _rule_applies_to_contract(rule: dict, contract_type: str) -> bool:

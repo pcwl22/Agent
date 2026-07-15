@@ -10,13 +10,21 @@ import pytest
 from fastapi import HTTPException
 
 from app import evaluation
+from app.auth import ActorContext
 from app.evaluation import build_summary_from_cases
 from app.models import Evidence, Finding, FindingType, RiskLevel, SourceType
-from app.routers.evaluation import accept_rule_candidate, reset_evaluation_runs
+from app.routers.evaluation_runs import reset_evaluation_runs
+from app.routers.feedback import accept_rule_candidate
 
 
 class _UnexpectedRuleEngine:
-    def test_text(self, _text: str, *, contract_type: str):
+    def __init__(self) -> None:
+        self.perspectives: list[str] = []
+
+    def test_text(self, _text: str, *, contract_type: str, review_perspective="neutral"):
+        self.perspectives.append(
+            getattr(review_perspective, "value", str(review_perspective))
+        )
         return [
             Finding(
                 id="f-001",
@@ -31,6 +39,7 @@ class _UnexpectedRuleEngine:
 
 
 def test_unexpected_rule_hit_fails_evaluation_case():
+    engine = _UnexpectedRuleEngine()
     summary = build_summary_from_cases(
         [
             {
@@ -40,13 +49,40 @@ def test_unexpected_rule_hit_fails_evaluation_case():
                 "must_not_hit": [],
             }
         ],
-        agent=SimpleNamespace(rule_engine=_UnexpectedRuleEngine()),
+        agent=SimpleNamespace(rule_engine=engine),
     )
 
     assert summary.passed == 0
     assert summary.failed == 1
     assert summary.unexpected == 1
     assert summary.results[0].unexpected == ["R-UNEXPECTED"]
+    assert engine.perspectives == ["neutral"]
+
+
+def test_evaluation_passes_each_real_sample_review_perspective_to_rule_engine():
+    engine = _UnexpectedRuleEngine()
+
+    build_summary_from_cases(
+        [
+            {
+                "sample_id": "party-a",
+                "redacted_text": "甲方样本",
+                "review_perspective": "party_a",
+                "expected_rule_ids": [],
+                "must_not_hit": ["R-UNEXPECTED"],
+            },
+            {
+                "sample_id": "party-b",
+                "redacted_text": "乙方样本",
+                "review_perspective": "party_b",
+                "expected_rule_ids": [],
+                "must_not_hit": ["R-UNEXPECTED"],
+            },
+        ],
+        agent=SimpleNamespace(rule_engine=engine),
+    )
+
+    assert engine.perspectives == ["party_a", "party_b"]
 
 
 def test_mutate_real_samples_serializes_concurrent_updates(monkeypatch, tmp_path: Path):
@@ -108,7 +144,15 @@ def test_reset_evaluation_runs_writes_audit_log(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(evaluation, "evaluation_runs_path", lambda: runs_path)
     store = _AuditStore()
 
-    result = reset_evaluation_runs(store=store)
+    result = reset_evaluation_runs(
+        actor_context=ActorContext(
+            actor_id="evaluator",
+            roles=frozenset({"system_admin"}),
+            scopes=frozenset({"evaluation:write"}),
+            auth_method="test",
+        ),
+        store=store,
+    )
 
     assert result == {"status": "reset"}
     assert json.loads(runs_path.read_text(encoding="utf-8")) == []
@@ -117,6 +161,8 @@ def test_reset_evaluation_runs_writes_audit_log(monkeypatch, tmp_path: Path):
         "evaluation_run",
         "all",
     )
+    assert store.logs[0][3]["actor_id"] == "evaluator"
+    assert store.logs[0][3]["credential_id"] == "test:evaluator"
 
 
 class _WriteTrackingRuleEngine:

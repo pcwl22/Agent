@@ -1,194 +1,340 @@
 # 合同智能审查 Agent
 
-面向中文商务合同的本地/私有化初审与规则迭代工具。上传 PDF、DOCX 或 TXT 合同后，系统会解析正文、切分条款、识别合同类型，并按审查视角执行规则库与可选 LLM 语义审查，生成带原文定位、问题说明、处理建议、整改建议、依据和人工复核状态的审查报告。
+面向中文商务合同的本地化、私有化智能审查与规则持续迭代平台。系统接收 PDF、DOCX 或 TXT 合同，完成正文解析、条款切分、合同类型识别、角色化规则检测和可选 LLM 语义审查，并输出可定位、可解释、可复核、可导出的审查报告。
+
+项目当前以 **中文确定性规则库** 为主线，Vue 是唯一前端。CUAD、英文规则库和外部英文合同数据集均已退出运行链路。
 
 ## 核心能力
 
-- 中文规则库管理：按语言、通用/专属和合同类型管理规则，支持启停、编辑、删除、版本保存、版本对比和回滚。
-- 甲乙方双视角：中立、甲方、乙方作为审查流程输入，影响规则命中、LLM 提示词、风险评分和整改建议文本。
-- 审查工作台：合同原文左侧展示，命中发现动态出现在对应条款下方并默认收起；未关联发现保留在右侧补充发现区域。
-- 人工复核闭环：支持确认、忽略、处理、修改合同条款、人工补充机器漏识别风险。
-- 受治理规则迭代：人工反馈可转为真实样本或规则候选；候选必须经过隔离评估、质量门禁、审批晋级或人工驳回，并支持事务化回滚。
-- 真实样本验证：登记脱敏合同片段，配置期望命中和禁止命中规则，实时观察召回、漏报和违规命中；规则选择器默认折叠，并支持按名称、标识、稳定 ID、依据和风险等级搜索。
-- 报告归档：进入归档页面时自动读取最新持久化报告，支持手动刷新、打开复核、PDF 导出和两步确认删除。
-- 覆盖矩阵：基于当前规则、真实样本和人工反馈动态计算风险主题覆盖状态。
-- 持久化：报告、后台任务、审计日志、评估样本、规则候选、迭代事件和规则运行时状态可落 PostgreSQL；无数据库时可使用本地 JSON 单进程审查模式，但不能执行治理迭代。
+- **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 解压体积和上传大小。
+- **甲乙方双视角**：中立、甲方、乙方是贯穿审查流水线的输入，不只是 Prompt 开关；角色会影响规则适用性、LLM 上下文、风险评分和整改建议。
+- **规则与 LLM 协同**：先运行可解释的中文规则，再按条款并发调用可选 DeepSeek LLM，最后去重、合并并保留来源。
+- **条款级证据定位**：命中的发现显示在对应原文条款下方，包含问题说明、处理建议、整改建议文本和依据；未定位或人工补充的发现保留在补充发现区。
+- **人工审查闭环**：审查人员可确认风险、标记误报、直接修改合同原文，并补充机器未识别的风险。
+- **报告与合同导出**：持久化历史报告，导出 PDF 审查报告或修改后的 DOCX 合同文本。
+- **持久化后台任务**：任务支持幂等创建、租约领取、指数退避重试、死信、重新入队和独立 worker。
+- **真实样本治理**：采用 maker-checker 机制登记、修改、复核和删除真实样本，明确期望命中与禁止命中规则。
+- **规则迭代治理**：人工反馈可转真实样本或规则候选；候选通过隔离评估、质量门禁、审批、签名、灰度和回滚后才能进入运行规则库。
+- **企业安全能力**：支持多租户凭证、哈希密钥、细粒度 scope、PostgreSQL RLS、追加式审计链和前端能力导航。
 
-## 审查流程
+## 工作流程
 
-```text
-上传合同
-  -> 文本解析
-  -> 条款切分
-  -> 合同类型识别
-  -> 角色画像加载
-  -> 中文规则检测
-  -> LLM 语义审查
-  -> 去重合并与角色化评分
-  -> 报告持久化
-  -> 人工复核与规则迭代
+```mermaid
+flowchart LR
+    A["上传合同"] --> B["安全校验与文本解析"]
+    B --> C["条款切分与合同类型识别"]
+    C --> D["加载中立/甲方/乙方角色画像"]
+    D --> E["中文规则检测"]
+    D --> F["可选 LLM 并发审查"]
+    E --> G["去重、合并与角色化评分"]
+    F --> G
+    G --> H["人工确认、误报与原文修改"]
+    H --> I["PDF/DOCX 导出"]
+    H --> J["真实样本与规则候选"]
+    J --> K["隔离评估与质量门禁"]
+    K --> L["双人审批、签名、灰度与回滚"]
 ```
 
-## 项目结构
+报告流水线状态分为 `complete`、`degraded`、`failed` 和 `legacy_unknown`。规则或 LLM 单步异常不会被悄悄忽略，报告会记录降级步骤和执行完整性。
+
+## 前端功能
+
+Vue 工作台按登录主体的后端能力动态展示导航：
+
+- 审查工作台：上传合同、选择审查视角、查看条款和发现、复核、修改正文。
+- 报告归档：刷新历史报告、继续复核、导出 PDF/DOCX、按权限删除报告。
+- 规则库管理：按合同类型查看中文规则，测试、编辑、删除、保存版本、比较差异和回滚。
+- 真实样本验证：维护真实片段、期望命中和禁止命中，并由不同人员完成复核。
+- 人工反馈沉淀：查看已裁决发现，将反馈转为真实样本或规则候选。
+- 规则候选队列：查看候选状态并进入受治理迭代，不允许绕过门禁直接写入生产规则。
+- 覆盖矩阵与评估仪表盘：基于当前真实样本和规则运行结果动态计算覆盖、漏报和违规命中。
+- 迭代控制台：创建 shadow/manual 迭代，查看质量门禁、审批、灰度和回滚记录。
+- 系统设置：配置 API 地址和当前标签页凭证，查看连接及安全策略状态。
+
+前端 API Key 只保存在当前标签页的 `sessionStorage`，关闭标签页后失效。生产 Docker 前端通过 Nginx 将同源 `/api` 代理到后端，避免在构建产物中固化后端地址。
+
+## 技术架构
+
+| 层 | 技术与职责 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |
+| API | FastAPI、Pydantic；负责 HTTP 协议、鉴权、参数校验和依赖注入 |
+| 应用服务 | `app/services/`；封装报告、反馈、真实样本、规则和迭代用例 |
+| 审查领域 | `agent.py`、`rule_engine.py`、`llm_reviewer.py`、`review_roles.py`；执行角色化审查 |
+| 持久化 | PostgreSQL/psycopg、Alembic、仓储层；开发模式可回退到本地 JSON 报告存储 |
+| 交付 | Docker、Docker Compose、Nginx、GitHub Actions |
+
+主要目录：
 
 ```text
 app/
-  api.py                 FastAPI 入口和路由挂载
-  worker.py              持久化后台审查任务 worker 入口
-  routers/               reports / jobs / rules / evaluation / iterations / system 路由
-  services/              报告、规则、反馈与自主迭代用例层
-  agent.py               审查流程编排
-  rule_engine.py         规则加载、匹配、编辑和版本入口
-  rule_version_store.py  规则版本快照与差异
-  contract_taxonomy.py   中文合同类型 taxonomy 与识别
-  review_roles.py        中立/甲方/乙方角色画像
-  llm_reviewer.py        LLM 条款审查与并发调用
+  api.py                    FastAPI 应用装配
+  routers/                  reports、jobs、rules、evaluation、iterations、system 等路由
+  services/                 应用服务与治理用例
+  repositories/             PostgreSQL 评估数据仓储
+  agent.py                  审查流水线编排
+  rule_engine.py            中文规则编译与匹配
+  llm_reviewer.py           DeepSeek 结构化审查、并发、重试和有界缓存
+  review_roles.py           中立/甲方/乙方角色画像
+  contract_taxonomy.py      中文合同类型体系与识别
+  postgres_store.py         多租户 PostgreSQL 存储
+  storage.py                本地 JSON 报告存储
+  worker.py                 持久化任务 worker
 frontend/
-  src/                   Vue 前端工作台
-rules/
-  general_commercial/    中文运行时规则库
-tests/
-  fixtures/contracts/real/ 真实中文合同样本
-docs/
-  production.md
-  spec_layered_decoupling.md
-  spec_frontend_navigation_and_real_sample_picker.md
+  src/components/           Vue 工作台与治理页面
+  e2e/                      Playwright 用户流程测试
+rules/general_commercial/   当前中文运行时规则库
+eval/                       企业评估、smoke 和真实正例标注
+tests/fixtures/contracts/real/
+                             250 份中文合同测试文件
+migrations/                 Alembic 数据库迁移
+docs/                       SDD 规格、生产部署和迭代记录
+scripts/                    评估集构建与生产规则基线修复工具
 ```
 
-## 快速启动
+## 环境要求
+
+- Python 3.12
+- Node.js 22 与 npm
+- PostgreSQL 16，生产或完整治理流程必需
+- Docker Desktop 与 Docker Compose，可选但推荐
+- DeepSeek API Key，可选；未配置时仍可运行规则审查
+
+Windows 命令示例默认使用 PowerShell 7（`pwsh`）。
+
+## 本地开发
+
+1. 创建环境并安装依赖：
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 npm.cmd install --prefix frontend
+Copy-Item .env.example .env
 ```
 
-可复现部署(锁定到经过全量测试验证的精确版本):
+2. 选择存储模式：
+
+- 仅体验同步审查：在 `.env` 中将 `DATABASE_URL` 留空，报告写入 `REPORT_STORE_DIR`。该模式不提供多租户隔离和完整规则治理。
+- 完整开发环境：启动 PostgreSQL，填写 `DATABASE_URL`，然后执行迁移。
 
 ```powershell
-pip install -r requirements.lock.txt
+python -m alembic upgrade head
 ```
 
-启动后端：
+3. 启动后端和前端：
 
 ```powershell
 python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
 ```
 
-启动前端：
+```powershell
+npm.cmd run dev --prefix frontend
+```
+
+打开 `http://127.0.0.1:5173/`。后端健康检查为 `http://127.0.0.1:18080/health`，OpenAPI 文档为 `http://127.0.0.1:18080/docs`。
+
+## Docker Compose
+
+先从模板创建本地配置，并至少修改 PostgreSQL 密码：
 
 ```powershell
-npm.cmd run dev --prefix frontend -- --host 127.0.0.1 --port 5173
+Copy-Item .env.example .env
+docker compose up --build
 ```
 
-访问 `http://127.0.0.1:5173/`。
+默认服务：
 
-## 常用配置
+| 服务 | 地址 | 说明 |
+| --- | --- | --- |
+| `frontend` | `http://127.0.0.1:5173` | Nginx 托管 Vue，并代理 `/api` |
+| `backend` | `http://127.0.0.1:18080` | 自动执行 Alembic 迁移后启动 FastAPI |
+| `postgres` | `127.0.0.1:5432` | 默认只绑定回环地址 |
+
+生产建议让 API 只负责入队，由独立 worker 执行任务：
 
 ```env
-DEEPSEEK_API_KEY=
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-chat
-LLM_MAX_CONCURRENCY=8
-LLM_CACHE_MAX_ENTRIES=1024
-AGENT_CACHE_MAX_TENANTS=128
-LLM_TENANT_POLICIES_JSON={}
-APP_ENVIRONMENT=development
-APP_API_KEY=
-APP_API_CREDENTIALS_JSON=[]
-CORS_ALLOW_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-TRUSTED_HOSTS=localhost,127.0.0.1,testserver
-MAX_UPLOAD_MB=10
-JOB_LEASE_SECONDS=300
-JOB_RUN_INLINE=true
-JOB_MAX_ATTEMPTS=3
-JOB_RETRY_BASE_SECONDS=5
-JOB_RETRY_MAX_SECONDS=300
-ITERATION_AUTO_PROMOTE_ENABLED=false
-DATABASE_POOL_MIN_SIZE=1
-DATABASE_POOL_MAX_SIZE=10
-DATABASE_URL=
-REPORT_STORE_DIR=data/reports
+JOB_RUN_INLINE=false
 ```
 
-未配置 `DEEPSEEK_API_KEY` 时，系统仍可运行中文规则审查。
-开发环境配置 API key 后默认允许外部模型处理原文；生产环境默认拒绝，必须在
-`LLM_TENANT_POLICIES_JSON` 中按租户显式设置 `allow_raw`。例如：
+```powershell
+docker compose --profile worker up --build
+```
+
+API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下的任务载荷。规则签名 PEM 文件应放入 gitignored 的 `data/secrets/`，Compose 会只读挂载到 `/run/secrets/contract-agent/`。不要在仓库、镜像或 Compose 文件中保存明文凭证。
+
+## 配置
+
+完整模板见 `.env.example`，常用配置如下：
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `APP_ENVIRONMENT` | `development` | `production` 会启用严格安全校验 |
+| `APP_API_KEY` | 空 | 单凭证兼容模式；生产必须配置它或多凭证 JSON |
+| `APP_API_CREDENTIALS_JSON` | 空 | 多账号凭证元数据，只允许 SHA-256 摘要，不接受明文 key |
+| `DATABASE_URL` | 空 | PostgreSQL 连接；生产多租户和治理流程必需 |
+| `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
+| `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
+| `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |
+| `LLM_MAX_CONCURRENCY` | `8` | 单次合同条款并发数 |
+| `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
+| `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
+| `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
+| `JOB_RUN_INLINE` | `true` | `false` 时由独立 worker 消费任务 |
+| `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
+| `ITERATION_AUTO_PROMOTE_ENABLED` | `false` | 是否允许满足条件的 auto 流程；生产默认关闭 |
+| `RULE_ARTIFACT_SIGNING_*` | 空 | Ed25519 规则制品签名与验签配置 |
+
+未配置 `DEEPSEEK_API_KEY` 时，规则审查照常工作。开发环境默认允许外部模型处理原文；生产环境默认拒绝，必须按租户显式授权：
 
 ```env
 LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 ```
 
-该策略只支持 `allow_raw` 和 `deny`，避免把不完整脱敏文本误当成原合同进行语义审查。
-`AGENT_CACHE_MAX_TENANTS` 限制单进程保留的非默认租户 Agent 数量，超过上限按 LRU 回收。
-本地开发默认使用 `JOB_RUN_INLINE=true`，由 API 进程的后台任务执行队列。生产部署推荐设置 `JOB_RUN_INLINE=false`，让 API 只持久化入队，并单独启动 worker：
+生产还必须设置明确的 `CORS_ALLOW_ORIGINS`、`TRUSTED_HOSTS` 和认证配置。完整部署检查表见 `docs/production.md`。
 
-```powershell
-python -m app.worker
+## 身份、权限与租户隔离
+
+客户端通过 `X-API-Key` 或 `Authorization: Bearer <key>` 认证。`APP_API_CREDENTIALS_JSON` 只保存凭证 SHA-256 摘要以及以下元数据：
+
+```json
+[
+  {
+    "credential_id": "maker-credential",
+    "actor_id": "contract-maker",
+    "tenant_id": "tenant-a",
+    "roles": ["rule_proposer"],
+    "scopes": ["contract:review", "evaluation:read", "evaluation:write", "rules:read", "rules:test", "iteration:read", "iteration:evaluate"],
+    "key_sha256": "<64-character-sha256-hex>",
+    "expires_at": null,
+    "revoked": false
+  }
+]
 ```
 
-`WORKER_TENANT_IDS` 控制独立 worker 可轮询的租户，默认仅为 `default`；多个租户使用逗号
-分隔。`python -m app.worker --once` 可为每个配置租户领取并执行一批任务后退出；`--limit`
-是每租户单轮上限，`--poll-seconds` 控制轮询间隔。API 与 worker 必须连接同一 PostgreSQL
-存储，并能访问同一个 `REPORT_STORE_DIR/job_payloads/<tenant_id>` 任务载荷目录；旧版平铺
-载荷路径仍可读取。
+后端通过 `/auth/me` 返回权威能力投影，前端据此展示功能，但所有写操作仍由后端校验角色和 scope。关键权限包括：
 
-生产部署还必须设置 `APP_ENVIRONMENT=production`、非空 `APP_API_KEY`、明确的 `CORS_ALLOW_ORIGINS` 和 `TRUSTED_HOSTS`；完整说明见 `docs/production.md`。
+- `contract:review`：创建审查、复核发现和修改正文。
+- `evaluation:read|write|verify`：读取、维护和独立复核真实样本。
+- `rules:read|test`：查看和测试规则。
+- `rules:break_glass`：管理员直接编辑、删除、回滚规则的紧急权限。
+- `iteration:evaluate|read|approve|deploy|rollback`：受治理规则发布流程。
+- `reports:delete`、`audit:read`：删除报告、读取审计日志。
 
-## 可靠性与安全约定
+PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上下文提供纵深防护。真实样本和规则晋级执行 maker-checker 约束，提议者不能审批自己的产物。
 
-- 后台任务领取后带有 worker 所有权和租约。可重试异常按指数退避重新排队，达到最大次数后进入 dead_letter；死信任务可人工重新入队。创建任务支持 Idempotency-Key，网络超时后重复提交不会创建重复任务。
-- PostgreSQL schema 由 Alembic 管理。部署或升级代码后先执行 python -m alembic upgrade head；应用使用有上限的连接池并拒绝未迁移的 schema。
-- 上传只接受 PDF、DOCX 和 TXT，并按 `MAX_UPLOAD_MB` 以 1 MiB 分块限流；PDF/DOCX 会校验实际文件签名，DOCX 还会校验必要 ZIP 条目和解压体积，明显二进制 TXT 会被拒绝。
-- 新报告使用 schema `1.3`，同时保留不可变内容哈希、规则执行 snapshot/revision/artifact 身份以及机器可判定的流水线完整性。加载旧报告时继续兼容 schema `1.1/1.2`，并将无法证明执行完整性的历史结果标记为 `legacy_unknown`。
-- 前端 API Key 仅保存在当前标签页会话的 `sessionStorage` 中，关闭标签页后失效；升级时会删除旧版写入 `localStorage` 的 API Key。
-- 前端全局错误受导航作用域保护：切换菜单会清除当前错误，旧页面迟到的异步失败不会覆盖新页面；进入报告归档时会自动刷新，重复点击当前归档菜单不会重复请求。
-- PDF 下载优先使用二进制端点；浏览器扩展拦截二进制响应时，前端自动回退到受同一 API Key 保护的 `/report/{report_id}/pdf-data` JSON/Base64 端点，并校验长度和 PDF 魔数后恢复 Blob。
+## 主要 API
 
-## 规则迭代建议流程
+| 领域 | 端点示例 |
+| --- | --- |
+| 系统与身份 | `GET /health`、`GET /auth/me`、`GET /security/policy`、`GET /audit-logs` |
+| 同步审查 | `POST /review`、`GET /reports`、`GET /report/{id}` |
+| 人工复核 | `PATCH /report/{id}/finding/{finding_id}`、`POST /report/{id}/findings` |
+| 合同修改与导出 | `PATCH /report/{id}/clause/{clause_id}`、`GET /report/{id}/contract-docx`、`GET /report/{id}/pdf` |
+| 后台任务 | `POST /review-jobs`、`GET /review-jobs/{id}`、`POST /review-jobs/{id}/retry` |
+| 规则 | `GET /rules`、`POST /rules/test`、`POST /rules/versions`、`GET /rules/versions/latest-diff` |
+| 真实样本 | `POST /evaluation/real-samples`、`POST /evaluation/real-samples/{id}/verify` |
+| 反馈与候选 | `GET /feedback/summary`、`POST /feedback/rule-improvements/{rule_id}/rule-candidate` |
+| 评估 | `POST /evaluation/runs`、`GET /evaluation/summary`、`GET /evaluation/holdout-summary` |
+| 迭代 | `POST /iterations`、`POST /iterations/{id}/approve`、`POST /iterations/{id}/canary`、`POST /iterations/{id}/rollback` |
 
-1. 上传合同并选择审查视角。
-2. 人工审计审查发现，确认风险、忽略误报或标记已处理。
-3. 对机器漏识别风险使用“补充发现”登记。
-4. 将确认后的人工反馈转为真实样本或规则候选。
-5. 在真实样本验证中配置期望命中和禁止命中。
-6. 刷新覆盖矩阵，查看漏报、违规命中和高优先级主题。
-7. 在“迭代控制台”以 shadow 或 manual 模式创建迭代，查看基线/候选指标和逐项质量门禁。
-8. manual 迭代通过门禁后由有权限的审批者晋级；旧候选 accept 接口固定拒绝直接修改生产 runtime。
-9. 观察晋级版本；出现回归时从控制台生成新回滚版本并恢复基线快照。
+`POST /review` 和 `POST /review-jobs` 使用 `multipart/form-data`，其中 `file` 为合同文件，`review_perspective` 可取 `neutral`、`party_a` 或 `party_b`。历史字段 `span_extraction` 仅用于兼容旧请求，不会启动 CUAD 或外部 Span 模型。
 
-系统也可通过 `POST /iterations/autonomous-cycle` 从高优先级已裁决反馈生成去重候选并运行 shadow。auto 默认关闭；只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 才允许请求 auto。auto 会自动完成隔离评估，但仍须由不同于提议者的审批主体对评估 artifact 审批后才能晋级。
+## 规则迭代
 
-## 测试
+推荐从一份签名基线开始管理规则：
+
+1. 使用真实合同审查并选择中立、甲方或乙方视角。
+2. 人工逐条确认风险或标记误报；对漏报使用补充发现。
+3. 必要时直接修改合同原文并导出 DOCX 修改稿。
+4. 将已裁决反馈转为真实样本或规则候选。
+5. 由独立复核者验证真实样本的期望命中和禁止命中。
+6. 使用覆盖矩阵和评估仪表盘观察漏报、误报及高优先级主题。
+7. 在迭代控制台创建 `shadow` 或 `manual` 迭代，候选在隔离工作区运行企业评估。
+8. 检查逐项质量门禁、样本来源和签名制品，由不同审批者批准。
+9. 通过灰度观察后晋级；发现回归时生成新的回滚版本，保留完整审计链。
+
+旧候选 `accept` API 固定拒绝直接修改生产 runtime。`POST /iterations/autonomous-cycle` 可以从高优先级已裁决反馈生成去重候选并运行 shadow；即使启用 auto，仍需独立审批者批准评估制品。
+
+发布门禁只使用经过治理并完成复核的真实样本计算 `min_cases`。`samples/` 和 smoke 数据只用于流程冒烟，不会伪装成真实覆盖率。
+
+生产数据库若存在空规则快照或旧 unsigned 历史版本，可先预览再修复：
+
+```powershell
+python scripts/repair_production_rule_baseline.py --help
+```
+
+脚本的行为、前置条件和回滚方式见 `docs/spec_production_rule_baseline_repair.md`。
+
+## 测试与质量门禁
+
+后端单元、集成及 PostgreSQL 测试：
 
 ```powershell
 python -m pytest -q
-npm.cmd run test --prefix frontend -- --run
-npm.cmd run build --prefix frontend
-python -m compileall app
 ```
 
-浏览器用户模拟测试还应覆盖：
+前端单元测试、类型检查和构建：
 
-1. 后端新增报告后，从其他页面进入“报告归档”无需点击刷新即可看到最新数量。
-2. 在一个页面发起最终失败的异步请求后立即切页，新页面不出现旧请求的错误提示。
-3. “真实样本验证”初始不展开两组完整规则；输入搜索词后两组自动展开，并只显示匹配规则。
+```powershell
+npm.cmd run test --prefix frontend
+npm.cmd run build --prefix frontend
+```
 
-使用 Codex Chrome 扩展自动化上传本地文件时，必须在扩展详情中启用
-`Allow access to file URLs`。未启用时文件选择器会被扩展拒绝，这不表示应用上传接口失败。
-同样，扩展可能以 `ERR_BLOCKED_BY_CLIENT` 阻止本地 PDF 导航或 Blob 下载；应同时验证
-`GET /report/{report_id}/pdf` 的 HTTP 状态、`Content-Type: application/pdf` 和响应字节，并在
-普通 Chrome 中完成人工下载复核。
+Playwright 用户流程：
 
-本地 maker-checker 可在 gitignored `.env` 中配置两个不同 actor 的
-`APP_API_CREDENTIALS_JSON` 凭证。当前合同驱动迭代示例见
-`docs/iteration_payment_penalty_20260711.md`；明文本地 Key 只保存在 `.env`，不得复制到提交、
-日志、规则 artifact 或审计详情。
+```powershell
+npx.cmd playwright install chromium
+npm.cmd run test:e2e --prefix frontend
+```
 
-## 当前产品边界
+评估与静态发布检查：
 
-- 当前主线是中文合同规则审查与规则迭代。
-- 不维护英文确定性规则库。
-- 不接入外部英文合同数据集作为运行时能力。
-- API 中的历史 `span_extraction` 字段仅为兼容旧任务格式，后端不会执行外部证据抽取。
+```powershell
+python scripts/build_enterprise_eval_suite.py --check
+python -m eval.run_eval
+python -m eval.smoke_e2e
+python -m compileall app
+docker compose config --quiet
+```
+
+GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
+
+本次发布前已验证：后端完整 PostgreSQL 套件 `540 passed`，前端 `69 passed`，通用 Playwright `11 passed, 1 skipped`，真实双账号 maker-checker 流程 `1 passed`，企业评估 `70/70`，smoke `250/250`，npm audit 为 `0 vulnerabilities`，前后端 Docker 镜像均可构建。
+
+## 安全与可靠性约定
+
+- `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
+- 上传采用 1 MiB 分块限流；PDF/DOCX 校验实际格式，明显二进制 TXT 会被拒绝。
+- 报告 schema 当前为 `1.3`，包含不可变内容哈希、规则 snapshot/revision/artifact 身份和流水线完整性；旧 `1.1/1.2` 报告以兼容模式读取。
+- 后台任务使用 worker 所有权和租约；可重试异常指数退避，超过上限进入 dead letter。
+- 创建后台任务支持 `Idempotency-Key`，客户端超时后重试不会重复创建任务。
+- PostgreSQL schema 由 Alembic 管理；应用拒绝使用未迁移的 schema。
+- 规则制品使用 Ed25519 签名，运行时验签失败不会静默加载。
+- 审计日志采用追加式哈希链，规则变更、样本治理和迭代决策可追溯。
+- PDF 下载提供二进制端点和受同一认证保护的 Base64 回退端点；前端会校验长度和 PDF 魔数。
+
+## 产品边界
+
+- 当前主线是中文商务合同规则审查和受治理规则迭代，不维护英文确定性规则库。
+- 系统提供法律风险初筛和审查辅助，不替代执业律师的最终法律意见。
+- 外部 LLM 可能处理合同原文，生产环境必须经过租户授权、数据合规和供应商风险评估。
+- DOCX 修改稿以当前解析后的条款文本重新生成，可继续编辑，但不保证还原原文件的复杂排版、批注或修订痕迹。
+- 本地 JSON 模式仅适合单进程开发体验，不具备 PostgreSQL 多租户、审计链和完整治理能力。
+
+## 设计文档
+
+- 生产部署：`docs/production.md`
+- 分层解耦：`docs/spec_layered_decoupling.md`
+- 身份与 RBAC：`docs/spec_enterprise_identity_rbac.md`
+- 租户隔离：`docs/spec_enterprise_tenant_isolation.md`
+- 真实样本治理：`docs/spec_enterprise_real_sample_label_governance.md`
+- 自主迭代：`docs/spec_enterprise_autonomous_iteration.md`
+- 规则制品签名：`docs/spec_enterprise_artifact_signing.md`
+- 修改后合同导出：`docs/spec_modified_contract_export.md`
+- 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
+
+## License
+
+仓库当前未声明开源许可证。未经版权所有者明确授权，不应假定代码可被复制、分发或用于商业部署。

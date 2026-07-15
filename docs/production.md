@@ -50,6 +50,11 @@ $env:DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/con
 python -m alembic upgrade head
 ```
 
+Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` 或 secret 管理器提供
+`POSTGRES_PASSWORD`（URL 中使用时应为 URL-safe 值）。宿主机端口默认只绑定
+`127.0.0.1:5432`；生产网络不需要宿主机直连数据库时，应在生产 Compose override 中移除
+`postgres.ports`。
+
 本项目使用 psycopg_pool 连接 PostgreSQL，数据库结构由 Alembic 管理。应用启动时只校验 revision，不再自动创建或修改表：
 
 - `reports`
@@ -113,6 +118,11 @@ version，运行时会按 fail-closed 契约拒绝该版本。
 python -m app.worker
 ```
 
+Docker Compose 模式使用 `docker compose --profile worker up --build` 启动独立 worker，并设置
+`JOB_RUN_INLINE=false`。API 与 worker 共享 `contract_agent_data` volume 中的任务载荷。Compose
+直接支持 Base64 签名密钥；PEM 文件从 `data/secrets` 只读挂载，通过
+`COMPOSE_RULE_ARTIFACT_SIGNING_*_KEY_FILE` 配置容器内路径。
+
 worker 默认每 5 秒轮询一次，且只轮询 `WORKER_TENANT_IDS` 中显式列出的租户；默认值
 为 `default`。每个租户使用独立的 PostgreSQL RLS store、Agent 缓存和稳定 worker ID
 后缀，因此不能领取其他租户的任务。`--limit` 是每轮每租户最多处理的任务数。运维或
@@ -140,7 +150,7 @@ npm run dev
 
 Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，Vue 是唯一维护的前端。
 
-前端把 API 地址和审查视角保存在 `localStorage`，但 API Key 只保存在 `sessionStorage`。关闭当前标签页后 API Key 失效；应用启动和保存设置时都会清除旧版本可能遗留在 `localStorage` 的 API Key。该机制降低长期明文残留风险，但不能替代 HTTPS、短期凭证和服务端权限控制。
+前端默认通过同源 `/api` 访问后端：开发服务器由 Vite 转发到 `127.0.0.1:18080`，Docker 前端由 Nginx 转发到 Compose 内部的 `backend:18080`。API 地址和审查视角保存在 `localStorage`，但 API Key 只保存在 `sessionStorage`。关闭当前标签页后 API Key 失效；应用启动和保存设置时都会清除旧版本可能遗留在 `localStorage` 的 API Key。该机制降低长期明文残留风险，但不能替代 HTTPS、短期凭证和服务端权限控制。
 
 前端导航遵循以下一致性约定：
 
@@ -169,9 +179,15 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 
 规则与迭代治理 scope：
 
+- `contract:review`：上传合同、创建/查询审查任务、读取报告并执行人工复核和条款修改。
+- `reports:delete`：在 `contract:review` 基础上允许删除报告。
+- `evaluation:read`：读取评估、真实样本、反馈和候选；写入与验证分别使用
+  `evaluation:write`、`evaluation:verify`。
+- `audit:read`：读取当前租户的合规审计日志。
 - `rules:read`：读取规则和版本；`rules:test`：运行规则文本测试。
 - `rules:break_glass`：仅与 `system_admin` 组合后允许直接修改、删除、删除版本或回滚生产规则。
 - `rules:version:write`：仅与 `system_admin` 组合后允许保存并激活规则版本。
+- `iteration:read`：读取当前租户的迭代、审批事件和 Canary 观测。
 - `iteration:evaluate`：与 `rule_proposer`、`automation` 或 `system_admin` 组合后创建评估；
   自主循环只接受 `automation` 或 `system_admin`。
 - `iteration:deploy`：与 `release_manager` 或 `system_admin` 组合后创建 observation Canary。
@@ -232,11 +248,14 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 
 - `GET /health`
 
-`GET /health` 不只检查进程和数据库连接，还会初始化 default tenant 缺失的共享规则快照，并返回 `rule_count`、`rules_ready`。只有至少一条启用中的运行时规则时 `status` 才为 `ok`；空规则库或全部停用时返回 `status=degraded`，部署就绪探针和运维告警应检查该字段。
+`GET /health` 只检查进程、数据库连接和现有运行时规则状态，不创建或修改规则快照。它返回
+`rule_count`、`rules_ready`；只有至少一条启用中的运行时规则时 `status` 才为 `ok`。空规则库
+或全部停用时返回 `status=degraded`，规则初始化应通过受治理的规则接口显式完成，部署就绪
+探针和运维告警应检查该字段。
 
 `GET /evaluation/summary` 只生成预览，不写入趋势；只有 `POST /evaluation/runs` 会执行评估并记录趋势快照。报告状态、人工发现和条款修改接口支持 `expected_revision`，版本冲突返回 HTTP 409，前端应刷新报告后再重试。
 
-规则候选不能通过旧的 accept 入口直接修改生产 runtime。候选必须先创建 iteration，在隔离 RuleEngine 快照中完成基线/候选对比和质量门禁；manual 模式通过后由审批接口晋级，shadow 模式只记录评估结果。自主循环默认使用 shadow，只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 时才允许请求 auto 模式。auto 只自动完成候选生成和隔离评估，仍须由不同于提议者的审批主体对匹配的 artifact 摘要审批后才能晋级。
+规则候选不能通过旧的 accept 入口直接修改生产 runtime。候选必须先创建 iteration，在隔离 RuleEngine 快照中完成基线/候选对比和质量门禁；门禁只使用完成独立验证的真实 validation/holdout 样本，合成样本只用于独立 smoke 回归且不计入 `min_cases`。每条真实样本携带中立、甲方或乙方审查视角，评估会把该视角传给规则引擎。manual 模式通过后由审批接口晋级，shadow 模式只记录评估结果。自主循环默认使用 shadow，只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 时才允许请求 auto 模式。auto 只自动完成候选生成和隔离评估，仍须由不同于提议者的审批主体对匹配的 artifact 摘要审批后才能晋级。
 
 ## 5. 持久化
 
@@ -244,11 +263,14 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 
 未设置 `DATABASE_URL` 时，API 会降级使用本地 JSON store，适合临时演示；生产部署建议设置 PostgreSQL。
 
-异步任务通过原子 claim、所有权检查和租约控制执行权。PostgreSQL 路径在同一事务中写入报告并完成任务，事务失败时两者同时回滚。可重试异常按指数退避重新排队，达到 JOB_MAX_ATTEMPTS 后进入 dead_letter；POST /review-jobs/{job_id}/retry 可在载荷仍存在时增加重试预算并重新入队。不可重试失败进入 failed 并清理载荷。
+异步任务通过原子 claim、所有权检查和租约控制执行权。PostgreSQL 路径在同一事务中写入报告并完成任务，事务失败时两者同时回滚。可重试异常按指数退避重新排队，达到 JOB_MAX_ATTEMPTS 后进入 dead_letter；POST /review-jobs/{job_id}/retry 可在载荷仍存在时增加重试预算并重新入队，DELETE /review-jobs/{job_id} 可显式删除死信任务及其载荷。worker 按 `JOB_DEAD_LETTER_RETENTION_DAYS`（默认 30 天）自动清理过期死信及载荷。不可重试失败进入 failed 并清理载荷。
 
 POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/参数返回原任务；相同键用于不同请求返回 HTTP 409。前端会在同一文件提交和网络重试之间复用该键。
 
 `source_sha256` 固定表示原始上传内容，`current_text_sha256` 表示当前合同文本；在线修改条款会增加 `revision`、更新 `updated_at` 和当前文本哈希，并在 `modification_history` 中记录条款 ID、修改前后文本及对应 revision。基于旧条款文本的自动发现会被处理或失效，避免修改后继续显示为有效风险。加载缺少版本字段的历史报告时，兼容层会标记为 schema `1.1`，用 `created_at` 回填 `updated_at`，并根据当前全文回填当前文本哈希。
+
+`GET /report/{report_id}/contract-docx` 导出当前 `full_text` 对应的可编辑 DOCX 修改稿，和审查
+报告 PDF 分开交付。当前导出保证正文完整，不承诺还原源 DOCX 的样式、复杂表格或批注。
 
 新生成报告 schema 为 `1.3`，并增加 `pipeline_status`、`degraded_steps`、`error_codes`、
 `rule_engine_executed` 与 `rule_revision`。规则命中、版本、revision 和签名 artifact 来自同一次
@@ -258,10 +280,31 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 外部 LLM 原文处理在开发环境保持兼容，但生产环境默认 `deny`。生产租户必须通过
 `LLM_TENANT_POLICIES_JSON` 显式配置 `allow_raw` 才会调用外部模型；未授权租户继续只运行
 确定性规则护栏。LLM 缓存使用 `LLM_CACHE_MAX_ENTRIES` 控制 LRU 容量，设置为 `0` 可禁用缓存。
+`LLM_MAX_CONCURRENCY` 控制单合同线程池，`LLM_TENANT_MAX_CONCURRENCY` 控制单进程内同一租户
+的调用数，`LLM_GLOBAL_MAX_CONCURRENCY` 控制单进程全部租户总调用数；多 worker/多副本部署
+仍应在 API 网关或共享限流服务中设置跨进程配额。
 租户 Agent 单例缓存由 `AGENT_CACHE_MAX_TENANTS` 限制，超过上限按最近最少使用顺序回收，
 避免长期 worker 随租户数量无界增长。
 
 规则版本快照保存在 `data/rule_versions/`，运行时规则的启停、编辑、删除不会直接改写 `rules/*.yaml`。需要保留某次调整时，应调用 `POST /rules/versions` 或在前端“规则库管理”中保存版本。
+
+### 生产规则基线修复
+
+若历史数据库的 active version 为开发阶段生成的 unsigned artifact，生产运行时会按安全策略拒绝加载；
+若 runtime 同时为空，常规版本保存接口也无法先完成同步。此场景使用专用治理命令，不得直接修改
+PostgreSQL 表：
+
+```powershell
+# 默认 dry-run：只检查 runtime、YAML 数量和 Ed25519 签名
+python -m scripts.repair_production_rule_baseline
+
+# 门禁通过后，原子写入 version、激活 runtime 并追加审计事件
+python -m scripts.repair_production_rule_baseline --apply
+```
+
+命令默认要求当前中文 YAML 规则库恰好包含 40 条启用规则，使用 runtime revision 做 CAS，并在写入后
+重新读取 artifact、runtime 和审计链验证。旧 unsigned 版本保留在历史中，但不再激活。详细约束见
+`docs/spec_production_rule_baseline_repair.md`。当前基线已健康时，重复 `--apply` 会被幂等门禁拒绝。
 
 真实样本和规则候选分别保存在 PostgreSQL JSONB payload；未配置数据库的本地模式使用 `data/real_eval_samples.json` 与 `data/rule_candidates.json`。所有 manual feedback、feedback real sample 和 autonomous candidate 在调用存储前统一经过 `app/services/dlp.py`：身份证、银行卡、统一社会信用代码、手机号、邮箱、金额和账号按格式检测，姓名、企业名称和地址仅在明确字段标签上下文中脱敏。候选只保存 redacted examples、基于脱敏内容的 `example_fingerprints` 与不含合同正文的 `source_refs`，原始合同条款不得复制到候选、规则版本 artifact 或审计 detail。
 
@@ -273,12 +316,13 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 
 ```bash
 python -m pytest -q
-python -m eval.run_eval
+python -m eval.run_eval --fail-on-gate
 python -m eval.run_eval --mode production --private-suite <private-holdout.json> --fail-on-gate
 python -m eval.smoke_e2e
 cd frontend
 npm run test
 npm run build
+npm run test:e2e
 ```
 
 pytest 在导入应用配置前会强制使用隔离的 development 配置，不读取本机 production
@@ -287,6 +331,8 @@ pytest 在导入应用配置前会强制使用隔离的 development 配置，不
 
 第一条离线评估命令用于开发回归，保持无需私有数据的兼容入口。发布流水线必须使用
 `--mode release` 或 `--mode production` 并提供至少一个可加载、含人工标签的私有 holdout；
+仓库的 `Release Quality` 手工工作流从 GitHub Secret `PRIVATE_HOLDOUT_B64` 临时还原私有
+holdout，并执行完整 release 门禁。缺少该 secret 时工作流 fail closed，私有样本不会写入仓库或 artifact。
 缺失、损坏或仅含 unlabeled smoke 时 runner 返回退出码 2。私有 holdout 在 JSON report 中
 只贡献聚合计数和指标，不输出 case/suite 标识、正文、标签、source/artifact 元数据或逐项
 复核队列。
@@ -300,7 +346,7 @@ python -m pytest -q tests/test_iteration_service.py tests/test_postgres_iteratio
 
 当前测试覆盖：
 
-- PDF 导出
+- PDF 审查报告与修改后合同 DOCX 导出
 - Vue 前端工具函数与构建
 - API key 鉴权
 - PostgreSQL 报告持久化
@@ -345,14 +391,28 @@ validation/holdout 晋级验收。
 `evaluation_curator`/`rule_approver`、`evaluation:verify` 与 `iteration:approve`。生产环境应由
 密钥管理系统注入明文，不能沿用仓库中的本地示例。
 
-## 7. 尚未包含的企业能力
+Playwright 真实双账号流程默认从 `http://127.0.0.1:4173` 启动前端，隔离后端必须把该来源
+加入测试环境的 `CORS_ALLOW_ORIGINS`。测试进程设置以下变量后运行：
+
+```powershell
+$env:USER_SIM_API_KEY=$env:LOCAL_MAKER_API_KEY
+$env:USER_SIM_CHECKER_API_KEY=$env:LOCAL_CHECKER_API_KEY
+$env:USER_SIM_API_BASE='http://127.0.0.1:18083'
+$env:USER_SIM_FRONTEND_URL='http://127.0.0.1:4173'
+$env:USER_SIM_RUN_LLM='1'
+npm.cmd run test:e2e -- e2e/real-user-simulation.spec.ts --workers=1
+```
+
+`USER_SIM_RUN_LLM=1` 会实际调用外部 LLM；只验证 maker 登记、checker 独立验证、maker 清理
+和审查视角传递时可设为 `0`。密钥变量不得写入测试报告、终端日志或 Git 跟踪文件。
+
+## 7. 后续企业能力
 
 当前是可部署的生产基础骨架，但还不是完整企业平台。后续建议：
 
-- 多租户与用户级权限
-- 用户级身份、细粒度 RBAC 与多租户数据库行级隔离
+- OIDC/SSO、短期访问令牌和集中式身份生命周期管理
 - 分布式任务调度与自主循环 leader election
 - 任务载荷对象存储与加密保留策略
 - 报告留存策略与脱敏
 - 签名私钥迁移至 HSM/KMS、自动轮换与 WORM 审计导出
-- HTTPS、反向代理、全局 LLM 速率限制与缓存
+- HTTPS、边缘反向代理、跨进程 LLM 速率限制与共享缓存

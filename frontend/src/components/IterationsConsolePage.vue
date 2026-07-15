@@ -129,18 +129,18 @@
             </div>
           </section>
 
-          <section v-if="canApproveIteration(selected.status) || canRollbackIteration(selected.status)" class="iteration-section iteration-actions-panel">
-            <h4>{{ canApproveIteration(selected.status) ? "人工审批" : "生产回滚" }}</h4>
+          <section v-if="canApproveSelected || canRollbackSelected" class="iteration-section iteration-actions-panel">
+            <h4>{{ canApproveSelected ? "人工审批" : "生产回滚" }}</h4>
             <label>
               操作人
               <input v-model.trim="actor" autocomplete="off" placeholder="请输入可追溯的操作人标识" />
             </label>
-            <label v-if="canRollbackIteration(selected.status)">
+            <label v-if="canRollbackSelected">
               回滚原因
               <input v-model.trim="rollbackReason" placeholder="例如：canary 指标回归" />
             </label>
             <button
-              v-if="canApproveIteration(selected.status)"
+              v-if="canApproveSelected"
               class="primary-button"
               type="button"
               :disabled="acting || !actor"
@@ -202,12 +202,13 @@ import {
   iterationStatusMeta,
 } from "../iterationPresentation";
 import { formatDate, formatMetric } from "../utils";
-import type { HealthResponse, IterationMetrics, IterationRun } from "../types";
+import type { AuthMeResponse, HealthResponse, IterationMetrics, IterationRun } from "../types";
 
 const props = defineProps<{
   apiBase: string;
   apiKey: string;
   health: HealthResponse | null;
+  identity: AuthMeResponse | null;
   preferredIterationId?: string | null;
 }>();
 
@@ -227,6 +228,16 @@ const candidate = computed(() => selected.value?.result.candidate);
 const qualityGate = computed(() => selected.value?.result.quality_gate);
 const datasetIdentity = computed(() => selected.value?.result.dataset_identity);
 const datasetPresentation = computed(() => datasetIdentityPresentation(datasetIdentity.value));
+const canApproveSelected = computed(() => (
+  props.identity?.capabilities.iteration_approve === true
+  && !!selected.value
+  && canApproveIteration(selected.value.status)
+));
+const canRollbackSelected = computed(() => (
+  props.identity?.capabilities.iteration_rollback === true
+  && !!selected.value
+  && canRollbackIteration(selected.value.status)
+));
 const datasetExclusions = computed(() => Object.entries(datasetIdentity.value?.excluded_by_reason ?? {})
   .map(([code, count]) => ({ code, count, label: datasetExclusionLabel(code) }))
   .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code)));

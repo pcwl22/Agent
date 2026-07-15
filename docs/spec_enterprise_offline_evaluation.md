@@ -120,8 +120,14 @@ case；缺少路径、文件不可读、manifest/SHA 无效、或只有 unlabele
 未声明 `quality_gates` 时使用严格默认门禁：micro recall/precision 均为 1.0、must-not
 violations 为 0、failed cases 为 0。partial unexpected 默认不进入失败门禁。
 
-默认命令运行 enterprise_v1 的 50 个完整标注回归用例和 250 个 reference-only smoke
-用例；显式指定 legacy `eval/eval_set.json` 时仍兼容追加 45 个 deterministic synthetic
+report 的 `rule_coverage` 必须区分两类覆盖缺口：`zero_positive_rules` 表示公开完整标注集
+中没有正例的启用规则；`unprotected_rules` 进一步表示该规则连规则内嵌 `examples` 微用例也
+没有。`development` 仅报告缺口，并将 `release_gate_enforced` 设为 `false`；`release` 和
+`production` 将其设为 `true`，且要求 `unprotected_rules` 数量为 0，否则顶层 gate 增加
+`max_unprotected_rules` 失败项。不得使用当前模型预测结果自动补写完整标签。
+
+默认命令运行 enterprise_v1 的 50 个完整标注回归用例、20 个真实合同人工部分标注正例和
+250 个 reference-only smoke 用例；显式指定 legacy `eval/eval_set.json` 时仍兼容追加 45 个 deterministic synthetic
 用例，版本化 suite 不得重复追加 synthetic case。
 
 ## 6. 验收标准
@@ -134,6 +140,7 @@ violations 为 0、failed cases 为 0。partial unexpected 默认不进入失败
 - JSON report 不包含 case 正文；
 - 私有 suite 不输出 case ID、文件名、标签和命中明细，只贡献聚合指标；
 - release/production 缺少、损坏或无标注的私有 holdout 时 fail closed；
+- release/production 存在完全无保护的启用规则时质量门禁失败；
 - 默认 development 模式在没有私有 holdout 时继续可用；
 - unlabeled smoke 不进入准确率指标，并输出成功/失败、延迟和合同类型覆盖；
 - CLI 四个参数可组合，`--fail-on-gate` 退出码正确；

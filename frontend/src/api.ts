@@ -293,6 +293,14 @@ export class ApiClient {
     }
   }
 
+  downloadModifiedContract(reportId: string, signal?: AbortSignal): Promise<Blob> {
+    return this.request(`/report/${reportId}/contract-docx`, {
+      responseType: "blob",
+      signal,
+      timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    });
+  }
+
   listRules(): Promise<RuleItem[]> {
     return this.request("/rules");
   }
@@ -363,6 +371,7 @@ export class ApiClient {
     expected_rule_ids: string[];
     must_not_hit: string[];
     source_label: string;
+    review_perspective: ReviewPerspective;
   }): Promise<RealSample> {
     return this.request("/evaluation/real-samples", {
       method: "POST",
@@ -377,6 +386,7 @@ export class ApiClient {
     expected_rule_ids: string[];
     must_not_hit: string[];
     source_label: string;
+    review_perspective: ReviewPerspective;
   }): Promise<RealSample> {
     return this.request(`/evaluation/real-samples/${sampleId}`, {
       method: "PATCH",
@@ -397,6 +407,7 @@ export class ApiClient {
     sampleId: string,
     split: "validation" | "holdout",
     expectedLabelFingerprint: string,
+    expectedReviewPerspective: ReviewPerspective,
   ): Promise<RealSample> {
     return this.request(`/evaluation/real-samples/${sampleId}/verify`, {
       method: "POST",
@@ -404,6 +415,7 @@ export class ApiClient {
       body: JSON.stringify({
         split,
         expected_label_fingerprint: expectedLabelFingerprint,
+        expected_review_perspective: expectedReviewPerspective,
       }),
     });
   }

@@ -89,14 +89,14 @@ def test_isolated_dataset_excludes_candidate_overlap_and_unverified_samples():
         list(reversed(samples)),
     )
 
-    assert len(cases) == 46
-    assert cases[-1]["sample_id"] == "verified-disjoint"
+    assert len(cases) == 1
+    assert cases[0]["sample_id"] == "verified-disjoint"
     assert identity["counts"] == {
-        "builtin_included": 45,
+        "builtin_included": 0,
         "real_observed": 4,
         "real_included": 1,
         "real_excluded": 3,
-        "total_included": 46,
+        "total_included": 1,
     }
     assert identity["excluded_by_reason"] == {
         "candidate_fingerprint_overlap": 1,
@@ -162,7 +162,7 @@ def test_isolated_dataset_rejects_non_evaluation_or_unverified_labels():
 
     cases, identity = _build_isolated_evaluation_dataset(candidate, samples)
 
-    assert len(cases) == 45
+    assert len(cases) == 0
     assert identity["excluded_by_reason"] == {
         "non_evaluation_split": 1,
         "prediction_derived_labels": 1,
@@ -207,8 +207,7 @@ class _IterationStore:
         raise AssertionError("blocked iteration must not promote")
 
 
-def test_filtered_case_count_drives_minimum_cases_gate_and_artifact_identity(monkeypatch):
-    from app import evaluation
+def test_filtered_case_count_drives_minimum_cases_gate_and_artifact_identity():
     from app.agent import ContractReviewAgent
     from app.services import dlp
     from app.services.iterations import start_iteration
@@ -226,9 +225,6 @@ def test_filtered_case_count_drives_minimum_cases_gate_and_artifact_identity(mon
         _sample("unknown", "甲方应在60日内付款。"),
     ]
     store = _IterationStore(agent.rule_engine.snapshot(), candidate, samples)
-    original_cases = evaluation.synthetic_eval_cases()
-    monkeypatch.setattr(evaluation, "synthetic_eval_cases", lambda: deepcopy(original_cases[:39]))
-
     run = start_iteration(
         candidate.candidate_id,
         mode="manual",
@@ -245,7 +241,7 @@ def test_filtered_case_count_drives_minimum_cases_gate_and_artifact_identity(mon
     assert run["status"] == "blocked"
     assert minimum_gate == {
         "name": "minimum_cases",
-        "observed": 39,
+        "observed": 0,
         "threshold": 40,
         "passed": False,
     }

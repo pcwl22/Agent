@@ -59,7 +59,10 @@ def create_canary_deployment(
     return canary_service.public_deployment(deployment)
 
 
-@router.get("/canary-deployments")
+@router.get(
+    "/canary-deployments",
+    dependencies=[Depends(require_scopes("iteration:read"))],
+)
 def list_canary_deployments(
     limit: int = 50,
     store: Any = Depends(get_tenant_store),
@@ -72,7 +75,10 @@ def list_canary_deployments(
     ]
 
 
-@router.get("/canary-deployments/{deployment_id}")
+@router.get(
+    "/canary-deployments/{deployment_id}",
+    dependencies=[Depends(require_scopes("iteration:read"))],
+)
 def get_canary_deployment(
     deployment_id: str,
     store: Any = Depends(get_tenant_store),
@@ -160,7 +166,10 @@ def create_iteration(
     return iteration_service.public_iteration(run)
 
 
-@router.get("/iterations")
+@router.get(
+    "/iterations",
+    dependencies=[Depends(require_scopes("iteration:read"))],
+)
 def list_iterations(
     limit: int = 50,
     store: Any = Depends(get_tenant_store),
@@ -173,7 +182,10 @@ def list_iterations(
     ]
 
 
-@router.get("/iterations/{iteration_id}")
+@router.get(
+    "/iterations/{iteration_id}",
+    dependencies=[Depends(require_scopes("iteration:read"))],
+)
 def get_iteration(
     iteration_id: str,
     store: Any = Depends(get_tenant_store),

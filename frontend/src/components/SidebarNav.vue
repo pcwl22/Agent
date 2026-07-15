@@ -5,7 +5,7 @@
 <template>
   <nav class="product-nav" aria-label="合同审查平台导航">
     <button
-      v-for="item in primaryItems"
+      v-for="item in visiblePrimaryItems"
       :key="item.value"
       :class="['nav-item', { active: activeMenu === item.value }]"
       type="button"
@@ -25,15 +25,19 @@
 </template>
 
 <script setup lang="ts">
-import type { SidebarMenuKey } from "../types";
+import { computed } from "vue";
+
+import { visibleMenus } from "../navigationPolicy";
+import type { AuthMeResponse, SidebarMenuKey } from "../types";
 
 interface NavItem {
   label: string;
   value: SidebarMenuKey;
 }
 
-defineProps<{
+const props = defineProps<{
   activeMenu: SidebarMenuKey;
+  identity: AuthMeResponse | null;
 }>();
 
 defineEmits<{
@@ -52,4 +56,9 @@ const primaryItems: NavItem[] = [
   { label: "评估仪表盘", value: "rules-evaluation" },
   { label: "迭代控制台", value: "iterations" },
 ];
+
+const visiblePrimaryItems = computed(() => {
+  const allowed = new Set(visibleMenus(props.identity));
+  return primaryItems.filter((item) => allowed.has(item.value));
+});
 </script>

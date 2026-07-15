@@ -134,3 +134,64 @@ def test_database_rejects_direct_audit_mutation_and_runtime_insert(
                 )
 
     assert tenant_a.verify_audit_chain()["valid"] is True
+
+
+def test_report_review_mutation_rolls_back_when_audit_append_fails(
+    audit_tenant_stores,
+    monkeypatch,
+):
+    from app.models import (
+        Evidence,
+        Finding,
+        FindingType,
+        ReviewReport,
+        ReviewStatus,
+        RiskLevel,
+        SourceType,
+    )
+    from app.postgres_store import AuditWriteError
+    from app.schemas import ReviewStatusUpdate
+    from app.services import reports as report_service
+
+    _database_url, tenant_a, _tenant_b = audit_tenant_stores
+    report_id = f"rpt-audit-rollback-{uuid.uuid4().hex[:10]}"
+    report = ReviewReport(
+        report_id=report_id,
+        contract_name="audit.txt",
+        full_text="测试合同",
+        findings=[
+            Finding(
+                id="f-001",
+                finding_type=FindingType.RISKY_CLAUSE,
+                risk_level=RiskLevel.MEDIUM,
+                title="待复核",
+                detail="测试风险",
+                suggestion="测试建议",
+                evidence=Evidence(source_type=SourceType.MANUAL),
+            )
+        ],
+    )
+    tenant_a.save_report(report)
+    try:
+        monkeypatch.setattr(
+            tenant_a,
+            "_append_audit_with_cursor",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                AuditWriteError("injected audit failure")
+            ),
+        )
+
+        with pytest.raises(AuditWriteError, match="injected"):
+            report_service.update_finding_status(
+                report_id,
+                "f-001",
+                ReviewStatusUpdate(status=ReviewStatus.CONFIRMED),
+                tenant_a,
+            )
+
+        persisted = tenant_a.get_report(report_id)
+        assert persisted is not None
+        assert persisted.revision == report.revision
+        assert persisted.findings[0].review_status == ReviewStatus.PENDING
+    finally:
+        tenant_a.delete_report(report_id)

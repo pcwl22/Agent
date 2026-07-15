@@ -155,7 +155,7 @@ def test_manual_create_is_server_owned_quarantine_and_rejects_forged_provenance(
 
 
 def test_feedback_conversion_is_prediction_derived_train_data(monkeypatch):
-    from app.routers import evaluation as evaluation_router
+    from app.routers import feedback as feedback_router
 
     store = ProvenanceStore()
     client = _client(
@@ -163,7 +163,7 @@ def test_feedback_conversion_is_prediction_derived_train_data(monkeypatch):
         _actor("reviewer", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
     )
     monkeypatch.setattr(
-        evaluation_router,
+        feedback_router,
         "_rule_improvement_item",
         lambda rule_id, store: SimpleNamespace(
             rule_id=rule_id,
@@ -172,7 +172,7 @@ def test_feedback_conversion_is_prediction_derived_train_data(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        evaluation_router.feedback_service,
+        feedback_router.feedback_service,
         "feedback_evidence_for_rule",
         lambda *_args: [
             {
@@ -287,7 +287,11 @@ def test_prediction_derived_sample_cannot_be_verified_and_patch_invalidates_veri
     store.create_real_sample(feedback.model_dump())
     curator = _client(
         store,
-        _actor("curator", roles={"evaluation_curator"}, scopes={"evaluation:verify"}),
+        _actor(
+            "curator",
+            roles={"evaluation_curator"},
+            scopes={"evaluation:verify", "evaluation:write"},
+        ),
     )
     try:
         blocked = curator.post(
@@ -348,7 +352,11 @@ def test_evaluation_summary_uses_only_verified_validation_samples():
     store = ProvenanceStore()
     client = _client(
         store,
-        _actor("maker", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+        _actor(
+            "maker",
+            roles={"contract_reviewer"},
+            scopes={"evaluation:read", "evaluation:write"},
+        ),
     )
     try:
         created = client.post(
@@ -366,7 +374,11 @@ def test_evaluation_summary_uses_only_verified_validation_samples():
 
         curator = _client(
             store,
-            _actor("curator", roles={"evaluation_curator"}, scopes={"evaluation:verify"}),
+            _actor(
+                "curator",
+                roles={"evaluation_curator"},
+                scopes={"evaluation:read", "evaluation:verify"},
+            ),
         )
         verified = curator.post(
             f"/evaluation/real-samples/{created.json()['sample_id']}/verify",

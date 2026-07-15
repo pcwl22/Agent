@@ -7,15 +7,20 @@ from app.auth import ActorContext
 
 
 class FrontendCapabilities(BaseModel):
+    contract_review: bool = False
+    evaluation_read: bool = False
+    evaluation_write: bool = False
     evaluation_verify: bool = False
     rules_read: bool = False
     rules_test: bool = False
     rules_break_glass: bool = False
     rules_version_write: bool = False
     iteration_evaluate: bool = False
+    iteration_read: bool = False
     iteration_deploy: bool = False
     iteration_approve: bool = False
     iteration_rollback: bool = False
+    audit_read: bool = False
 
 
 class AuthMeResponse(BaseModel):
@@ -41,6 +46,9 @@ def build_auth_me_response(actor: ActorContext) -> AuthMeResponse:
         roles=sorted(actor.roles),
         scopes=sorted(actor.scopes),
         capabilities=FrontendCapabilities(
+            contract_review=_has_scopes(actor, "contract:review"),
+            evaluation_read=_has_scopes(actor, "evaluation:read"),
+            evaluation_write=_has_scopes(actor, "evaluation:write"),
             evaluation_verify=(
                 _has_any_role(actor, "evaluation_curator", "system_admin")
                 and _has_scopes(actor, "evaluation:verify")
@@ -59,6 +67,7 @@ def build_auth_me_response(actor: ActorContext) -> AuthMeResponse:
                 _has_any_role(actor, "rule_proposer", "automation", "system_admin")
                 and _has_scopes(actor, "iteration:evaluate")
             ),
+            iteration_read=_has_scopes(actor, "iteration:read"),
             iteration_deploy=(
                 _has_any_role(actor, "release_manager", "system_admin")
                 and _has_scopes(actor, "iteration:deploy")
@@ -71,6 +80,7 @@ def build_auth_me_response(actor: ActorContext) -> AuthMeResponse:
                 _has_any_role(actor, "release_manager", "system_admin")
                 and _has_scopes(actor, "iteration:rollback")
             ),
+            audit_read=_has_scopes(actor, "audit:read"),
         ),
     )
 

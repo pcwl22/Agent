@@ -3,10 +3,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
 from app.config import Settings
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_compose_requires_database_password_and_binds_postgres_to_loopback():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?" in compose
+    assert '${POSTGRES_HOST_BIND:-127.0.0.1}:5432:5432' in compose
+    assert "postgresql://contract_agent:contract_agent@postgres" not in compose
 
 
 def test_production_requires_api_key():
@@ -171,6 +183,24 @@ def test_negative_llm_cache_capacity_is_rejected():
         Settings(llm_cache_max_entries=-1).validate_security()
 
 
+@pytest.mark.parametrize(
+    ("field", "error_name"),
+    [
+        ("llm_max_concurrency", "LLM_MAX_CONCURRENCY"),
+        ("llm_global_max_concurrency", "LLM_GLOBAL_MAX_CONCURRENCY"),
+        ("llm_tenant_max_concurrency", "LLM_TENANT_MAX_CONCURRENCY"),
+    ],
+)
+def test_llm_concurrency_limits_must_be_positive(field, error_name):
+    with pytest.raises(RuntimeError, match=error_name):
+        Settings(**{field: 0}).validate_security()
+
+
 def test_invalid_tenant_agent_cache_capacity_is_rejected():
     with pytest.raises(RuntimeError, match="AGENT_CACHE_MAX_TENANTS"):
         Settings(agent_cache_max_tenants=0).validate_security()
+
+
+def test_dead_letter_retention_must_be_positive():
+    with pytest.raises(RuntimeError, match="JOB_DEAD_LETTER_RETENTION_DAYS"):
+        Settings(job_dead_letter_retention_days=0).validate_security()

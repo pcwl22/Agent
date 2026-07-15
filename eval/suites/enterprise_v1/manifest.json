@@ -1,10 +1,10 @@
 {
   "artifacts": {
     "regression": {
-      "count": 50,
+      "count": 70,
       "format": "jsonl",
       "path": "eval/suites/enterprise_v1/cases.jsonl",
-      "sha256": "3cf1f3260f134bea96295e1800d59d648981b9fe9467d9ee7ecdc8f587d405df"
+      "sha256": "057ebea3d6f008c145f2b67c9a6e526525c86735092d9a617b08052300e10374"
     },
     "smoke": {
       "count": 250,
@@ -16,10 +16,10 @@
   "content_policy": {
     "curated_contracts": "project-root relative path reference only",
     "observed_model_outputs_as_labels": false,
-    "real_fixtures": "path/hash/size metadata only; no contract text copy",
+    "real_fixtures": "path/hash/size metadata; minimal evidence excerpts live only in the annotation source",
     "synthetic_contracts": "deterministic non-real text may be embedded"
   },
-  "description": "Versioned enterprise contract-review evaluation data: complete-label deterministic regression plus reference-only real-fixture smoke coverage.",
+  "description": "Versioned enterprise contract-review evaluation data: complete-label deterministic regression, manually reviewed partial real positives, and reference-only real-fixture smoke coverage.",
   "determinism": {
     "encoding": "UTF-8",
     "jsonl": "one compact JSON object per LF-terminated line",
@@ -31,6 +31,13 @@
       "metrics_allowed": true,
       "positive_field": "labels.expected_rule_ids",
       "unlisted_rule_semantics": "negative"
+    },
+    "partial": {
+      "explicit_negative_field": "labels.must_not_hit",
+      "metrics_allowed": true,
+      "positive_field": "labels.expected_rule_ids",
+      "purpose": "manually reviewed positive regression without inferred negatives",
+      "unlisted_rule_semantics": "unknown"
     },
     "partial_unlabeled": {
       "label_status": "unlabeled",
@@ -54,6 +61,14 @@
         "txt": 5
       },
       "root": "samples"
+    },
+    "manually_labeled_real_fixture": {
+      "annotation_path": "eval/annotations/real_positive_labels.json",
+      "annotation_sha256": "f88fbcda3b5dc1b792daf396d1527d81cf052878e529bff4a57d1f9ffde8b3af",
+      "count": 20,
+      "derived_from_prediction": false,
+      "label_policy": "partial",
+      "root": "tests/fixtures/contracts/real"
     },
     "real_fixture_smoke": {
       "contract_types": {
@@ -95,9 +110,15 @@
   },
   "splits": {
     "regression": {
-      "count": 50,
+      "complete_count": 50,
+      "count": 70,
       "curated_count": 5,
+      "label_policies": [
+        "complete",
+        "partial"
+      ],
       "label_policy": "complete",
+      "manually_labeled_real_count": 20,
       "synthetic_count": 45
     },
     "smoke": {
@@ -107,5 +128,5 @@
     }
   },
   "suite_id": "enterprise_v1",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

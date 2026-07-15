@@ -8,7 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.models import FindingType, ReviewPerspective, ReviewStatus, RiskLevel
 from app.services import dlp
-from app.services.real_sample_labels import real_sample_label_fingerprint
+from app.services.real_sample_labels import (
+    overlapping_rule_ids,
+    real_sample_label_fingerprint,
+)
 
 
 class ReviewStatusUpdate(BaseModel):
@@ -144,6 +147,18 @@ class RuleTestRequest(BaseModel):
     review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
 
 
+def _ensure_disjoint_real_sample_labels(
+    expected_rule_ids: list[str],
+    must_not_hit: list[str],
+) -> None:
+    overlap = overlapping_rule_ids(expected_rule_ids, must_not_hit)
+    if overlap:
+        raise ValueError(
+            "同一规则不能同时属于 expected_rule_ids 和 must_not_hit: "
+            + ", ".join(overlap)
+        )
+
+
 class RealSampleCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -152,6 +167,12 @@ class RealSampleCreate(BaseModel):
     expected_rule_ids: list[str] = []
     must_not_hit: list[str] = []
     source_label: str = "manual"
+    review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
+
+    @model_validator(mode="after")
+    def validate_disjoint_labels(self) -> "RealSampleCreate":
+        _ensure_disjoint_real_sample_labels(self.expected_rule_ids, self.must_not_hit)
+        return self
 
 
 class RealSampleUpdate(BaseModel):
@@ -162,6 +183,13 @@ class RealSampleUpdate(BaseModel):
     expected_rule_ids: list[str] | None = None
     must_not_hit: list[str] | None = None
     source_label: str | None = None
+    review_perspective: ReviewPerspective | None = None
+
+    @model_validator(mode="after")
+    def validate_disjoint_labels(self) -> "RealSampleUpdate":
+        if self.expected_rule_ids is not None and self.must_not_hit is not None:
+            _ensure_disjoint_real_sample_labels(self.expected_rule_ids, self.must_not_hit)
+        return self
 
 
 class RealSampleLabelProvenance(BaseModel):
@@ -201,6 +229,7 @@ class RealSampleVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     split: Literal["validation", "holdout"]
+    expected_review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     expected_label_fingerprint: str = Field(
         min_length=64,
         max_length=64,
@@ -212,6 +241,7 @@ class RealSampleItem(BaseModel):
     sample_id: str
     name: str
     source_label: str
+    review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL
     redacted_text: str
     expected_rule_ids: list[str] = []
     must_not_hit: list[str] = []
@@ -276,6 +306,7 @@ class RealSampleItem(BaseModel):
 
     @model_validator(mode="after")
     def validate_label_shape(self) -> "RealSampleItem":
+        _ensure_disjoint_real_sample_labels(self.expected_rule_ids, self.must_not_hit)
         has_labels = bool(self.expected_rule_ids or self.must_not_hit)
         if self.label_provenance.policy == "unlabeled" and has_labels:
             raise ValueError("unlabeled 样本不能包含规则标签")
@@ -349,6 +380,16 @@ class EvaluationSummary(BaseModel):
     unexpected: int
     results: list[EvaluationCaseResult]
     trend: list[dict[str, Any]] = []
+
+
+class EvaluationAggregateSummary(BaseModel):
+    cases: int
+    passed: int
+    failed: int
+    average_recall: float
+    missed: int
+    violations: int
+    unexpected: int
 
 
 class SecurityPolicyResponse(BaseModel):

@@ -9,6 +9,45 @@ import pytest
 from fastapi import Header
 from fastapi.testclient import TestClient
 
+from app.services.real_sample_labels import real_sample_label_fingerprint
+
+
+def _seed_verified_real_samples(store, label: str) -> list[str]:
+    text = "甲方应在收到发票后90日内付款。"
+    rule_id = "R-PATTERN-PAYMENT-CYCLE"
+    created_at = datetime.now(timezone.utc).isoformat()
+    sample_ids: list[str] = []
+    for index in range(40):
+        sample_id = f"real-{label}-{uuid.uuid4().hex[:10]}-{index:02d}"
+        sample_ids.append(sample_id)
+        store.create_real_sample(
+            {
+                "sample_id": sample_id,
+                "name": sample_id,
+                "source_label": "integration-test",
+                "review_perspective": "party_a" if index % 2 == 0 else "party_b",
+                "redacted_text": text,
+                "expected_rule_ids": [rule_id],
+                "must_not_hit": [],
+                "example_fingerprints": [],
+                "source_refs": [f"integration:{sample_id}"],
+                "split": "validation",
+                "label_provenance": {
+                    "policy": "complete",
+                    "status": "verified",
+                    "source": "manual",
+                    "derived_from_prediction": False,
+                    "label_fingerprint": real_sample_label_fingerprint(text, [rule_id], []),
+                    "labeled_by": "fixture-maker",
+                    "labeled_at": created_at,
+                    "verified_by": "fixture-checker",
+                    "verified_at": created_at,
+                },
+                "created_at": created_at,
+            }
+        )
+    return sample_ids
+
 
 @pytest.fixture
 def postgres_api(inmemory_store):
@@ -47,9 +86,12 @@ def postgres_api(inmemory_store):
     dependencies.set_store_override(store)
     dependencies.set_agent_override(agent)
     api.app.dependency_overrides[get_actor_context] = test_actor_context
+    sample_ids = _seed_verified_real_samples(store, "api")
     try:
         yield TestClient(api.app), store, agent
     finally:
+        for sample_id in sample_ids:
+            store.delete_real_sample(sample_id)
         api.app.dependency_overrides.pop(get_actor_context, None)
         dependencies.reset_overrides()
         store.close()

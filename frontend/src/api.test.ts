@@ -116,12 +116,14 @@ describe("ApiClient unified requests", () => {
       roles: ["system_admin"],
       scopes: ["rules:break_glass"],
       capabilities: {
+        evaluation_write: false,
         evaluation_verify: false,
         rules_read: true,
         rules_test: true,
         rules_break_glass: true,
         rules_version_write: false,
         iteration_evaluate: false,
+        iteration_read: false,
         iteration_deploy: false,
         iteration_approve: false,
         iteration_rollback: false,
@@ -207,6 +209,7 @@ describe("ApiClient unified requests", () => {
       "real-1",
       "holdout",
       "a".repeat(64),
+      "party_b",
     );
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -216,6 +219,7 @@ describe("ApiClient unified requests", () => {
         body: JSON.stringify({
           split: "holdout",
           expected_label_fingerprint: "a".repeat(64),
+          expected_review_perspective: "party_b",
         }),
       }),
     );
@@ -261,5 +265,25 @@ describe("ApiClient unified requests", () => {
 
     await expect(new ApiClient("http://api").downloadPdf("missing")).rejects.toThrow("报告不存在");
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("downloads the current modified contract as DOCX", async () => {
+    let requestedUrl = "";
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      requestedUrl = String(url);
+      return new Response("docx-data", {
+      status: 200,
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const blob = await new ApiClient("http://api", "secret")
+      .downloadModifiedContract("report-1");
+
+    expect(requestedUrl).toBe("http://api/report/report-1/contract-docx");
+    expect(await blob.text()).toBe("docx-data");
   });
 });

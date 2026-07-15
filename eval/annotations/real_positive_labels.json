@@ -1,0 +1,341 @@
+{
+  "schema_version": "contract-agent-real-positive-annotations/v1",
+  "annotation_set_id": "enterprise-v1-real-positive-gap-closure-20260715",
+  "annotated_at": "2026-07-15",
+  "policy": {
+    "label_policy": "partial",
+    "unlisted_rule_semantics": "unknown",
+    "prediction_may_define_labels": false,
+    "evidence_requirement": "exact source excerpt or document-wide checked-term absence"
+  },
+  "annotations": [
+    {
+      "annotation_id": "real-pos-001",
+      "rule_id": "R-PATTERN-ASSIGNMENT-CONSENT",
+      "source_path": "tests/fixtures/contracts/real/借款担保合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 60",
+        "quote": "未经甲方书面同意，乙方不得将本合同项下的任何权利或义务转让给任何第三方"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "合同权利义务转让以甲方书面同意为前提。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-002",
+      "rule_id": "R-PATTERN-BROAD-ENFORCEMENT-COSTS",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本2.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 24",
+        "quote": "守约方为实现债权支出的律师费、担保费、公证费、差旅费由违约方承担"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "维权费用范围覆盖律师费、担保费、公证费和差旅费。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-003",
+      "rule_id": "R-PATTERN-CHANGE-OF-CONTROL",
+      "source_path": "tests/fixtures/contracts/real/合作技术开发合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "control-change clause",
+        "quote": "控制权变更（如被并购、控股股东变更）的，应提前15日书面通知"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "控制权变化触发提前书面通知义务。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-004",
+      "rule_id": "R-PATTERN-CHAT-RECORD-RETENTION",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本6.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 24",
+        "quote": "业务群沟通记录不得私自删除"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "条款明确要求保留业务群沟通记录。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-005",
+      "rule_id": "R-PATTERN-DEEMED-ACCEPTANCE",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本2.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 12",
+        "quote": "甲方继续使用、转售、投入运营、向第三方提交或办理报销结算的，视为对相应阶段予以确认"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "继续使用等行为直接产生视为确认的效果。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-006",
+      "rule_id": "R-PATTERN-DEPOSIT-FORFEITURE",
+      "source_path": "tests/fixtures/contracts/real/定金合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 36",
+        "quote": "甲方无权要求乙方返还定金，乙方有权没收该定金"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "违约后定金不返还并由对方没收。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-007",
+      "rule_id": "R-PATTERN-ELECTRONIC-RECORD-EVIDENCE",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本10.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 6",
+        "quote": "验收记录、对账单、发票、付款流水、通知回执及双方确认的电子记录共同构成审计材料"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "电子记录被明确纳入审计证据材料。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-008",
+      "rule_id": "R-PATTERN-EVIDENCE-BY-PERFORMANCE",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本2.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 8",
+        "quote": "单一文件缺失时，可结合实际履行事实认定"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "允许以实际履行事实弥补单一书面文件缺失。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-009",
+      "rule_id": "R-PATTERN-IMPROPER-BENEFIT-TRANSFER",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本10.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 16",
+        "quote": "不得以咨询费、返利、借款、礼品卡等方式向对方人员输送不当利益"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "条款列举了向交易对方人员输送不当利益的方式。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-010",
+      "rule_id": "R-PATTERN-IP-LICENSE-SCOPE",
+      "source_path": "tests/fixtures/contracts/real/特许经营（加盟）合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 30",
+        "quote": "甲方不得在特许区域内授权开设第二家“百味鲜厨”品牌加盟店或直营店"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "授权地域内设置了排他的品牌经营许可范围。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-011",
+      "rule_id": "R-PATTERN-MAJOR-CHANGE-WRITTEN-CONFIRMATION",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本6.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 9",
+        "quote": "涉及价款、期限、担保、解除和权利转让的重大变更，应采用书面确认"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "重大合同变更被要求采用书面确认。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-012",
+      "rule_id": "R-PATTERN-NON-COMPETE-RESTRICTION",
+      "source_path": "tests/fixtures/contracts/real/合伙合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 131",
+        "quote": "合伙人违反竞业禁止义务的，应将所得收益归合伙项目所有，并赔偿因此给合伙项目造成的损失"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "条款设置竞业禁止义务及收益归入、赔偿后果。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-013",
+      "rule_id": "R-PATTERN-NON-CONTRACT-PAYMENT-ACCOUNT",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本10.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 10",
+        "quote": "个人账户、关联方账户或临时二维码收款须另附盖章授权"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "条款允许经额外授权使用非合同主体收款渠道。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-014",
+      "rule_id": "R-PATTERN-OPEN-ENDED-SETTLEMENT",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本2.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 20",
+        "quote": "第三方检测、公证、备案、平台服务、加急运输等费用按凭证另行结算"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "多类附加费用未封顶并按凭证另行结算。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-015",
+      "rule_id": "R-PATTERN-REPURCHASE-VALUATION",
+      "source_path": "tests/fixtures/contracts/real/投资对赌协议.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 52",
+        "quote": "回购价格为以下两者孰高"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "股权回购价格采用孰高估值机制。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-016",
+      "rule_id": "R-PATTERN-REVERSE-LICENSE",
+      "source_path": "tests/fixtures/contracts/real/承揽合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 59",
+        "quote": "乙方在履行本合同过程中，利用甲方提供的图纸、技术资料或在其基础上所做的任何改良、优化方案、技术诀窍，其知识产权应归甲方所有，乙方不得擅自申请专利、发表论文或向第三方披露（即成果回授）"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "改良成果被要求归甲方并明确称为成果回授。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-017",
+      "rule_id": "R-PATTERN-SOURCE-FILE-EXCLUSION",
+      "source_path": "tests/fixtures/contracts/real/技术服务合同-样本2.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 14",
+        "quote": "源文件、源代码、可编辑底稿、商标使用和再许可权未在附件列明的，均不视为转让"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "源文件、源代码和可编辑底稿被排除在默认转让范围之外。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-018",
+      "rule_id": "R-PATTERN-THIRD-PARTY-BENEFICIARY",
+      "source_path": "tests/fixtures/contracts/real/前期物业服务合同.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 85",
+        "quote": "甲方或业主委员会有权要求减免相应期间的物业服务费"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "业主委员会作为非签约主体被赋予直接请求减免费用的权利。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-019",
+      "rule_id": "R-PATTERN-THIRD-PARTY-DEPENDENCY-PROOF",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本10.txt",
+      "evidence": {
+        "kind": "quote",
+        "locator": "line 8",
+        "quote": "涉及第三方审批、物业配合、银行放款、平台接口或行政备案的，负有协调义务的一方应及时说明进展并保留证明"
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "依赖第三方事项时负有进展说明和证据留存义务。"
+      }
+    },
+    {
+      "annotation_id": "real-pos-020",
+      "rule_id": "R-PRESENCE-TERM",
+      "source_path": "tests/fixtures/contracts/real/产品销售合同-样本2.txt",
+      "evidence": {
+        "kind": "absence",
+        "locator": "whole document",
+        "checked_terms": [
+          "合同期限",
+          "有效期",
+          "生效",
+          "履行期限",
+          "租期",
+          "服务期限",
+          "期限届满"
+        ]
+      },
+      "review": {
+        "decision": "positive",
+        "method": "manual_source_review",
+        "derived_from_prediction": false,
+        "rationale": "全文未出现规则定义的期限条款表达，因此属于期限缺失正例。"
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@
       </div>
     </section>
 
-    <SidebarNav :active-menu="activeMenu" @select="$emit('selectMenu', $event)" />
+    <SidebarNav :active-menu="activeMenu" :identity="identity" @select="$emit('selectMenu', $event)" />
 
     <footer class="sidebar-version">Contract Review Agent · Pro</footer>
   </aside>
@@ -20,10 +20,11 @@
 
 <script setup lang="ts">
 import SidebarNav from "./SidebarNav.vue";
-import type { SidebarMenuKey } from "../types";
+import type { AuthMeResponse, SidebarMenuKey } from "../types";
 
 defineProps<{
   activeMenu: SidebarMenuKey;
+  identity: AuthMeResponse | null;
 }>();
 
 defineEmits<{

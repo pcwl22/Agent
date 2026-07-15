@@ -43,15 +43,20 @@ const identity = (actorId: string): AuthMeResponse => ({
   roles: ["contract_reviewer"],
   scopes: [],
   capabilities: {
+    contract_review: false,
+    evaluation_read: false,
+    evaluation_write: false,
     evaluation_verify: false,
     rules_read: true,
     rules_test: true,
     rules_break_glass: false,
     rules_version_write: false,
     iteration_evaluate: false,
+    iteration_read: false,
     iteration_deploy: false,
     iteration_approve: false,
     iteration_rollback: false,
+    audit_read: false,
   },
 });
 

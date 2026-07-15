@@ -31,15 +31,20 @@ export interface HealthResponse {
 }
 
 export interface FrontendCapabilities {
+  contract_review: boolean;
+  evaluation_read: boolean;
+  evaluation_write: boolean;
   evaluation_verify: boolean;
   rules_read: boolean;
   rules_test: boolean;
   rules_break_glass: boolean;
   rules_version_write: boolean;
   iteration_evaluate: boolean;
+  iteration_read: boolean;
   iteration_deploy: boolean;
   iteration_approve: boolean;
   iteration_rollback: boolean;
+  audit_read: boolean;
 }
 
 export interface AuthMeResponse {
@@ -368,6 +373,7 @@ export interface RealSample {
   sample_id: string;
   name: string;
   source_label: string;
+  review_perspective: ReviewPerspective;
   redacted_text: string;
   expected_rule_ids: string[];
   must_not_hit: string[];

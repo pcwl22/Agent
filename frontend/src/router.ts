@@ -5,7 +5,6 @@
  * no-op component and menuForRoute/routeForMenu translate between routes and menus.
  */
 
-import { defineComponent } from "vue";
 import {
   createRouter,
   createWebHashHistory,
@@ -14,6 +13,11 @@ import {
   type RouterHistory,
 } from "vue-router";
 import type { SidebarMenuKey } from "./types";
+import IterationsConsolePage from "./components/IterationsConsolePage.vue";
+import ReportsArchivePage from "./components/ReportsArchivePage.vue";
+import RulesModelPage from "./components/RulesModelPage.vue";
+import SystemSettingsPage from "./components/SystemSettingsPage.vue";
+import WorkbenchRoutePage from "./components/WorkbenchRoutePage.vue";
 
 export const RULES_SECTIONS = [
   "library",
@@ -30,15 +34,12 @@ export type RulesSection = (typeof RULES_SECTIONS)[number];
 const RULES_MENU_PREFIX = "rules-";
 const PLAIN_MENU_KEYS = new Set<SidebarMenuKey>(["workbench", "reports", "iterations", "settings"]);
 
-/** Never rendered: App.vue keeps its own v-if page chain instead of <RouterView>. */
-const routeStub = defineComponent({ name: "RouteStub", render: () => null });
-
 export const routes: RouteRecordRaw[] = [
-  { path: "/", name: "workbench", component: routeStub },
-  { path: "/reports", name: "reports", component: routeStub },
-  { path: `/rules/:section(${RULES_SECTIONS.join("|")})`, name: "rules", component: routeStub },
-  { path: "/iterations", name: "iterations", component: routeStub },
-  { path: "/settings", name: "settings", component: routeStub },
+  { path: "/", name: "workbench", component: WorkbenchRoutePage },
+  { path: "/reports", name: "reports", component: ReportsArchivePage },
+  { path: `/rules/:section(${RULES_SECTIONS.join("|")})`, name: "rules", component: RulesModelPage },
+  { path: "/iterations", name: "iterations", component: IterationsConsolePage },
+  { path: "/settings", name: "settings", component: SystemSettingsPage },
   { path: "/:pathMatch(.*)*", redirect: "/" },
 ];
 

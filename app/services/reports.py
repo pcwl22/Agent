@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.parser import split_clauses
 from app.report_pdf import render_report_pdf
+from app.contract_export import render_modified_contract_docx
 from app.schemas import ClauseUpdate, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 from app.services import canary as canary_service
@@ -83,6 +84,7 @@ def review_contract(
     review_perspective: ReviewPerspective,
     agent: Any,
     store: Any,
+    actor: Any | None = None,
 ) -> ReviewReport:
     """Run the review pipeline and persist the resulting report."""
     rule_service.sync_rule_state(agent, store)
@@ -99,17 +101,18 @@ def review_contract(
         report.report_id,
         {"filename": filename, "review_perspective": review_perspective.value},
         store=store,
+        actor=actor,
     )
     canary_service.observe_report(report=report, agent=agent, store=store)
     return report
 
 
-def get_report(report_id: str, store: Any) -> ReviewReport:
+def get_report(report_id: str, store: Any, *, actor: Any | None = None) -> ReviewReport:
     """Load one persisted report."""
     report = load_report(report_id, store=store)
     if report is None:
         raise NotFoundError("报告不存在或已过期")
-    audit("report.view", "report", report.report_id, store=store)
+    audit("report.view", "report", report.report_id, store=store, actor=actor)
     return report
 
 
@@ -155,13 +158,33 @@ def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
     }
 
 
-def report_pdf(report_id: str, store: Any) -> bytes:
+def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes:
     """Render a persisted report to PDF bytes."""
     report = load_report(report_id, store=store)
     if report is None:
         raise NotFoundError("报告不存在或已过期")
-    audit("report.download_pdf", "report", report.report_id, store=store)
+    audit("report.download_pdf", "report", report.report_id, store=store, actor=actor)
     return render_report_pdf(report)
+
+
+def modified_contract_docx(
+    report_id: str,
+    store: Any,
+    *,
+    actor: Any | None = None,
+) -> bytes:
+    """Export the current, potentially edited contract text as DOCX."""
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    audit(
+        "report.download_modified_contract",
+        "report",
+        report.report_id,
+        store=store,
+        actor=actor,
+    )
+    return render_modified_contract_docx(report)
 
 
 def update_finding_status(
@@ -169,6 +192,8 @@ def update_finding_status(
     finding_id: str,
     body: ReviewStatusUpdate,
     store: Any,
+    *,
+    actor: Any | None = None,
 ) -> ReviewReport:
     """Update the human review status for one finding."""
     report = _load_report_or_raise(report_id, store)
@@ -176,13 +201,15 @@ def update_finding_status(
     for finding in report.findings:
         if finding.id == finding_id:
             finding.review_status = body.status
-            _save_mutation(report, original_revision, store)
-            audit(
-                "finding.update_status",
-                "finding",
-                finding_id,
-                {"report_id": report_id, "status": body.status.value},
-                store=store,
+            _save_mutation(
+                report,
+                original_revision,
+                store,
+                audit_action="finding.update_status",
+                audit_resource_type="finding",
+                audit_resource_id=finding_id,
+                audit_detail={"report_id": report_id, "status": body.status.value},
+                actor=actor,
             )
             return report
     raise NotFoundError("发现项不存在")
@@ -192,6 +219,8 @@ def add_manual_finding(
     report_id: str,
     body: ManualFindingCreate,
     store: Any,
+    *,
+    actor: Any | None = None,
 ) -> ReviewReport:
     """Add a human-recorded finding that the machine review missed."""
     title = body.title.strip()
@@ -225,13 +254,19 @@ def add_manual_finding(
     )
     report.findings.append(finding)
     report.summary = RiskSummary.from_findings(report.findings)
-    _save_mutation(report, original_revision, store)
-    audit(
-        "finding.manual_create",
-        "finding",
-        finding.id,
-        {"report_id": report_id, "risk_level": body.risk_level.value, "clause_id": clause_id},
-        store=store,
+    _save_mutation(
+        report,
+        original_revision,
+        store,
+        audit_action="finding.manual_create",
+        audit_resource_type="finding",
+        audit_resource_id=finding.id,
+        audit_detail={
+            "report_id": report_id,
+            "risk_level": body.risk_level.value,
+            "clause_id": clause_id,
+        },
+        actor=actor,
     )
     return report
 
@@ -241,6 +276,8 @@ def update_clause_text(
     clause_id: str,
     body: ClauseUpdate,
     store: Any,
+    *,
+    actor: Any | None = None,
 ) -> ReviewReport:
     """Modify report clause text and optionally mark a related finding resolved."""
     new_text = body.text.strip()
@@ -267,7 +304,7 @@ def update_clause_text(
             next_revision=original_revision + 1,
         )
         _persist_clause_update(
-            report, report_id, clause_id, body.finding_id, original_revision, store
+            report, report_id, clause_id, body.finding_id, original_revision, store, actor
         )
         return report
 
@@ -303,7 +340,7 @@ def update_clause_text(
         next_revision=original_revision + 1,
     )
     _persist_clause_update(
-        report, report_id, clause_id, body.finding_id, original_revision, store
+        report, report_id, clause_id, body.finding_id, original_revision, store, actor
     )
     return report
 
@@ -396,14 +433,21 @@ def _persist_clause_update(
     finding_id: str | None,
     original_revision: int,
     store: Any,
+    actor: Any | None,
 ) -> None:
-    _save_mutation(report, original_revision, store)
-    audit(
-        "clause.update",
-        "report",
-        report_id,
-        {"clause_id": clause_id, "finding_id": finding_id, "revision": report.revision},
-        store=store,
+    _save_mutation(
+        report,
+        original_revision,
+        store,
+        audit_action="clause.update",
+        audit_resource_type="report",
+        audit_resource_id=report_id,
+        audit_detail={
+            "clause_id": clause_id,
+            "finding_id": finding_id,
+            "revision": original_revision + 1,
+        },
+        actor=actor,
     )
 
 
@@ -413,7 +457,17 @@ def _expected_revision(report: ReviewReport, expected_revision: int | None) -> i
     return report.revision
 
 
-def _save_mutation(report: ReviewReport, original_revision: int, store: Any) -> None:
+def _save_mutation(
+    report: ReviewReport,
+    original_revision: int,
+    store: Any,
+    *,
+    audit_action: str,
+    audit_resource_type: str,
+    audit_resource_id: str,
+    audit_detail: dict[str, Any],
+    actor: Any | None,
+) -> None:
     report.revision = original_revision + 1
     # 保证 updated_at 单调递增:粗分辨率时钟(Windows ~1ms)下,创建与本次改动
     # 可能落在同一时刻,直接赋值会让 updated_at 不前进。取「now 与上一时刻+1µs
@@ -423,8 +477,32 @@ def _save_mutation(report: ReviewReport, original_revision: int, store: Any) -> 
     if previous is not None and now <= previous:
         now = previous + timedelta(microseconds=1)
     report.updated_at = now
-    if not save_report(report, store=store, expected_revision=original_revision):
+    atomic = getattr(store, "save_report_if_revision_with_audit", None)
+    if callable(atomic):
+        detail = dlp.redact_data({**audit_detail, **_actor_audit_detail(actor)})
+        saved = atomic(
+            report,
+            original_revision,
+            audit_action=audit_action,
+            audit_resource_type=audit_resource_type,
+            audit_resource_id=audit_resource_id,
+            audit_detail=detail,
+            actor_id=getattr(actor, "actor_id", "system:application"),
+            credential_id=getattr(actor, "credential_id", "internal"),
+        )
+    else:
+        saved = save_report(report, store=store, expected_revision=original_revision)
+    if not saved:
         raise ConflictError("报告已被其他操作更新，请刷新后重试")
+    if not callable(atomic):
+        audit(
+            audit_action,
+            audit_resource_type,
+            audit_resource_id,
+            audit_detail,
+            store=store,
+            actor=actor,
+        )
 
 
 def _stabilize_clause_ids(

@@ -4,7 +4,7 @@
 -->
 <template>
   <main class="app-shell">
-    <AppSidebar :active-menu="activeMenu" @select-menu="selectMenu" />
+    <AppSidebar :active-menu="activeMenu" :identity="identity" @select-menu="selectMenu" />
 
     <section class="workspace">
       <WorkspaceHeader
@@ -12,6 +12,7 @@
         :report="report"
         @new-review="startNewReview"
         @download-pdf="downloadPdf"
+        @download-modified-contract="downloadModifiedContract"
       />
       <section v-else-if="!rulesPageActive" class="detail-header">
         <div class="breadcrumb">合同审查 / {{ pageTitle }}</div>
@@ -45,47 +46,28 @@
       </section>
       <section v-if="busy" class="notice" role="status">正在处理合同，请稍候...</section>
 
-      <template v-if="activeMenu === 'workbench'">
-        <template v-if="report">
-          <SummaryBand :report="report" />
-
-          <section class="review-layout" aria-label="审查工作台">
-            <DocumentPane
-              :report="report"
-              :clause-risk="clauseRisk"
-              :active-finding-id="activeFindingId"
-              :focus-token="findingFocusToken"
-              :risk-filter="riskFilter"
-              :status-filter="statusFilter"
-              @select-finding="selectFinding"
-              @set-status="setStatus"
-              @modify-clause="modifyClause"
-            />
-            <FindingsPane
-              v-model:risk-filter="riskFilter"
-              v-model:status-filter="statusFilter"
-              :active-finding-id="activeFindingId"
-              :findings="filteredFindings"
-              :clauses="report.clauses"
-              :total-findings="paneFindings.length"
-              @select-finding="selectFinding"
-              @set-status="setStatus"
-              @modify-clause="modifyClause"
-              @add-finding="addManualFinding"
-            />
-          </section>
-
-          <TracePanel :trace="report.trace" />
-        </template>
-
-        <UploadReviewPage
-          :key="uploadSessionKey"
-          v-else
+      <RouterView v-slot="{ Component }">
+        <component
+          :is="Component"
+          v-if="activeMenu === 'workbench'"
+          v-model:risk-filter="riskFilter"
+          v-model:status-filter="statusFilter"
           v-model:review-perspective="reviewPerspective"
+          :report="report"
+          :clause-risk="clauseRisk"
+          :active-finding-id="activeFindingId"
+          :focus-token="findingFocusToken"
+          :findings="filteredFindings"
+          :total-findings="paneFindings.length"
+          :upload-session-key="uploadSessionKey"
           :selected-file-name="selectedFileName"
           :can-review="Boolean(selectedFile)"
           :busy="busy"
           :job="job"
+          @select-finding="selectFinding"
+          @set-status="setStatus"
+          @modify-clause="modifyClause"
+          @add-finding="addManualFinding"
           @file-selected="selectFileForReview"
           @run-review="runReview"
           @submit-job="submitJob"
@@ -93,46 +75,47 @@
           @retry-job="retryJob"
           @open-report="loadReportFromArchive"
         />
-      </template>
-
-      <ReportsArchivePage
-        v-else-if="activeMenu === 'reports'"
-        :reports="reports"
-        :active-report-id="report?.report_id"
-        @refresh-reports="refreshReportsFromUi"
-        @load-report="loadReportFromArchive"
-        @delete-report="deleteReportFromArchive"
-      />
-
-      <RulesModelPage
-        v-else-if="rulesPageActive"
-        :api-base="apiBase"
-        :api-key="apiKey"
-        :health="health"
-        :identity="identity"
-        :active-section="activeRulesSection"
-        :feedback-refresh-token="feedbackRefreshToken"
-        @open-iteration="openIterationConsole"
-        @navigate-rules-section="navigateRulesSection"
-      />
-
-      <IterationsConsolePage
-        v-else-if="activeMenu === 'iterations'"
-        :api-base="apiBase"
-        :api-key="apiKey"
-        :health="health"
-        :preferred-iteration-id="preferredIterationId"
-      />
-
-      <SystemSettingsPage
-        v-else
-        v-model:api-base="apiBase"
-        v-model:api-key="apiKey"
-        :health="health"
-        :security-policy="securityPolicy"
-        @save-settings="saveSettings"
-        @refresh-health="refreshHealth"
-      />
+        <component
+          :is="Component"
+          v-else-if="activeMenu === 'reports'"
+          :reports="reports"
+          :active-report-id="report?.report_id"
+          @refresh-reports="refreshReportsFromUi"
+          @load-report="loadReportFromArchive"
+          @delete-report="deleteReportFromArchive"
+        />
+        <component
+          :is="Component"
+          v-else-if="rulesPageActive"
+          :api-base="apiBase"
+          :api-key="apiKey"
+          :health="health"
+          :identity="identity"
+          :active-section="activeRulesSection"
+          :feedback-refresh-token="feedbackRefreshToken"
+          @open-iteration="openIterationConsole"
+          @navigate-rules-section="navigateRulesSection"
+        />
+        <component
+          :is="Component"
+          v-else-if="activeMenu === 'iterations'"
+          :api-base="apiBase"
+          :api-key="apiKey"
+          :health="health"
+          :identity="identity"
+          :preferred-iteration-id="preferredIterationId"
+        />
+        <component
+          :is="Component"
+          v-else
+          v-model:api-base="apiBase"
+          v-model:api-key="apiKey"
+          :health="health"
+          :security-policy="securityPolicy"
+          @save-settings="saveSettings"
+          @refresh-health="refreshHealth"
+        />
+      </RouterView>
     </section>
   </main>
 </template>
@@ -142,21 +125,12 @@ import { computed, onBeforeUnmount, onMounted, provide, ref } from "vue";
 import { START_LOCATION, useRoute, useRouter } from "vue-router";
 import { ApiClient } from "./api";
 import AppSidebar from "./components/AppSidebar.vue";
-import DocumentPane from "./components/DocumentPane.vue";
-import FindingsPane from "./components/FindingsPane.vue";
-import IterationsConsolePage from "./components/IterationsConsolePage.vue";
-import { createNavigationScope, planMenuNavigation } from "./navigationPolicy";
+import { canAccessMenu, createNavigationScope, planMenuNavigation } from "./navigationPolicy";
 import { menuForRoute, routeForMenu } from "./router";
-import ReportsArchivePage from "./components/ReportsArchivePage.vue";
-import RulesModelPage from "./components/RulesModelPage.vue";
-import SummaryBand from "./components/SummaryBand.vue";
-import SystemSettingsPage from "./components/SystemSettingsPage.vue";
-import TracePanel from "./components/TracePanel.vue";
-import UploadReviewPage from "./components/UploadReviewPage.vue";
 import WorkspaceHeader from "./components/WorkspaceHeader.vue";
 import { useConnectionStatus } from "./useConnectionStatus";
 import { useReviewProgress } from "./useReviewProgress";
-import { clauseRiskMap, filterFindings, pdfFilename } from "./utils";
+import { clauseRiskMap, filterFindings, modifiedContractFilename, pdfFilename } from "./utils";
 import type {
   ManualFindingPayload,
   ReportListItem,
@@ -168,7 +142,9 @@ import type {
   SidebarMenuKey,
 } from "./types";
 
-const apiBase = ref(localStorage.getItem("contract-agent-api-base") || "http://127.0.0.1:18080");
+const apiBase = ref(
+  localStorage.getItem("contract-agent-api-base") || import.meta.env.VITE_API_BASE || "/api",
+);
 const apiKey = ref(sessionStorage.getItem("contract-agent-api-key") || "");
 localStorage.removeItem("contract-agent-api-key");
 const { health, securityPolicy, identity, refreshHealth: refreshConnectionHealth } = useConnectionStatus(
@@ -312,6 +288,9 @@ async function selectMenu(nextMenu: SidebarMenuKey) {
 async function refreshHealth() {
   beginGlobalOperation();
   await refreshConnectionHealth();
+  if (!canAccessMenu(identity.value, activeMenu.value)) {
+    await router.replace(routeForMenu("settings"));
+  }
 }
 
 function stopJobPolling() {
@@ -537,8 +516,16 @@ async function setStatus(findingId: string, status: ReviewStatus) {
   }
 }
 
-async function modifyClause(findingId: string, clauseId: string, text: string) {
-  if (!report.value) return;
+async function modifyClause(
+  findingId: string,
+  clauseId: string,
+  text: string,
+  complete: (success: boolean) => void = () => {},
+) {
+  if (!report.value) {
+    complete(false);
+    return;
+  }
   const scopeToken = beginGlobalOperation();
   try {
     report.value = await client.value.updateClauseText(
@@ -550,14 +537,22 @@ async function modifyClause(findingId: string, clauseId: string, text: string) {
     );
     activeFindingId.value = findingId;
     feedbackRefreshToken.value += 1;
+    complete(true);
     await refreshReports(scopeToken);
   } catch (err) {
+    complete(false);
     showGlobalError(scopeToken, err instanceof Error ? err.message : "修改合同内容失败");
   }
 }
 
-async function addManualFinding(payload: ManualFindingPayload) {
-  if (!report.value) return;
+async function addManualFinding(
+  payload: ManualFindingPayload,
+  complete: (success: boolean) => void = () => {},
+) {
+  if (!report.value) {
+    complete(false);
+    return;
+  }
   const scopeToken = beginGlobalOperation();
   try {
     const beforeIds = new Set(report.value.findings.map((finding) => finding.id));
@@ -569,8 +564,10 @@ async function addManualFinding(payload: ManualFindingPayload) {
     const added = report.value.findings.find((finding) => !beforeIds.has(finding.id));
     activeFindingId.value = added?.id ?? report.value.findings[report.value.findings.length - 1]?.id ?? null;
     feedbackRefreshToken.value += 1;
+    complete(true);
     await refreshReports(scopeToken);
   } catch (err) {
+    complete(false);
     showGlobalError(scopeToken, err instanceof Error ? err.message : "添加人工发现失败");
   }
 }
@@ -593,6 +590,24 @@ async function downloadPdf() {
   }
 }
 
+async function downloadModifiedContract() {
+  if (!report.value) return;
+  const scopeToken = beginGlobalOperation();
+  try {
+    const blob = await client.value.downloadModifiedContract(report.value.report_id);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = modifiedContractFilename(report.value);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  } catch (err) {
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "导出修改稿失败");
+  }
+}
+
 async function retryJob() {
   if (!job.value || job.value.status !== "dead_letter") return;
   const scopeToken = beginGlobalOperation();
@@ -610,7 +625,7 @@ async function retryJob() {
 
 onMounted(async () => {
   await refreshHealth();
-  await refreshReports();
+  if (identity.value?.capabilities.contract_review) await refreshReports();
 });
 
 function openIterationConsole(iterationId: string) {

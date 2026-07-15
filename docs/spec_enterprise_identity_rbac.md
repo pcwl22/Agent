@@ -49,6 +49,11 @@
   `rules:break_glass`。这是直接改变生产 runtime 的紧急路径。
 - `POST /rules/versions`：`system_admin` 且具有 `rules:version:write`。
 - `DELETE /rules/versions/{id}`：`system_admin` 且具有 `rules:break_glass`。
+- 合同上传审查、异步审查任务、报告读取/PDF、发现复核、人工发现和条款修改要求
+  `contract:review`；`reports:delete` 在此基础上额外控制报告删除。
+- 评估摘要、真实样本、反馈改进和规则候选读取要求 `evaluation:read`；写入与验证继续
+  分别要求 `evaluation:write`、`evaluation:verify`。
+- `/audit-logs` 要求 `audit:read`，普通业务凭证不得读取合规审计轨迹。
 - 规则列表和版本查询要求 `rules:read`；规则文本测试要求 `rules:test`，均不授予生产
   runtime 写权限。
 - `POST /iterations`：`rule_proposer`、`automation` 或 `system_admin`，且具有
@@ -73,9 +78,12 @@
 - `rules_break_glass` ↔ `system_admin + rules:break_glass`
 - `rules_version_write` ↔ `system_admin + rules:version:write`
 - `iteration_evaluate` ↔ `rule_proposer/automation/system_admin + iteration:evaluate`
+- `iteration_read` ↔ `iteration:read`，用于读取迭代、审批事件与 Canary 观测
 - `iteration_deploy` ↔ `release_manager/system_admin + iteration:deploy`
 - `iteration_approve` ↔ `rule_approver/system_admin + iteration:approve`
 - `iteration_rollback` ↔ `release_manager/system_admin + iteration:rollback`
+
+前端导航必须按上述 capability fail closed；身份尚未加载时只显示系统设置，不通过角色名称自行推断权限。
 
 后端路由仍是最终授权边界；前端 capability 只用于隐藏或禁用不可执行操作，不能替代服务端
 角色和 scope 校验。`system_admin` 不自动绕过 scope，只有显式 `*` 才是 scope 通配。

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
-from app.llm_reviewer import LLMReviewer
+from app.llm_reviewer import LLMReviewer, _LLMConcurrencyLimiter
 from app.models import Clause, LLMFinding, LLMReviewOutput
 
 
@@ -81,6 +82,83 @@ def test_review_clauses_runs_in_parallel(monkeypatch):
 
     # 若仍是串行,峰值并发只会是 1;并发化后应 >1
     assert active["max"] > 1
+
+
+def test_concurrent_contracts_share_tenant_concurrency_limit(monkeypatch):
+    limiter = _LLMConcurrencyLimiter(global_limit=4, tenant_limit=2)
+    reviewers = [LLMReviewer(tenant_id="tenant-a") for _ in range(2)]
+    active = {"now": 0, "max": 0}
+    lock = threading.Lock()
+
+    def fake_call(_messages):
+        with lock:
+            active["now"] += 1
+            active["max"] = max(active["max"], active["now"])
+        time.sleep(0.03)
+        with lock:
+            active["now"] -= 1
+        return LLMReviewOutput(findings=[]), None
+
+    for reviewer in reviewers:
+        reviewer._enabled = True
+        reviewer._concurrency_limiter = limiter
+        monkeypatch.setattr(reviewer, "_call_and_parse", fake_call)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(reviewer.review_clauses, _clauses(4))
+            for reviewer in reviewers
+        ]
+        for future in futures:
+            future.result()
+
+    assert active["max"] == 2
+
+
+def test_different_tenants_share_process_concurrency_limit(monkeypatch):
+    limiter = _LLMConcurrencyLimiter(global_limit=3, tenant_limit=2)
+    reviewers = [
+        LLMReviewer(tenant_id="tenant-a"),
+        LLMReviewer(tenant_id="tenant-b"),
+    ]
+    active = {"now": 0, "max": 0, "tenant-a": 0, "tenant-b": 0}
+    tenant_max = {"tenant-a": 0, "tenant-b": 0}
+    lock = threading.Lock()
+
+    def fake_call(tenant_id):
+        def call(_messages):
+            with lock:
+                active["now"] += 1
+                active[tenant_id] += 1
+                active["max"] = max(active["max"], active["now"])
+                tenant_max[tenant_id] = max(tenant_max[tenant_id], active[tenant_id])
+            time.sleep(0.03)
+            with lock:
+                active["now"] -= 1
+                active[tenant_id] -= 1
+            return LLMReviewOutput(findings=[]), None
+
+        return call
+
+    for reviewer in reviewers:
+        reviewer._enabled = True
+        reviewer._concurrency_limiter = limiter
+        monkeypatch.setattr(
+            reviewer,
+            "_call_and_parse",
+            fake_call(reviewer._tenant_id),
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(reviewer.review_clauses, _clauses(5))
+            for reviewer in reviewers
+        ]
+        for future in futures:
+            future.result()
+
+    assert active["max"] == 3
+    assert tenant_max == {"tenant-a": 2, "tenant-b": 2}
 
 
 def test_review_clauses_aggregates_degraded(monkeypatch):

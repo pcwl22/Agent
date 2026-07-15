@@ -126,10 +126,11 @@ rules:
     type: pattern
     finding_type: unfavorable
     risk_level: medium
-    contract_types: ["technical_service", "technical_development", "license", "data_processing"]
+    contract_types: ["technical_service", "technical_development", "license", "data_processing", "franchise"]
     any_of:
       - "(?:全球|永久|不可撤销|免费|无偿|可转许可|可再许可|排他).{0,30}(?:许可|授权)"
       - "(?:许可|授权).{0,30}(?:全球|永久|不可撤销|免费|无偿|可转许可|可再许可|排他)"
+      - "(?:不得|禁止).{0,30}(?:授权|许可).{0,20}(?:第二家|其他|另行).{0,20}(?:加盟店|直营店|门店)"
     reference: "知识产权许可"
     suggestion: "限制许可地域、期限、用途、主体和可转授权范围。"
     examples:
@@ -144,7 +145,7 @@ rules:
     type: pattern
     finding_type: unfavorable
     risk_level: medium
-    contract_types: ["technical_service", "technical_development", "license"]
+    contract_types: ["technical_service", "technical_development", "license", "contracting"]
     any_of:
       - "(?:改进|衍生成果|优化|升级|反馈|成果).{0,30}(?:免费|无偿).{0,20}(?:许可|授权|提供|回授)"
       - "(?:反向许可|成果回授|grant back|grant-back)"
@@ -266,7 +267,7 @@ rules:
     finding_type: unfavorable
     risk_level: low
     any_of:
-      - "(?:第三方受益人|关联方|最终用户).{0,40}(?:有权|可以|可).{0,20}(?:主张|索赔|追究|要求)"
+      - "(?:第三方受益人|关联方|最终用户|业主委员会).{0,40}(?:有权|可以|可).{0,20}(?:主张|索赔|追究|要求)"
     reference: "第三方权利"
     suggestion: "避免赋予未签约第三方直接索赔权，或明确范围、上限和程序。"
     examples:

@@ -62,6 +62,8 @@
   - source 变为 manual，derived_from_prediction 变为 false；
   - 有标签为 partial/provisional，无标签为 unlabeled/unlabeled。
 - 提交与当前规范值相同的正文或标签不触发失效。
+- `expected_rule_ids` 与 `must_not_hit` 必须互斥；创建、局部编辑合并后的最终状态和历史
+  payload 加载均拒绝同一规则同时作为正例与显式负例。
 - 只修改 name 或 source_label 不改变 fingerprint、标注者或 verified 状态。
 - name/source_label PATCH 只合并展示字段，不回写读取时的整份旧 payload，避免覆盖并发完成的
   verify；正文/标签 PATCH 使用原 fingerprint CAS，冲突返回 409。
@@ -72,6 +74,10 @@
   其他主体必须由后端过滤。
 - `GET /evaluation/real-samples/summary`：只返回 verified validation 的逐案例结果，绝不返回
   holdout、train 或 quarantine 明细。
+- `GET /evaluation/summary` 与 `POST /evaluation/runs`：仪表盘和趋势只消费 verified
+  validation，不能混入 holdout 逐案例结果。
+- `GET /evaluation/holdout-summary`：仅 evaluation curator/system admin 且具备
+  `evaluation:verify` scope 时可调用，只返回聚合指标，不返回样本 ID、标签或逐案例结果。
 - 其他离线评估入口是否消费 holdout 维持既有语义，本阶段不扩大接口暴露范围。
 
 ## 7. TDD 验收

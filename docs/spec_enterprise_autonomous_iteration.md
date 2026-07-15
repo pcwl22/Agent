@@ -30,6 +30,10 @@
 6. API schema 必须拒绝越界、未知策略字段；服务层必须独立执行相同校验，避免脚本、worker
    或未来非 HTTP 调用绕过 API 校验。
 7. 已持久化的历史 iteration 在审批前再次校验策略；旧的弱化策略 artifact 不得晋级。
+8. 晋级数据集只允许使用完成双人验证且位于 validation/holdout 的真实样本。合成样本只能
+   用于独立 smoke 回归，不计入 `min_cases`，不得写入晋级数据集摘要冒充真实证据。
+9. 每条真实样本必须声明中立、甲方或乙方审查视角；基线与候选评估必须将该视角传入规则
+   引擎。角色字段参与数据集 artifact 身份，角色变化后样本回到 quarantine 重新验证。
 
 策略边界：
 
@@ -53,6 +57,7 @@
 
 1. `POST /feedback/rule-candidates/{candidate_id}/accept` 仅作为历史兼容路径保留，必须返回 `409 Conflict`，并明确引导调用 `POST /iterations`。
 2. 旧接口不得读取后再修改候选状态，不得更新规则快照、创建规则版本或激活 runtime revision；底层 PostgreSQL 原子晋级方法保留给受质量门禁保护的迭代服务使用。
+3. 只有 `narrow` 和 `promote` 候选可以创建可晋级 iteration；`review` 和 `observe` 仅表示继续人工判断或收集证据，服务必须在创建 iteration 记录前拒绝。
 3. 前端规则候选队列不得调用旧 accept 接口，只能提示用户进入迭代控制台完成隔离评估、审批与晋级；驳回候选仍可在原队列执行。
 4. 对已知、未知或已处理候选的旧 accept 请求均 fail closed，避免通过资源枚举或历史客户端行为重新引入绕过路径。
 

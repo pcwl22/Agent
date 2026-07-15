@@ -8,6 +8,7 @@ from typing import Any
 
 from app.api_helpers import audit
 from app.auth import ActorContext
+from app.config import settings
 from app.contract_taxonomy import CONTRACT_TYPE_CODES, infer_contract_type
 from app.models import Finding
 from app.services import dlp
@@ -306,6 +307,8 @@ def sync_rule_state(
                 return int(current)
     state = store.get_rule_runtime_state()
     if state is None:
+        if settings.is_production:
+            raise ConflictError("生产规则 runtime 尚未初始化签名基线")
         if not allow_initialize:
             # 只读调用(如 /health)不因状态未初始化而写库;按本地引擎回答
             return int(engine_revision or 0)
@@ -322,6 +325,8 @@ def sync_rule_state(
     }
     active_version_id = state.get("active_version_id")
     if active_version_id is None:
+        if settings.is_production:
+            raise ConflictError("生产环境拒绝 legacy 规则 runtime，请初始化签名基线")
         snapshot_sha256 = canonical_sha256(snapshot)
         artifact_identity = {
             "status": "legacy",

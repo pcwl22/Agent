@@ -10,6 +10,7 @@ from typing import Any, Callable, TypeVar
 
 from app.contract_taxonomy import infer_contract_type
 from app.dependencies import get_agent
+from app.models import ReviewPerspective
 from app.schemas import EvaluationCaseResult, EvaluationSummary
 from app.services import dlp
 
@@ -57,7 +58,14 @@ def build_summary_from_cases(
             full_text = path.read_text(encoding="utf-8")
         case_name = case.get("file") or case.get("sample_id") or case.get("name") or "sample"
         contract_type, _ = infer_contract_type(case_name, full_text)
-        findings = rule_agent.rule_engine.test_text(full_text, contract_type=contract_type)
+        perspective = ReviewPerspective(
+            case.get("review_perspective", ReviewPerspective.NEUTRAL.value)
+        )
+        findings = rule_agent.rule_engine.test_text(
+            full_text,
+            contract_type=contract_type,
+            review_perspective=perspective,
+        )
         hit = {finding.evidence.rule_id for finding in findings if finding.evidence.rule_id}
         expected = set(case.get("expected_rule_ids", []))
         must_not = set(case.get("must_not_hit", []))

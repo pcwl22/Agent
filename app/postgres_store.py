@@ -15,6 +15,7 @@ from app.config import settings
 from app.db_schema import SCHEMA_REVISION
 from app.logger import get_logger
 from app.models import AuditLogEntry, ReviewJob, ReviewReport
+from app.repositories.postgres_evaluation import PostgresEvaluationRepository
 from app.rule_artifacts import verify_rule_version_artifact
 from app.services.exceptions import ConflictError
 
@@ -61,6 +62,7 @@ class PostgresStore:
             max_size=pool_max_size,
             timeout=pool_timeout,
         )
+        self._evaluation_repository = PostgresEvaluationRepository(self._connect)
         if validate_schema:
             try:
                 self._validate_schema()
@@ -269,36 +271,80 @@ class PostgresStore:
                 return True
 
     def save_report_if_revision(self, report: ReviewReport, expected_revision: int) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                return self._update_report_if_revision_with_cursor(
+                    cur,
+                    report,
+                    expected_revision,
+                )
+
+    def _update_report_if_revision_with_cursor(
+        self,
+        cur: Any,
+        report: ReviewReport,
+        expected_revision: int,
+    ) -> bool:
         payload = _json(report.model_dump(mode="json"))
         summary = _json(report.summary.model_dump(mode="json"))
         now = datetime.now(timezone.utc)
+        cur.execute(
+            """
+            UPDATE reports
+            SET contract_name = %s,
+                contract_type = %s,
+                created_at = %s,
+                summary = %s::jsonb,
+                payload = %s::jsonb,
+                updated_at = %s
+            WHERE report_id = %s
+              AND COALESCE((payload ->> %s)::integer, 1) = %s
+            """,
+            (
+                report.contract_name,
+                report.contract_type,
+                report.created_at,
+                summary,
+                payload,
+                now,
+                report.report_id,
+                "revision",
+                expected_revision,
+            ),
+        )
+        return bool(cur.rowcount)
+
+    def save_report_if_revision_with_audit(
+        self,
+        report: ReviewReport,
+        expected_revision: int,
+        *,
+        audit_action: str,
+        audit_resource_type: str,
+        audit_resource_id: str,
+        audit_detail: dict[str, Any],
+        actor_id: str | None,
+        credential_id: str | None,
+    ) -> bool:
+        """Atomically update a reviewed report and append its audit event."""
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE reports
-                    SET contract_name = %s,
-                        contract_type = %s,
-                        created_at = %s,
-                        summary = %s::jsonb,
-                        payload = %s::jsonb,
-                        updated_at = %s
-                    WHERE report_id = %s
-                      AND COALESCE((payload ->> %s)::integer, 1) = %s
-                    """,
-                    (
-                        report.contract_name,
-                        report.contract_type,
-                        report.created_at,
-                        summary,
-                        payload,
-                        now,
-                        report.report_id,
-                        "revision",
-                        expected_revision,
-                    ),
+                if not self._update_report_if_revision_with_cursor(
+                    cur,
+                    report,
+                    expected_revision,
+                ):
+                    return False
+                self._append_audit_with_cursor(
+                    cur,
+                    audit_action,
+                    audit_resource_type,
+                    audit_resource_id,
+                    audit_detail,
+                    actor_id=actor_id,
+                    credential_id=credential_id,
                 )
-                return bool(cur.rowcount)
+                return True
 
     def get_report(self, report_id: str) -> ReviewReport | None:
         with self._connect() as conn:
@@ -460,6 +506,32 @@ class PostgresStore:
         if not row:
             return None
         return _job_from_row(row)
+
+    def delete_dead_letter_job(self, job_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
+                    (job_id,),
+                )
+                return bool(cur.rowcount)
+
+    def purge_expired_dead_letter_jobs(
+        self,
+        before: datetime,
+    ) -> list[tuple[str, str | None]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    DELETE FROM review_jobs
+                    WHERE status = 'dead_letter'
+                      AND COALESCE(dead_lettered_at, updated_at) < %s
+                    RETURNING job_id, payload_path
+                    """,
+                    (before,),
+                )
+                return [(str(row[0]), row[1]) for row in cur.fetchall()]
 
     def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
         sql = """
@@ -740,55 +812,17 @@ class PostgresStore:
 
     # -- evaluation samples, candidates, and runs -- #
     def create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
-        payload = dict(sample)
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO real_eval_samples (sample_id, payload, created_at, updated_at)
-                    VALUES (%s, %s::jsonb, %s, now())
-                    ON CONFLICT (sample_id) DO UPDATE SET
-                        payload = EXCLUDED.payload,
-                        updated_at = now()
-                    RETURNING payload
-                    """,
-                    (payload["sample_id"], _json(payload), payload["created_at"]),
-                )
-                return _maybe_json(cur.fetchone()[0])
+        return self._evaluation_repository.create_real_sample(sample)
 
     def list_real_samples(self) -> list[dict[str, Any]]:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT payload FROM real_eval_samples ORDER BY created_at ASC")
-                rows = cur.fetchall()
-        return [_maybe_json(row[0]) for row in rows]
+        return self._evaluation_repository.list_real_samples()
 
     def update_real_sample(
         self,
         sample_id: str,
         updates: dict[str, Any],
     ) -> dict[str, Any] | None:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT payload FROM real_eval_samples WHERE sample_id = %s FOR UPDATE",
-                    (sample_id,),
-                )
-                row = cur.fetchone()
-                if row is None:
-                    return None
-                payload = dict(_maybe_json(row[0]))
-                payload.update(updates)
-                cur.execute(
-                    """
-                    UPDATE real_eval_samples
-                    SET payload = %s::jsonb, updated_at = now()
-                    WHERE sample_id = %s
-                    RETURNING payload
-                    """,
-                    (_json(payload), sample_id),
-                )
-                return _maybe_json(cur.fetchone()[0])
+        return self._evaluation_repository.update_real_sample(sample_id, updates)
 
     def update_real_sample_if_label_fingerprint(
         self,
@@ -797,84 +831,20 @@ class PostgresStore:
         updates: dict[str, Any],
     ) -> dict[str, Any] | None:
         """Atomically apply verification fields if the governed label is unchanged."""
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT payload
-                    FROM real_eval_samples
-                    WHERE sample_id = %s
-                      AND payload #>> '{label_provenance,label_fingerprint}' = %s
-                    FOR UPDATE
-                    """,
-                    (sample_id, expected_label_fingerprint),
-                )
-                row = cur.fetchone()
-                if row is None:
-                    return None
-                payload = dict(_maybe_json(row[0]))
-                payload.update(updates)
-                cur.execute(
-                    """
-                    UPDATE real_eval_samples
-                    SET payload = %s::jsonb, updated_at = now()
-                    WHERE sample_id = %s
-                      AND payload #>> '{label_provenance,label_fingerprint}' = %s
-                    RETURNING payload
-                    """,
-                    (
-                        _json(payload),
-                        sample_id,
-                        expected_label_fingerprint,
-                    ),
-                )
-                updated = cur.fetchone()
-                return _maybe_json(updated[0]) if updated is not None else None
+        return self._evaluation_repository.update_real_sample_if_label_fingerprint(
+            sample_id,
+            expected_label_fingerprint,
+            updates,
+        )
 
     def delete_real_sample(self, sample_id: str) -> bool:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM real_eval_samples WHERE sample_id = %s", (sample_id,))
-                return bool(cur.rowcount)
+        return self._evaluation_repository.delete_real_sample(sample_id)
 
     def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
-        payload = dict(candidate)
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO rule_candidates (
-                        candidate_id, status, created_by, payload, created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
-                    ON CONFLICT (candidate_id) DO UPDATE SET
-                        status = EXCLUDED.status,
-                        created_by = COALESCE(EXCLUDED.created_by, rule_candidates.created_by),
-                        payload = EXCLUDED.payload,
-                        updated_at = now()
-                    RETURNING payload
-                    """,
-                    (
-                        payload["candidate_id"],
-                        payload.get("status", "open"),
-                        payload.get("created_by"),
-                        _json(payload),
-                        payload["created_at"],
-                    ),
-                )
-                return _maybe_json(cur.fetchone()[0])
+        return self._evaluation_repository.create_rule_candidate(candidate)
 
     def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
-        sql = "SELECT payload FROM rule_candidates"
-        params: tuple[Any, ...] = ()
-        if status != "all":
-            sql += " WHERE status = %s"
-            params = (status,)
-        sql += " ORDER BY created_at DESC"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                rows = cur.fetchall()
-        return [_maybe_json(row[0]) for row in rows]
+        return self._evaluation_repository.list_rule_candidates(status)
 
     def transition_rule_candidate(
         self,
@@ -882,61 +852,21 @@ class PostgresStore:
         expected_status: str,
         new_status: str,
     ) -> dict[str, Any] | None:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE rule_candidates
-                    SET status = %s,
-                        payload = jsonb_set(payload, '{status}', to_jsonb(%s::text), true),
-                        updated_at = now()
-                    WHERE candidate_id = %s AND status = %s
-                    RETURNING payload
-                    """,
-                    (new_status, new_status, candidate_id, expected_status),
-                )
-                row = cur.fetchone()
-                return _maybe_json(row[0]) if row else None
+        return self._evaluation_repository.transition_rule_candidate(
+            candidate_id, expected_status, new_status
+        )
 
     def delete_rule_candidate(self, candidate_id: str) -> bool:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM rule_candidates WHERE candidate_id = %s", (candidate_id,))
-                return bool(cur.rowcount)
+        return self._evaluation_repository.delete_rule_candidate(candidate_id)
 
     def record_evaluation_run(self, run: dict[str, Any]) -> None:
-        payload = dict(run)
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO evaluation_runs (payload, created_at)
-                    VALUES (%s::jsonb, %s)
-                    """,
-                    (_json(payload), payload["created_at"]),
-                )
+        self._evaluation_repository.record_evaluation_run(run)
 
     def list_evaluation_runs(self, limit: int = 12) -> list[dict[str, Any]]:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT payload FROM evaluation_runs
-                    WHERE archived_at IS NULL
-                    ORDER BY created_at DESC, id DESC
-                    LIMIT %s
-                    """,
-                    (max(1, min(limit, 100)),),
-                )
-                rows = cur.fetchall()
-        return [_maybe_json(row[0]) for row in rows]
+        return self._evaluation_repository.list_evaluation_runs(limit)
 
     def reset_evaluation_runs(self) -> None:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE evaluation_runs SET archived_at = now() WHERE archived_at IS NULL"
-                )
+        self._evaluation_repository.reset_evaluation_runs()
 
     # -- runtime rule state and immutable versions -- #
     def get_rule_runtime_revision(self, scope: str = "default") -> int | None:

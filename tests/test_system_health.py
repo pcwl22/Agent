@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from app.agent import ContractReviewAgent
+from app.auth import ActorContext
 from app.config import settings
 from app.routers.system import health
 from app.storage import InMemoryStore
@@ -33,7 +34,14 @@ def test_health_and_security_report_hashed_multi_credential_auth(monkeypatch, in
     monkeypatch.setattr(settings, "app_api_credentials_json", json.dumps([credential]))
 
     assert health(store=inmemory_store, agent=ContractReviewAgent()).auth_enabled is True
-    assert security_policy().auth_enabled is True
+    actor = ActorContext(
+        actor_id="operator-1",
+        tenant_id="tenant-a",
+        roles=frozenset({"auditor"}),
+        scopes=frozenset({"audit:read"}),
+        auth_method="test",
+    )
+    assert security_policy(actor).auth_enabled is True
 
 
 def test_security_policy_reports_postgresql_tenant_and_hash_chain_capabilities(monkeypatch):
@@ -41,10 +49,37 @@ def test_security_policy_reports_postgresql_tenant_and_hash_chain_capabilities(m
 
     monkeypatch.setattr(settings, "database_url", "postgresql://example")
 
-    policy = security_policy()
+    policy = security_policy(
+        ActorContext(
+            actor_id="operator",
+            tenant_id="tenant-a",
+            roles=frozenset(),
+            scopes=frozenset(),
+            auth_method="test",
+        )
+    )
 
     assert policy.tenant_isolation == "postgresql_rls_from_actor_context"
     assert policy.audit_logging == "tenant_hash_chain_append_only"
+
+
+def test_security_policy_uses_authenticated_tenant_llm_policy(monkeypatch):
+    from app.routers.system import security_policy
+
+    monkeypatch.setattr(
+        settings,
+        "llm_tenant_policies_json",
+        '{"default":"allow_raw","tenant-b":"deny"}',
+    )
+    actor = ActorContext(
+        actor_id="tenant-b-user",
+        tenant_id="tenant-b",
+        roles=frozenset(),
+        scopes=frozenset(),
+        auth_method="test",
+    )
+
+    assert security_policy(actor).external_llm_processing == "deny"
 
 
 def test_health_does_not_write_shared_rule_state_and_reports_from_engine():
@@ -118,4 +153,19 @@ def test_health_reports_all_disabled_rules_as_degraded():
 
     assert response.status == "degraded"
     assert response.rule_count == len(disabled_snapshot["rules"])
+    assert response.rules_ready is False
+
+
+def test_production_health_is_degraded_until_signed_runtime_exists(monkeypatch):
+    monkeypatch.setattr(settings, "app_environment", "production")
+    agent = ContractReviewAgent()
+
+    class MissingRuntimeStore(InMemoryStore):
+        def get_rule_runtime_state(self):
+            return None
+
+    response = health(store=MissingRuntimeStore(), agent=agent)
+
+    assert response.status == "degraded"
+    assert response.rule_count == 0
     assert response.rules_ready is False

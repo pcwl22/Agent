@@ -35,6 +35,9 @@ class IterationError(RuntimeError):
     pass
 
 
+DEPLOYABLE_CANDIDATE_ACTIONS = frozenset({"narrow", "promote"})
+
+
 DEFAULT_POLICY: dict[str, float | int] = {
     "min_cases": 40,
     "max_recall_drop": 0.0,
@@ -257,7 +260,6 @@ def _build_isolated_evaluation_dataset(
     real_samples: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Build a gate corpus that excludes candidate evidence and unproven samples."""
-    builtin_cases = evaluation.synthetic_eval_cases()
     candidate_fingerprints = _valid_fingerprints(candidate.example_fingerprints)
     candidate_fingerprints.update(
         dlp.fingerprint_text(example)
@@ -312,29 +314,27 @@ def _build_isolated_evaluation_dataset(
     )
     included_real_identities = [item[0] for item in paired]
     included_real = [item[1] for item in paired]
-    builtin_case_digests = sorted(canonical_sha256(case) for case in builtin_cases)
     included_real_digests = sorted(
         canonical_sha256(identity) for identity in included_real_identities
     )
-    included_case_digests = builtin_case_digests + included_real_digests
+    included_case_digests = included_real_digests
     real_inventory_root = canonical_sha256(
         sorted(real_inventory, key=canonical_sha256)
     )
     dataset_root = canonical_sha256(
         {
             "schema": "iteration-evaluation-dataset/v1",
-            "builtin_case_digests": builtin_case_digests,
             "included_real_sample_digests": included_real_digests,
         }
     )
     identity = {
         "schema": "iteration-evaluation-dataset/v1",
         "counts": {
-            "builtin_included": len(builtin_cases),
+            "builtin_included": 0,
             "real_observed": len(real_samples),
             "real_included": len(included_real),
             "real_excluded": len(real_samples) - len(included_real),
-            "total_included": len(builtin_cases) + len(included_real),
+            "total_included": len(included_real),
         },
         "excluded_by_reason": dict(sorted(excluded_by_reason.items())),
         "candidate_evidence_sha256": canonical_sha256(
@@ -347,7 +347,7 @@ def _build_isolated_evaluation_dataset(
         "included_fingerprint_sha256": canonical_sha256(included_case_digests),
         "dataset_root_sha256": dataset_root,
     }
-    return builtin_cases + included_real, identity
+    return included_real, identity
 
 
 def _valid_fingerprints(values: Any) -> set[str]:
@@ -431,6 +431,7 @@ def _real_sample_identity(
         ),
         "source_label": str(sample.get("source_label") or ""),
         "split": str(sample.get("split") or "quarantine"),
+        "review_perspective": str(sample.get("review_perspective") or "neutral"),
         "label_provenance_sha256": canonical_sha256(sample.get("label_provenance") or {}),
         "content_fingerprints": sorted(content_fingerprints),
         "declared_fingerprints": sorted(declared_fingerprints),
@@ -463,6 +464,10 @@ def start_iteration(
     candidate = RuleCandidateItem.model_validate(candidate_data)
     if candidate.status != "open":
         raise IterationError("规则候选已处理")
+    if candidate.action not in DEPLOYABLE_CANDIDATE_ACTIONS:
+        raise IterationError(
+            f"{candidate.action} 候选只能继续收集证据，不能进入规则晋级流程"
+        )
 
     baseline_revision = rule_service.sync_rule_state(agent, store)
     baseline_snapshot = agent.rule_engine.snapshot()
@@ -774,6 +779,10 @@ def _candidate_fingerprint(
 
 
 def _apply_candidate_to_engine(candidate: RuleCandidateItem, engine: RuleEngine) -> dict | None:
+    if candidate.action not in DEPLOYABLE_CANDIDATE_ACTIONS:
+        raise IterationError(
+            f"{candidate.action} 候选只能继续收集证据，不能进入规则晋级流程"
+        )
     rules = {rule["id"]: rule for rule in engine.list_rules()}
     rule = rules.get(candidate.rule_id)
     if rule is None:

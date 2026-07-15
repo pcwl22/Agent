@@ -132,7 +132,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   selectFinding: [findingId: string];
   setStatus: [findingId: string, status: ReviewStatus];
-  modifyClause: [findingId: string, clauseId: string, text: string];
+  modifyClause: [
+    findingId: string,
+    clauseId: string,
+    text: string,
+    complete: (success: boolean) => void,
+  ];
 }>();
 
 const clauseRefs = ref<Record<string, Element>>({});
@@ -177,8 +182,15 @@ function setFindingStatus(finding: Finding, status: ReviewStatus) {
 
 function saveClauseEdit(finding: Finding) {
   if (!draftText.value.trim()) return;
-  emit("modifyClause", finding.id, finding.clause_id ?? "__append__", draftText.value);
-  cancelEdit();
+  emit(
+    "modifyClause",
+    finding.id,
+    finding.clause_id ?? "__append__",
+    draftText.value,
+    (success) => {
+      if (success) cancelEdit();
+    },
+  );
 }
 
 function setClauseRef(clauseId: string, el: Element | { $el?: Element } | null) {

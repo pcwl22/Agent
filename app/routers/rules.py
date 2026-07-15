@@ -26,7 +26,10 @@ def list_rules(
     store: Any = Depends(get_tenant_store),
 ) -> list[RuleListItem]:
     """查看当前运行时规则库。"""
-    return rule_service.list_rules(agent, store)
+    try:
+        return rule_service.list_rules(agent, store)
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.patch(

@@ -22,6 +22,9 @@
       <div class="top-actions">
         <button class="ghost-button" @click="$emit('newReview')">上传新合同</button>
         <button class="ghost-button" :disabled="!report" @click="$emit('downloadPdf')">下载 PDF</button>
+        <button class="primary-button" :disabled="!report" @click="$emit('downloadModifiedContract')">
+          导出修改稿
+        </button>
       </div>
     </div>
 
@@ -61,6 +64,7 @@ defineProps<{
 defineEmits<{
   newReview: [];
   downloadPdf: [];
+  downloadModifiedContract: [];
 }>();
 
 function perspectiveText(value: ReviewReport["review_perspective"]): string {

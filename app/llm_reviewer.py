@@ -22,6 +22,8 @@ import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from collections.abc import Iterator
 from typing import Optional
 
 from pydantic import ValidationError
@@ -49,6 +51,45 @@ _MIN_REVIEW_CHARS = 30
 _SIGNATURE_BLOCK_RE = re.compile(
     r"^(?:甲|乙|丙|丁)方\s*[（(]?\s*(?:盖章|签章|签字|公章|授权代表)",
     re.MULTILINE,
+)
+
+
+class _LLMConcurrencyLimiter:
+    """Bound concurrent provider calls across contracts and reviewer instances."""
+
+    def __init__(self, *, global_limit: int, tenant_limit: int) -> None:
+        if global_limit < 1 or tenant_limit < 1:
+            raise ValueError("LLM concurrency limits must be >= 1")
+        self.global_limit = global_limit
+        self.tenant_limit = tenant_limit
+        self._global = threading.BoundedSemaphore(global_limit)
+        self._tenant_lock = threading.Lock()
+        self._tenants: dict[str, threading.BoundedSemaphore] = {}
+
+    @contextmanager
+    def slot(self, tenant_id: str) -> Iterator[None]:
+        normalized_tenant = tenant_id.strip() or "default"
+        with self._tenant_lock:
+            tenant = self._tenants.setdefault(
+                normalized_tenant,
+                threading.BoundedSemaphore(self.tenant_limit),
+            )
+        # Acquire tenant capacity first so a busy tenant cannot occupy global
+        # slots while it waits for its own quota.
+        tenant.acquire()
+        try:
+            self._global.acquire()
+            try:
+                yield
+            finally:
+                self._global.release()
+        finally:
+            tenant.release()
+
+
+_PROCESS_LLM_CONCURRENCY_LIMITER = _LLMConcurrencyLimiter(
+    global_limit=settings.llm_global_max_concurrency,
+    tenant_limit=settings.llm_tenant_max_concurrency,
 )
 
 
@@ -134,6 +175,7 @@ class LLMReviewer:
         self._client_lock = threading.Lock()
         # 每工作线程记录最近一次调用的 token 用量,避免改动 _call_and_parse 的公开签名
         self._usage_local = threading.local()
+        self._concurrency_limiter = _PROCESS_LLM_CONCURRENCY_LIMITER
         if not self._enabled and not settings.deepseek_api_key:
             logger.warning(
                 "未配置 DEEPSEEK_API_KEY,LLM 审查将跳过(规则引擎结果仍可用)。"
@@ -240,7 +282,8 @@ class LLMReviewer:
         output: Optional[LLMReviewOutput] = None
         for attempt in range(settings.llm_max_retries + 1):
             try:
-                output, error = self._call_and_parse(messages)
+                with self._concurrency_limiter.slot(self._tenant_id):
+                    output, error = self._call_and_parse(messages)
             except Exception as e:  # 网络/超时/鉴权等(SDK 层瞬态重试已耗尽)
                 logger.error("LLM 调用失败 (条款 %s): %s", clause.id, e)
                 stats["degraded"] = True

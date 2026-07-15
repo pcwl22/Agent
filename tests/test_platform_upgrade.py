@@ -1000,7 +1000,7 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
         tenant_id="default",
         credential_id="credential-curator-test",
         roles=frozenset({"evaluation_curator"}),
-        scopes=frozenset({"evaluation:verify", "evaluation:write"}),
+        scopes=frozenset({"evaluation:read", "evaluation:verify", "evaluation:write"}),
         auth_method="test",
     )
     monkeypatch.setitem(api.app.dependency_overrides, get_actor_context, lambda: curator)

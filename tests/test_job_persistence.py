@@ -17,7 +17,98 @@ from app.config import settings
 from app.dependencies import get_store
 from app.models import Evidence, Finding, FindingType, JobStatus, ReviewJob, ReviewReport, RiskLevel, RiskSummary, SourceType
 from app.storage import InMemoryStore, JsonReportStore
-from app.upload_utils import read_job_payload, save_job_payload
+from app.upload_utils import UploadedContract, read_job_payload, save_job_payload
+
+
+def test_enqueue_persistence_failure_removes_new_payload(monkeypatch, tmp_path):
+    from app.routers.jobs import _persist_review_job
+    from app.models import ReviewPerspective
+
+    class FailingStore(InMemoryStore):
+        tenant_id = "default"
+
+        def save_job(self, job):
+            raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        _persist_review_job(
+            UploadedContract("contract.txt", b"contract body", ".txt"),
+            False,
+            ReviewPerspective.NEUTRAL,
+            None,
+            FailingStore(),
+        )
+
+    assert list(tmp_path.rglob("*.txt")) == []
+
+
+def test_dead_letter_job_can_be_deleted_with_its_payload(monkeypatch, tmp_path):
+    import app.api as api
+
+    store = InMemoryStore()
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+    payload = save_job_payload("job-delete-dead", "contract.txt", b"contract")
+    job = ReviewJob(
+        job_id="job-delete-dead",
+        status=JobStatus.DEAD_LETTER,
+        filename="contract.txt",
+        payload_path=str(payload),
+    )
+    store.save_job(job)
+    api_state.JOBS[job.job_id] = job
+
+    response = TestClient(api.app).delete(f"/review-jobs/{job.job_id}")
+
+    assert response.status_code == 200
+    assert store.get_job(job.job_id) is None
+    assert not payload.exists()
+    assert job.job_id not in api_state.JOBS
+
+
+def test_terminal_job_read_does_not_retain_process_cache(monkeypatch):
+    import app.api as api
+
+    store = InMemoryStore()
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    job = ReviewJob(
+        job_id="job-terminal-cache",
+        status=JobStatus.SUCCEEDED,
+        filename="contract.txt",
+        report_id="rpt-terminal",
+    )
+    store.save_job(job)
+
+    response = TestClient(api.app).get(f"/review-jobs/{job.job_id}")
+
+    assert response.status_code == 200
+    assert job.job_id not in api_state.JOBS
+
+
+def test_worker_purges_expired_dead_letter_job_and_payload(monkeypatch, tmp_path):
+    from app.routers.jobs import run_queued_jobs_once
+
+    store = InMemoryStore()
+    monkeypatch.setattr(settings, "job_dead_letter_retention_days", 30)
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+    payload = save_job_payload("job-expired-dead", "contract.txt", b"contract")
+    store.save_job(
+        ReviewJob(
+            job_id="job-expired-dead",
+            status=JobStatus.DEAD_LETTER,
+            filename="contract.txt",
+            payload_path=str(payload),
+            dead_lettered_at=datetime.now(timezone.utc) - timedelta(days=31),
+        )
+    )
+
+    assert run_queued_jobs_once(limit=0, store=store, agent=object()) == 0
+    assert store.get_job("job-expired-dead") is None
+    assert not payload.exists()
 
 
 def test_jsonstore_persists_jobs_across_restart(tmp_path):

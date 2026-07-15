@@ -141,6 +141,25 @@ class JsonReportStore:
                 logger.exception("任务读取失败: %s", path)
                 return None
 
+    def delete_dead_letter_job(self, job_id: str) -> bool:
+        with self._job_lock:
+            job = self.get_job(job_id)
+            if job is None or job.status != JobStatus.DEAD_LETTER:
+                return False
+            self._job_path(job_id).unlink(missing_ok=True)
+            return True
+
+    def purge_expired_dead_letter_jobs(self, before: datetime) -> list[tuple[str, str | None]]:
+        with self._job_lock:
+            expired = [
+                job
+                for job in self.list_jobs(status=JobStatus.DEAD_LETTER.value)
+                if (job.dead_lettered_at or job.updated_at) < before
+            ]
+            for job in expired:
+                self._job_path(job.job_id).unlink(missing_ok=True)
+            return [(job.job_id, job.payload_path) for job in expired]
+
     def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
         with self._job_lock:
             if not self._jobs_dir().exists():
@@ -355,6 +374,26 @@ class InMemoryStore:
     def save_job(self, job: ReviewJob) -> None:
         with self._lock:
             self._jobs[job.job_id] = job.model_copy(deep=True)
+
+    def delete_dead_letter_job(self, job_id: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.status != JobStatus.DEAD_LETTER:
+                return False
+            del self._jobs[job_id]
+            return True
+
+    def purge_expired_dead_letter_jobs(self, before: datetime) -> list[tuple[str, str | None]]:
+        with self._lock:
+            expired = [
+                job.model_copy(deep=True)
+                for job in self._jobs.values()
+                if job.status == JobStatus.DEAD_LETTER
+                and (job.dead_lettered_at or job.updated_at) < before
+            ]
+            for job in expired:
+                self._jobs.pop(job.job_id, None)
+            return [(job.job_id, job.payload_path) for job in expired]
 
     def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
         with self._lock:

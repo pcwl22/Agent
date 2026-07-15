@@ -181,6 +181,74 @@ def test_rule_coverage_degrades_gracefully_without_resolver_rule_ids(tmp_path):
     assert report["rule_slices"]["R-HIT"]["true_positives"] == 1
 
 
+def test_unprotected_rules_are_reported_but_do_not_block_development(tmp_path):
+    suite = load_suite(
+        _write_suite(
+            tmp_path / "development.json",
+            [{"id": "case-1", "text": "one", "expected_rule_ids": ["R-HIT"]}],
+        )
+    )
+
+    class Resolver:
+        def __call__(self, case):
+            return {"R-HIT"}
+
+        def rule_ids(self):
+            return ["R-HIT", "R-UNPROTECTED"]
+
+        def example_rule_ids(self):
+            return ["R-HIT"]
+
+    report = evaluate_suites([suite], hit_resolver=Resolver(), mode="development")
+
+    assert report["rule_coverage"]["unprotected_rules"] == ["R-UNPROTECTED"]
+    assert report["rule_coverage"]["release_gate_enforced"] is False
+    assert report["gate"]["passed"] is True
+
+
+@pytest.mark.parametrize("mode", ["release", "production"])
+def test_unprotected_rules_block_release_modes(tmp_path, mode):
+    public_suite = load_suite(
+        _write_suite(
+            tmp_path / "public.json",
+            [{"id": "public-case", "text": "public", "expected_rule_ids": ["R-HIT"]}],
+        )
+    )
+    private_suite = load_suite(
+        _write_suite(
+            tmp_path / "private.json",
+            [{"id": "private-case", "text": "private", "expected_rule_ids": ["R-HIT"]}],
+        ),
+        private=True,
+    )
+
+    class Resolver:
+        def __call__(self, case):
+            return {"R-HIT"}
+
+        def rule_ids(self):
+            return ["R-HIT", "R-UNPROTECTED"]
+
+        def example_rule_ids(self):
+            return ["R-HIT"]
+
+    report = evaluate_suites(
+        [public_suite, private_suite],
+        hit_resolver=Resolver(),
+        mode=mode,
+    )
+
+    assert report["rule_coverage"]["release_gate_enforced"] is True
+    assert report["gate"]["passed"] is False
+    assert {
+        "gate": "max_unprotected_rules",
+        "operator": "<=",
+        "threshold": 0,
+        "actual": 1,
+        "rule_ids": ["R-UNPROTECTED"],
+    } in report["gate"]["failures"]
+
+
 def test_must_not_violation_is_hard_failure_even_for_partial_labels(tmp_path):
     cases = [
         {
@@ -423,8 +491,9 @@ def test_enterprise_manifest_loads_regression_and_unlabeled_smoke_artifacts():
     policies = [case.label_policy for case in suite.cases]
     assert suite.suite_id == "enterprise_v1"
     assert policies.count("complete") == 50
+    assert policies.count("partial") == 20
     assert policies.count("unlabeled") == 250
-    assert suite.manifest["artifacts"]["regression"]["count"] == 50
+    assert suite.manifest["artifacts"]["regression"]["count"] == 70
     assert suite.manifest["artifacts"]["smoke"]["count"] == 250
 
 
@@ -519,10 +588,10 @@ def test_default_cli_runs_enterprise_suite_and_smoke_split(tmp_path):
     assert main(["--output", str(output), "--fail-on-gate"], hit_resolver=resolver) == 0
     report = json.loads(output.read_text(encoding="utf-8"))
     assert report["suites"][0]["suite_id"] == "enterprise_v1"
-    assert report["metrics"]["cases"] == 50
+    assert report["metrics"]["cases"] == 70
     assert report["smoke"]["cases"] == 250
     assert report["sources"] == {
-        "public_labeled_cases": 50,
+        "public_labeled_cases": 70,
         "private_labeled_cases": 0,
         "public_smoke_cases": 250,
         "private_smoke_cases": 0,

@@ -56,7 +56,9 @@ API 与 worker 在将共享 runtime snapshot 应用到 RuleEngine 前，按 `act
 3. manifest 中 snapshot digest 与 runtime snapshot 一致。
 
 历史状态仅在 `active_version_id=null` 时按 legacy runtime 兼容；非空版本不得静默降级为
-legacy。开发环境可消费明确的 unsigned 信封，生产环境拒绝 unsigned。
+legacy。该兼容仅限开发环境；生产环境的空 runtime 或 legacy runtime 均 fail-closed，并要求
+通过受治理的 signed baseline 初始化。开发环境可消费明确的 unsigned 信封，生产环境拒绝
+unsigned。
 
 ## 5. 可追溯性
 

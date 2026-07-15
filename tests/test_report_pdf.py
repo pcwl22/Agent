@@ -17,6 +17,7 @@ import io
 
 import pdfplumber
 import pytest
+from docx import Document
 from fastapi.testclient import TestClient
 
 from app.models import (
@@ -242,4 +243,22 @@ def test_api_pdf_data_endpoint_ok(client):
 
 def test_api_pdf_data_endpoint_not_found(client):
     resp = client.get("/report/does-not-exist/pdf-data")
+    assert resp.status_code == 404
+
+
+def test_api_modified_contract_docx_contains_current_report_text(client):
+    resp = client.get("/report/rpt-test01/contract-docx")
+
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    document = Document(io.BytesIO(resp.content))
+    text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    assert _sample_report().full_text in text
+
+
+def test_api_modified_contract_docx_not_found(client):
+    resp = client.get("/report/does-not-exist/contract-docx")
+
     assert resp.status_code == 404

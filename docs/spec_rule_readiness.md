@@ -9,10 +9,10 @@ findings even though the old `/health` response reported `status=ok`.
 
 ## Required behaviour
 
-1. Reading `/health` for the default tenant synchronizes the packaged rule
-   snapshot with the persistent runtime state.
-2. If no persistent state exists, initialization is an atomic create with
-   revision `1`; concurrent initializers must read and use the winning state.
+1. Reading `/health` is read-only. In production it reports degraded until a
+   signed persistent baseline exists; it never initializes state from packaged YAML.
+2. Development may initialize missing state as an atomic create with revision
+   `1`; concurrent initializers must read and use the winning state.
 3. An existing persistent snapshot remains authoritative.  In particular, an
    explicitly empty snapshot is not silently replaced from disk.
 4. Health reports `rule_count` and `rules_ready`.  `status` is `ok` only when

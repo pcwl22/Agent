@@ -228,8 +228,13 @@ const emit = defineEmits<{
   "update:statusFilter": [value: ReviewStatus | "all"];
   selectFinding: [findingId: string];
   setStatus: [findingId: string, status: ReviewStatus];
-  modifyClause: [findingId: string, clauseId: string, text: string];
-  addFinding: [payload: ManualFindingPayload];
+  modifyClause: [
+    findingId: string,
+    clauseId: string,
+    text: string,
+    complete: (success: boolean) => void,
+  ];
+  addFinding: [payload: ManualFindingPayload, complete: (success: boolean) => void];
 }>();
 
 const editingFindingId = ref<string | null>(null);
@@ -280,23 +285,35 @@ function setFindingStatus(finding: Finding, status: ReviewStatus) {
 
 function saveClauseEdit(finding: Finding) {
   if (!draftText.value.trim()) return;
-  emit("modifyClause", finding.id, finding.clause_id ?? "__append__", draftText.value);
-  cancelEdit();
+  emit(
+    "modifyClause",
+    finding.id,
+    finding.clause_id ?? "__append__",
+    draftText.value,
+    (success) => {
+      if (success) cancelEdit();
+    },
+  );
 }
 
 function submitManualFinding() {
   if (!canSubmitManualFinding.value) return;
-  emit("addFinding", {
-    title: manualTitle.value.trim(),
-    detail: manualDetail.value.trim(),
-    suggestion: manualSuggestion.value.trim(),
-    risk_level: manualRiskLevel.value,
-    finding_type: manualFindingType.value,
-    clause_id: manualClauseId.value || null,
-    quote: manualQuote.value.trim() || null,
-    review_status: manualStatus.value,
-  });
-  resetManualFinding();
+  emit(
+    "addFinding",
+    {
+      title: manualTitle.value.trim(),
+      detail: manualDetail.value.trim(),
+      suggestion: manualSuggestion.value.trim(),
+      risk_level: manualRiskLevel.value,
+      finding_type: manualFindingType.value,
+      clause_id: manualClauseId.value || null,
+      quote: manualQuote.value.trim() || null,
+      review_status: manualStatus.value,
+    },
+    (success) => {
+      if (success) resetManualFinding();
+    },
+  );
 }
 
 function resetManualFinding() {

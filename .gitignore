@@ -17,6 +17,9 @@ data/outputs/
 data/reports/
 data/external/
 data/evaluation_runs.json
+data/evaluation-*.json
+frontend/playwright-report/
+frontend/test-results/
 data/real_eval_samples.json
 data/diagnose_*.json
 data/rule_versions/

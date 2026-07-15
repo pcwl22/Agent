@@ -16,7 +16,7 @@ from app.agent import _attach_rewrite_suggestion
 from app.models import Evidence, Finding, FindingType, ReviewPerspective, RiskLevel, SourceType
 from app.parser import split_clauses
 from app.review_roles import get_review_role, role_risk_score
-from app.rule_engine import RuleEngine
+from app.rule_engine import RuleEngine, _compare_desc, _threshold_hit
 from app.text_normalize import (
     normalize_for_match,
     parse_cn_number,
@@ -32,6 +32,31 @@ def _hits(text: str, contract_type: str = "general_commercial") -> set[str]:
     engine = RuleEngine(_RULES)
     findings = engine.run(text, split_clauses(text), contract_type=contract_type)
     return {f.evidence.rule_id for f in findings if f.evidence.rule_id}
+
+
+@pytest.mark.parametrize(
+    ("value", "threshold", "compare", "expected"),
+    [
+        (10, 10, "gte", True),
+        (11, 10, "gte", True),
+        (9, 10, "gte", False),
+        (10, 10, "lte", True),
+        (9, 10, "lte", True),
+        (11, 10, "lte", False),
+    ],
+)
+def test_threshold_comparison_supports_inclusive_bounds(
+    value: float,
+    threshold: float,
+    compare: str,
+    expected: bool,
+):
+    assert _threshold_hit(value, threshold, compare) is expected
+
+
+def test_threshold_comparison_describes_inclusive_bounds():
+    assert _compare_desc("gte") == "达到或超过"
+    assert _compare_desc("lte") == "达到或低于"
 
 
 # --------------------------------------------------------------------------- #
@@ -420,6 +445,23 @@ def test_fifth_round_extends_payment_account_and_deemed_acceptance_forms():
 def test_fifth_round_extends_third_party_dependency_coordination():
     text = "涉及第三方审批、物业配合、银行放款、平台接口或行政备案的，负有协调义务的一方应及时说明进展并保留证明。"
     assert "R-PATTERN-THIRD-PARTY-DEPENDENCY-PROOF" in _hits(text)
+
+
+def test_real_franchise_exclusive_authorization_hits_license_scope_rule():
+    text = "甲方不得在特许区域内授权开设第二家品牌加盟店或直营店。"
+    assert "R-PATTERN-IP-LICENSE-SCOPE" in _hits(text, contract_type="franchise")
+
+
+def test_real_contracting_grant_back_hits_reverse_license_rule():
+    text = "乙方对技术资料所做的改良、优化方案，其知识产权归甲方所有（即成果回授）。"
+    assert "R-PATTERN-REVERSE-LICENSE" in _hits(text, contract_type="contracting")
+
+
+def test_real_property_committee_direct_right_hits_third_party_beneficiary_rule():
+    text = "乙方逾期未整改的，业主委员会有权要求减免相应期间的物业服务费。"
+    assert "R-PATTERN-THIRD-PARTY-BENEFICIARY" in _hits(
+        text, contract_type="property_service"
+    )
 
 
 # --------------------------------------------------------------------------- #

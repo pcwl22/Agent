@@ -23,11 +23,5 @@ psycopg[binary]>=3.2
 psycopg_pool>=3.2
 alembic>=1.13
 
-# === Frontend ===
-
 # === PDF 报告导出 ===
 reportlab>=4.1        # 生成 PDF;内置 STSong-Light CJK 字体,无需外挂字体文件
-
-# === Dev ===
-pytest>=8.0
-pytest-asyncio>=0.23

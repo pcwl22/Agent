@@ -69,15 +69,20 @@ def test_auth_me_reports_iteration_capabilities_from_authoritative_policy() -> N
     )
 
     assert identity["capabilities"] == {
+        "contract_review": False,
+        "evaluation_read": False,
+        "evaluation_write": False,
         "evaluation_verify": False,
         "iteration_approve": True,
         "iteration_deploy": False,
         "iteration_evaluate": False,
+        "iteration_read": False,
         "iteration_rollback": False,
         "rules_break_glass": False,
         "rules_read": True,
         "rules_test": True,
         "rules_version_write": False,
+        "audit_read": False,
     }
 
 
@@ -145,3 +150,15 @@ def test_auth_me_requires_curator_role_and_evaluation_verify_scope() -> None:
     assert role_only["capabilities"]["evaluation_verify"] is False
     assert scope_only["capabilities"]["evaluation_verify"] is False
     assert authorized["capabilities"]["evaluation_verify"] is True
+
+
+def test_auth_me_exposes_evaluation_write_from_scope() -> None:
+    readonly = _get_identity(
+        _actor("readonly", roles={"contract_reviewer"}, scopes={"evaluation:read"})
+    )
+    writer = _get_identity(
+        _actor("writer", roles={"contract_reviewer"}, scopes={"evaluation:write"})
+    )
+
+    assert readonly["capabilities"]["evaluation_write"] is False
+    assert writer["capabilities"]["evaluation_write"] is True

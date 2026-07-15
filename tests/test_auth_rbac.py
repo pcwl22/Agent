@@ -249,9 +249,42 @@ def test_iteration_writes_require_corresponding_role_and_scope(path, body, role,
 
 
 @pytest.mark.parametrize(
+    "path",
+    [
+        "/iterations",
+        "/iterations/missing",
+        "/canary-deployments",
+        "/canary-deployments/missing",
+    ],
+)
+def test_iteration_control_plane_reads_require_iteration_read_scope(path) -> None:
+    client = TestClient(api.app)
+    overrides = api.app.dependency_overrides
+    try:
+        overrides[get_actor_context] = lambda: _actor(
+            "contract-only",
+            roles={"contract_reviewer"},
+            scopes={"contract:review"},
+        )
+        assert client.get(path).status_code == 403
+
+        overrides[get_actor_context] = lambda: _actor(
+            "iteration-reader",
+            roles={"contract_reviewer"},
+            scopes={"iteration:read"},
+        )
+        assert client.get(path).status_code != 403
+    finally:
+        overrides.pop(get_actor_context, None)
+
+
+@pytest.mark.parametrize(
     ("method", "path", "required_scope"),
     [
+        ("POST", "/evaluation/runs", "evaluation:write"),
         ("DELETE", "/evaluation/runs", "evaluation:write"),
+        ("POST", "/evaluation/real-samples", "evaluation:write"),
+        ("PATCH", "/evaluation/real-samples/sample-x", "evaluation:write"),
         ("DELETE", "/evaluation/real-samples/sample-x", "evaluation:write"),
         ("POST", "/feedback/rule-improvements/R-X/real-sample", "evaluation:write"),
         ("POST", "/feedback/rule-improvements/R-X/rule-candidate", "evaluation:write"),
@@ -276,9 +309,51 @@ def test_destructive_evaluation_and_report_routes_require_write_scopes(
         overrides[get_actor_context] = lambda: _actor(
             "writer",
             roles={"contract_reviewer"},
-            scopes={required_scope},
+            scopes={required_scope, "contract:review"}
+            if required_scope == "reports:delete"
+            else {required_scope},
         )
         # 授权后进入业务逻辑(目标不存在时为 404/400 等,但不再是 403)
+        assert client.request(method, path).status_code != 403
+    finally:
+        overrides.pop(get_actor_context, None)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "required_scope"),
+    [
+        ("GET", "/reports", "contract:review"),
+        ("POST", "/review", "contract:review"),
+        ("POST", "/review-jobs", "contract:review"),
+        ("GET", "/report/missing", "contract:review"),
+        ("PATCH", "/report/missing/finding/missing", "contract:review"),
+        ("POST", "/report/missing/findings", "contract:review"),
+        ("PATCH", "/report/missing/clause/missing", "contract:review"),
+        ("GET", "/evaluation/summary", "evaluation:read"),
+        ("GET", "/evaluation/real-samples", "evaluation:read"),
+        ("GET", "/feedback/summary", "evaluation:read"),
+        ("GET", "/feedback/rule-candidates", "evaluation:read"),
+        ("GET", "/audit-logs", "audit:read"),
+    ],
+)
+def test_business_read_and_review_routes_require_dedicated_scopes(
+    method, path, required_scope
+) -> None:
+    client = TestClient(api.app)
+    overrides = api.app.dependency_overrides
+    try:
+        overrides[get_actor_context] = lambda: _actor(
+            "unrelated",
+            roles={"automation"},
+            scopes={"iteration:evaluate"},
+        )
+        assert client.request(method, path).status_code == 403
+
+        overrides[get_actor_context] = lambda: _actor(
+            "authorized",
+            roles={"contract_reviewer"},
+            scopes={required_scope},
+        )
         assert client.request(method, path).status_code != 403
     finally:
         overrides.pop(get_actor_context, None)

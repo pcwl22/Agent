@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from app.api_helpers import store_name
-from app.auth import require_api_key
+from app.auth import ActorContext, require_api_key, require_scopes
 from app.config import settings
 from app.contract_taxonomy import contract_type_options
 from app.dependencies import get_agent, get_store, get_tenant_store
@@ -62,12 +62,10 @@ def list_contract_types() -> list[ContractTypeOption]:
     return [ContractTypeOption(**item) for item in contract_type_options(include_all=True)]
 
 
-@router.get(
-    "/security/policy",
-    response_model=SecurityPolicyResponse,
-    dependencies=[Depends(require_api_key)],
-)
-def security_policy() -> SecurityPolicyResponse:
+@router.get("/security/policy", response_model=SecurityPolicyResponse)
+def security_policy(
+    actor: ActorContext = Depends(require_api_key),
+) -> SecurityPolicyResponse:
     """返回当前企业试点安全策略状态。"""
     return SecurityPolicyResponse(
         auth_enabled=bool(settings.app_api_key or settings.api_credentials),
@@ -83,14 +81,17 @@ def security_policy() -> SecurityPolicyResponse:
             if settings.database_url
             else "best_effort_local_audit"
         ),
-        external_llm_processing=settings.llm_policy_for_tenant("default"),
+        external_llm_processing=settings.llm_policy_for_tenant(actor.tenant_id),
     )
 
 
 @router.get(
     "/audit-logs",
     response_model=list[AuditLogEntry],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[
+        Depends(require_api_key),
+        Depends(require_scopes("audit:read")),
+    ],
 )
 def list_audit_logs(
     limit: int = Query(default=50, ge=1, le=500),

@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     llm_timeout: int = 60
     llm_transport_retries: int = 2  # SDK 层瞬态重试(连接/408/429/5xx),与 JSON 校验重试独立
     llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
+    llm_global_max_concurrency: int = 16  # 单进程内所有租户共享的 LLM 调用上限
+    llm_tenant_max_concurrency: int = 8  # 单进程内同一租户的 LLM 调用上限
     llm_cache_max_entries: int = 1024
     llm_tenant_policies_json: str = ""
     agent_cache_max_tenants: int = 128
@@ -77,6 +79,7 @@ class Settings(BaseSettings):
     job_retry_base_seconds: float = 5.0
     job_retry_max_seconds: float = 300.0
     job_retry_jitter_ratio: float = 0.2
+    job_dead_letter_retention_days: int = 30
     iteration_auto_promote_enabled: bool = False
     rule_artifact_signing_key_id: str = ""
     rule_artifact_signing_private_key_base64: str = ""
@@ -133,8 +136,16 @@ class Settings(BaseSettings):
             raise RuntimeError("DATABASE_POOL_MAX_SIZE must be >= DATABASE_POOL_MIN_SIZE")
         if self.job_max_attempts < 1:
             raise RuntimeError("JOB_MAX_ATTEMPTS must be >= 1")
+        if self.job_dead_letter_retention_days < 1:
+            raise RuntimeError("JOB_DEAD_LETTER_RETENTION_DAYS must be >= 1")
         if self.llm_cache_max_entries < 0:
             raise RuntimeError("LLM_CACHE_MAX_ENTRIES must be >= 0")
+        if self.llm_max_concurrency < 1:
+            raise RuntimeError("LLM_MAX_CONCURRENCY must be >= 1")
+        if self.llm_global_max_concurrency < 1:
+            raise RuntimeError("LLM_GLOBAL_MAX_CONCURRENCY must be >= 1")
+        if self.llm_tenant_max_concurrency < 1:
+            raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
         if self.agent_cache_max_tenants < 1:
             raise RuntimeError("AGENT_CACHE_MAX_TENANTS must be >= 1")
         self.llm_tenant_policies

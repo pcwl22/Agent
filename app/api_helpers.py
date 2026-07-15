@@ -44,6 +44,10 @@ def audit(
                 "credential_id": actor.credential_id,
             }
         )
+    else:
+        payload.setdefault("actor_id", "system:application")
+        payload.setdefault("credential_id", "internal")
+        payload.setdefault("actor_auth_method", "internal")
     payload = dlp.redact_data(payload)
     try:
         if hasattr(store, "add_audit"):
