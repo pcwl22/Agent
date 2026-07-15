@@ -428,3 +428,9 @@ npm.cmd run test:e2e -- e2e/real-user-simulation.spec.ts --workers=1
 - 报告留存策略与脱敏
 - 签名私钥迁移至 HSM/KMS、自动轮换与 WORM 审计导出
 - HTTPS、边缘反向代理、跨进程 LLM 速率限制与共享缓存
+
+## 8. 数据库前置权限
+
+生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。
+
+报告归档接口使用 `GET /reports?limit=50&offset=0` 分页，`limit` 范围为 1-500。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。

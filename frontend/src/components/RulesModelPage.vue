@@ -1210,72 +1210,87 @@ function toggleBreakGlass() {
 type RulesSection = (typeof props)["activeSection"];
 
 const loadedSections = new Set<RulesSection>();
+const loadingSections = new Map<RulesSection, Promise<void>>();
 
-const sectionLoaders: Record<RulesSection, () => void> = {
-  library: () => {
-    void runUiTask(
+const sectionLoaders: Record<RulesSection, () => Promise<boolean>> = {
+  library: async () => {
+    const results = await Promise.all([
+      runUiTask(
       loadContractTypes,
       (message) => { ruleEditError.value = message; },
       "加载合同类型失败",
-    );
-    void runUiTask(
+      ),
+      runUiTask(
       loadRules,
       (message) => { ruleEditError.value = message; },
       "加载规则失败",
-    );
+      ),
+    ]);
+    return results.every(Boolean);
   },
-  test: () => {
-    void runUiTask(
+  test: async () => {
+    const results = await Promise.all([
+      runUiTask(
       loadContractTypes,
       (message) => { ruleEditError.value = message; },
       "加载合同类型失败",
-    );
-    void runUiTask(
+      ),
+      runUiTask(
       loadRuleList,
       (message) => { ruleEditError.value = message; },
       "加载规则失败",
-    );
+      ),
+    ]);
+    return results.every(Boolean);
   },
-  candidates: () => {
-    void runUiTask(
+  candidates: () => runUiTask(
       loadRuleCandidates,
       (message) => { candidateError.value = message; },
       "加载规则候选失败",
-    );
-  },
+    ),
   // loadEvaluation also pulls real samples and feedback used by the dashboard.
-  evaluation: () => {
-    void loadEvaluation(false);
+  evaluation: async () => {
+    await loadEvaluation(false);
+    return !evaluationError.value;
   },
-  "real-samples": () => {
-    void runUiTask(
+  "real-samples": async () => {
+    const results = await Promise.all([
+      runUiTask(
       loadRealSamples,
       (message) => { realSampleError.value = message; },
       "加载真实样本失败",
-    );
+      ),
     // The expected/must-not rule pickers need the rule list.
-    void runUiTask(
+      runUiTask(
       loadRuleList,
       (message) => { realSampleError.value = message; },
       "加载规则失败",
-    );
+      ),
+    ]);
+    return results.every(Boolean);
   },
-  feedback: () => {
-    void runUiTask(
+  feedback: () => runUiTask(
       loadFeedbackSummary,
       (message) => { feedbackError.value = message; },
       "加载人工反馈失败",
-    );
-  },
-  coverage: () => {
-    void refreshCoverageMatrix();
+    ),
+  coverage: async () => {
+    await refreshCoverageMatrix();
+    return !coverageError.value;
   },
 };
 
-function ensureSectionLoaded(section: RulesSection) {
-  if (loadedSections.has(section)) return;
-  loadedSections.add(section);
-  sectionLoaders[section]();
+function ensureSectionLoaded(section: RulesSection): Promise<void> {
+  if (loadedSections.has(section)) return Promise.resolve();
+  const inFlight = loadingSections.get(section);
+  if (inFlight) return inFlight;
+  const loading = sectionLoaders[section]()
+    .then((succeeded) => {
+      if (succeeded) loadedSections.add(section);
+    })
+    .finally(() => loadingSections.delete(section));
+  loadingSections.set(section, loading);
+  return loading;
 }
 
 watch(
@@ -1286,7 +1301,7 @@ watch(
       pendingDeleteRuleId.value = null;
       pendingDeleteRuleVersionId.value = null;
     }
-    ensureSectionLoaded(section);
+    void ensureSectionLoaded(section);
   },
   { immediate: true },
 );

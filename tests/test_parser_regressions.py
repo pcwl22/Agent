@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from io import BytesIO
+import zipfile
 
 import docx
 import pytest
@@ -75,6 +76,32 @@ def test_split_clauses_caps_unstructured_giant_paragraph():
     assert "".join(c.text for c in clauses) == text
 
 
+def test_split_clauses_hard_caps_sentence_without_punctuation():
+    text = "甲" * 5000
+
+    clauses = split_clauses(text)
+
+    assert len(clauses) == 4
+    assert all(len(clause.text) <= 1500 for clause in clauses)
+    assert "".join(clause.text for clause in clauses) == text
+    assert all(text[c.char_start:c.char_end] == c.text for c in clauses)
+
+
+def test_split_clauses_hard_caps_numbered_primary_clauses():
+    text = (
+        "第一条 服务内容\n"
+        + "甲" * 4000
+        + "\n第二条 付款安排\n"
+        + "乙" * 4000
+    )
+
+    clauses = split_clauses(text)
+
+    assert len(clauses) >= 6
+    assert all(len(clause.text) <= 1500 for clause in clauses)
+    assert all(text[c.char_start:c.char_end] == c.text for c in clauses)
+
+
 def test_docx_extracts_tables_headers_and_footers():
     document = docx.Document()
     document.sections[0].header.paragraphs[0].text = "合同页眉"
@@ -144,6 +171,41 @@ def test_upload_rejects_content_that_does_not_match_extension(filename, payload)
     )
 
     assert response.status_code == 400
+
+
+def test_review_rejects_structurally_deceptive_docx_as_bad_request():
+    import app.api as api
+
+    payload = BytesIO()
+    with zipfile.ZipFile(payload, "w") as archive:
+        archive.writestr("[Content_Types].xml", "not xml")
+        archive.writestr("word/document.xml", "not xml")
+
+    response = TestClient(api.app).post(
+        "/review",
+        files={
+            "file": (
+                "deceptive.docx",
+                payload.getvalue(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+
+    assert response.status_code == 400
+    assert "无法解析" in response.text
+
+
+def test_review_rejects_truncated_pdf_as_bad_request():
+    import app.api as api
+
+    response = TestClient(api.app).post(
+        "/review",
+        files={"file": ("truncated.pdf", b"%PDF-1.7\ntruncated", "application/pdf")},
+    )
+
+    assert response.status_code == 400
+    assert "无法解析" in response.text
 
 
 def test_sync_review_does_not_expose_internal_exception(monkeypatch):

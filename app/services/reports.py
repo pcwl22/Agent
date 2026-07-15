@@ -7,6 +7,7 @@ from typing import Any
 
 from app.api_helpers import (
     audit,
+    audit_record,
     delete_jobs_for_report,
     delete_report as delete_stored_report,
     list_stored_reports,
@@ -34,13 +35,13 @@ from app.services import dlp
 from app.services import rules as rule_service
 
 
-def list_reports(store: Any) -> list[ReportListItem]:
+def list_reports(store: Any, *, limit: int = 100, offset: int = 0) -> list[ReportListItem]:
     """Return persisted reports as archive list items."""
     summaries = getattr(store, "list_report_summaries", None)
     if callable(summaries):
         # 列表页只需汇总字段;summary 投影避免整份 payload(全文+条款+trace)反序列化
         items: list[ReportListItem] = []
-        for row in summaries():
+        for row in summaries(limit=limit, offset=offset):
             summary = row.get("summary") or {}
             created = row.get("created_at")
             items.append(
@@ -60,6 +61,7 @@ def list_reports(store: Any) -> list[ReportListItem]:
             )
         return items
     reports = {report.report_id: report for report in list_stored_reports(store=store)}
+    ordered = sorted(reports.values(), key=lambda item: item.created_at, reverse=True)
     return [
         ReportListItem(
             report_id=report.report_id,
@@ -72,7 +74,7 @@ def list_reports(store: Any) -> list[ReportListItem]:
             low=report.summary.low,
             info=report.summary.info,
         )
-        for report in sorted(reports.values(), key=lambda item: item.created_at, reverse=True)
+        for report in ordered[offset : offset + limit]
     ]
 
 
@@ -94,15 +96,26 @@ def review_contract(
         use_span_extraction=span_extraction,
         review_perspective=review_perspective,
     )
-    save_report(report, store=store)
-    audit(
+    audit_entry = audit_record(
         "report.create",
         "report",
         report.report_id,
         {"filename": filename, "review_perspective": review_perspective.value},
-        store=store,
         actor=actor,
     )
+    atomic_create = getattr(store, "save_report_with_audit", None)
+    if callable(atomic_create):
+        atomic_create(report, audit_entry)
+    else:
+        save_report(report, store=store)
+        audit(
+            "report.create",
+            "report",
+            report.report_id,
+            {"filename": filename, "review_perspective": review_perspective.value},
+            store=store,
+            actor=actor,
+        )
     canary_service.observe_report(report=report, agent=agent, store=store)
     return report
 

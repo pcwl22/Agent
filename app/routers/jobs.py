@@ -453,10 +453,38 @@ def run_review_job(
         job.lease_expires_at = None
         job.heartbeat_at = datetime.now(timezone.utc)
         job.updated_at = datetime.now(timezone.utc)
-        transactional_completion = lease_guarded and hasattr(store, "complete_job_with_report")
+        completion_audits = [
+            audit_record(
+                "job.succeeded",
+                "job",
+                job.job_id,
+                {"report_id": report.report_id, "review_perspective": perspective.value},
+            ),
+            audit_record(
+                "report.create",
+                "report",
+                report.report_id,
+                {
+                    "filename": filename,
+                    "job_id": job_id,
+                    "review_perspective": perspective.value,
+                },
+            ),
+        ]
+        atomic_completion = getattr(store, "complete_job_with_report_and_audit", None)
+        transactional_completion = lease_guarded and (
+            callable(atomic_completion) or hasattr(store, "complete_job_with_report")
+        )
         if transactional_completion:
             try:
-                completed = store.complete_job_with_report(job, report, worker_id)
+                if callable(atomic_completion):
+                    completed = atomic_completion(
+                        job, report, worker_id, completion_audits
+                    )
+                else:
+                    completed = store.complete_job_with_report(job, report, worker_id)
+            except AuditWriteError:
+                raise
             except Exception:  # noqa: BLE001
                 logger.exception("任务与报告事务写入失败: %s", job_id)
                 api_state.JOBS.pop(job_id, None)
@@ -484,20 +512,21 @@ def run_review_job(
             save_job(job, store=store)
         _cache_job(job)
         _delete_job_payload_safely(job.payload_path)
-        audit(
-            "job.succeeded",
-            "job",
-            job.job_id,
-            {"report_id": report.report_id, "review_perspective": perspective.value},
-            store=store,
-        )
-        audit(
-            "report.create",
-            "report",
-            report.report_id,
-            {"filename": filename, "job_id": job_id, "review_perspective": perspective.value},
-            store=store,
-        )
+        if not callable(atomic_completion):
+            audit(
+                "job.succeeded",
+                "job",
+                job.job_id,
+                {"report_id": report.report_id, "review_perspective": perspective.value},
+                store=store,
+            )
+            audit(
+                "report.create",
+                "report",
+                report.report_id,
+                {"filename": filename, "job_id": job_id, "review_perspective": perspective.value},
+                store=store,
+            )
         canary_service.observe_report(report=report, agent=agent, store=store)
     except Exception as exc:  # noqa: BLE001
         logger.exception("异步审查任务失败: %s", job_id)

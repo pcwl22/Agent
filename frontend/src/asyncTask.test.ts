@@ -6,7 +6,7 @@ describe("runUiTask", () => {
   it("captures rejected page initialization tasks and reports a visible message", async () => {
     const report = vi.fn();
 
-    await runUiTask(
+    const succeeded = await runUiTask(
       async () => {
         throw new Error("规则服务不可用");
       },
@@ -15,14 +15,20 @@ describe("runUiTask", () => {
     );
 
     expect(report).toHaveBeenCalledWith("规则服务不可用");
+    expect(succeeded).toBe(false);
   });
 
   it("uses the fallback message for non-Error rejections", async () => {
     const report = vi.fn();
 
-    await runUiTask(async () => Promise.reject("offline"), report, "加载失败");
+    const succeeded = await runUiTask(async () => Promise.reject("offline"), report, "加载失败");
 
     expect(report).toHaveBeenCalledWith("加载失败");
+    expect(succeeded).toBe(false);
+  });
+
+  it("returns true after a successful task", async () => {
+    await expect(runUiTask(async () => undefined, vi.fn(), "加载失败")).resolves.toBe(true);
   });
 });
 

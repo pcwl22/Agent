@@ -154,16 +154,9 @@ class Settings(BaseSettings):
         if self.is_production and not self.job_run_inline and not self.database_url:
             raise RuntimeError("DATABASE_URL is required when JOB_RUN_INLINE=false in production")
         if self.is_production and not self.database_url:
-            # 无 DB 时落到本地 JSON store,所有租户共享同一目录且无 RLS/审计链;
-            # 生产环境一旦签发了非 default 租户凭证,这就是跨租户数据混淆,拒绝启动。
-            multi_tenant = sorted(
-                {c.tenant_id for c in credentials if c.tenant_id != "default"}
+            raise RuntimeError(
+                "DATABASE_URL is required in production; JsonReportStore is development-only"
             )
-            if multi_tenant:
-                raise RuntimeError(
-                    "DATABASE_URL is required in production for non-default tenants: "
-                    + ", ".join(multi_tenant)
-                )
 
 
 def _split_csv(value: str) -> list[str]:

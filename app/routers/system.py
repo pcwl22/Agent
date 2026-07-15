@@ -31,10 +31,9 @@ def liveness() -> LivenessResponse:
 
 
 def _readiness_tenant_ids() -> list[str]:
-    credential_tenants = sorted({item.tenant_id for item in settings.api_credentials})
-    if credential_tenants:
-        return credential_tenants
-    return settings.worker_tenants or ["default"]
+    tenant_ids = {item.tenant_id for item in settings.api_credentials}
+    tenant_ids.update(settings.worker_tenants)
+    return sorted(tenant_ids or {"default"})
 
 
 @router.get("/health/ready", response_model=ReadinessResponse)

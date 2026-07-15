@@ -2,11 +2,13 @@ export async function runUiTask(
   task: () => Promise<unknown>,
   reportError: (message: string) => void,
   fallbackMessage: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await task();
+    return true;
   } catch (error) {
     reportError(error instanceof Error ? error.message : fallbackMessage);
+    return false;
   }
 }
 

@@ -79,8 +79,10 @@
           :is="Component"
           v-else-if="activeMenu === 'reports'"
           :reports="reports"
+          :has-more="reportsHasMore"
           :active-report-id="report?.report_id"
           @refresh-reports="refreshReportsFromUi"
+          @load-more="loadMoreReports"
           @load-report="loadReportFromArchive"
           @delete-report="deleteReportFromArchive"
         />
@@ -153,6 +155,8 @@ const { health, securityPolicy, identity, refreshHealth: refreshConnectionHealth
   (base, key) => new ApiClient(base, key),
 );
 const reports = ref<ReportListItem[]>([]);
+const reportsHasMore = ref(false);
+const REPORT_PAGE_SIZE = 50;
 const report = ref<ReviewReport | null>(null);
 const job = ref<ReviewJob | null>(null);
 const selectedFile = ref<File | null>(null);
@@ -328,11 +332,28 @@ function selectFinding(findingId: string) {
 
 async function refreshReports(scopeToken = navigationScope.current()) {
   try {
-    reports.value = await client.value.listReports();
+    const page = await client.value.listReports(REPORT_PAGE_SIZE, 0);
+    reports.value = page;
+    reportsHasMore.value = page.length === REPORT_PAGE_SIZE;
   } catch (err) {
     showGlobalError(
       scopeToken,
       err instanceof Error ? `加载报告列表失败：${err.message}` : "加载报告列表失败",
+    );
+  }
+}
+
+async function loadMoreReports() {
+  const scopeToken = navigationScope.current();
+  try {
+    const page = await client.value.listReports(REPORT_PAGE_SIZE, reports.value.length);
+    const existing = new Set(reports.value.map((item) => item.report_id));
+    reports.value.push(...page.filter((item) => !existing.has(item.report_id)));
+    reportsHasMore.value = page.length === REPORT_PAGE_SIZE;
+  } catch (err) {
+    showGlobalError(
+      scopeToken,
+      err instanceof Error ? `加载更多报告失败：${err.message}` : "加载更多报告失败",
     );
   }
 }

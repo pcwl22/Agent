@@ -30,6 +30,7 @@
     </div>
 
     <p v-if="!reports.length" class="muted">暂无历史报告</p>
+    <button v-if="hasMore" class="text-button" @click="$emit('loadMore')">加载更多</button>
   </section>
 </template>
 
@@ -40,10 +41,12 @@ import type { ReportListItem } from "../types";
 defineProps<{
   reports: ReportListItem[];
   activeReportId?: string | null;
+  hasMore?: boolean;
 }>();
 
 const emit = defineEmits<{
   refreshReports: [];
+  loadMore: [];
   loadReport: [reportId: string];
   deleteReport: [reportId: string];
 }>();

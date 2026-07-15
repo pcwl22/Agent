@@ -313,8 +313,8 @@ docker compose config --quiet
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-本次发布前已验证：后端完整 PostgreSQL 套件 `559 passed`，无数据库单元套件
-`499 passed, 60 skipped`，前端 `69 passed`，通用 Playwright `11 passed, 1 skipped`，真实
+本次发布前已验证：后端完整 PostgreSQL 套件 `568 passed`，无数据库单元套件
+`505 passed, 63 skipped`，前端 `70 passed`，通用 Playwright `11 passed`，真实
 双账号 maker-checker 流程 `1 passed`，企业评估 `70/70`，smoke `250/250`。Compose 配置、
 Python 编译和前端生产构建均通过。
 
@@ -322,12 +322,15 @@ Python 编译和前端生产构建均通过。
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
 - 上传采用 1 MiB 分块限流；PDF/DOCX 校验实际格式，明显二进制 TXT 会被拒绝。
+- 第三方解析失败统一返回可识别的客户端错误；所有条款执行 1500 字硬上限切分，避免超长 Prompt。
 - 报告 schema 当前为 `1.3`，包含不可变内容哈希、规则 snapshot/revision/artifact 身份和流水线完整性；旧 `1.1/1.2` 报告以兼容模式读取。
 - 后台任务使用 worker 所有权和租约；可重试异常指数退避，超过上限进入 dead letter。
 - 创建后台任务支持 `Idempotency-Key`，客户端超时后重试不会重复创建任务。
 - PostgreSQL schema 由 Alembic 管理；应用拒绝使用未迁移的 schema。
 - 规则制品使用 Ed25519 签名，运行时验签失败不会静默加载。
 - 审计日志采用追加式哈希链，规则变更、样本治理和迭代决策可追溯。
+- 报告创建、任务完成、反馈样本和规则候选的 PostgreSQL 写入与审计事件原子提交。
+- 生产环境强制 PostgreSQL；JSON Store 仅用于单进程开发和测试。
 - PDF 下载提供二进制端点和受同一认证保护的 Base64 回退端点；前端会校验长度和 PDF 魔数。
 
 ## 产品边界

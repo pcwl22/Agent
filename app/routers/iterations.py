@@ -1,9 +1,9 @@
 """Governed autonomous-iteration control-plane routes."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api_helpers import audit
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
@@ -64,7 +64,7 @@ def create_canary_deployment(
     dependencies=[Depends(require_scopes("iteration:read"))],
 )
 def list_canary_deployments(
-    limit: int = 50,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
     store: Any = Depends(get_tenant_store),
 ) -> list[dict]:
     if not hasattr(store, "list_canary_deployments"):
@@ -171,7 +171,7 @@ def create_iteration(
     dependencies=[Depends(require_scopes("iteration:read"))],
 )
 def list_iterations(
-    limit: int = 50,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
     store: Any = Depends(get_tenant_store),
 ) -> list[dict]:
     if not hasattr(store, "list_iteration_runs"):

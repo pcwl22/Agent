@@ -47,25 +47,27 @@ class JsonReportStore:
             return None
 
     def list(self) -> list[ReviewReport]:
-        if not self.root.exists():
-            return []
-        reports: list[ReviewReport] = []
-        for path in sorted(self.root.glob("*.json")):
-            try:
-                reports.append(
-                    ReviewReport.model_validate_json(path.read_text(encoding="utf-8"))
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("跳过损坏报告文件: %s", path)
+        with self._report_lock:
+            if not self.root.exists():
+                return []
+            reports: list[ReviewReport] = []
+            for path in sorted(self.root.glob("*.json")):
+                try:
+                    reports.append(
+                        ReviewReport.model_validate_json(path.read_text(encoding="utf-8"))
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("跳过损坏报告文件: %s", path)
         return sorted(reports, key=lambda r: r.created_at, reverse=True)
 
     def delete(self, report_id: str) -> bool:
-        path = self._path(report_id)
-        if not path.exists():
-            return False
-        path.unlink()
-        logger.info("报告已删除: %s", path)
-        return True
+        with self._report_lock:
+            path = self._path(report_id)
+            if not path.exists():
+                return False
+            path.unlink()
+            logger.info("报告已删除: %s", path)
+            return True
 
     def _path(self, report_id: str) -> Path:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", report_id).strip("._")
@@ -236,7 +238,7 @@ class JsonReportStore:
             self.save_job(job)
             mapping[key_hash] = {"fingerprint": fingerprint, "job_id": job.job_id}
             self.root.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(mapping, ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_json_atomic(path, mapping)
             return job, True
 
     def requeue_job(self, job_id: str, additional_attempts: int = 3) -> ReviewJob | None:
@@ -541,6 +543,20 @@ def _job_is_claimable(job: ReviewJob) -> bool:
     if job.lease_expires_at is None:
         return True
     return job.lease_expires_at <= now
+
+
+def _write_json_atomic(path: Path, payload: object) -> None:
+    with tempfile.NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        dir=path.parent,
+        delete=False,
+        prefix=f".{path.stem}.",
+        suffix=".tmp",
+    ) as tmp:
+        json.dump(payload, tmp, ensure_ascii=False, indent=2)
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(path)
 
 
 def _job_lease_is_active(job: ReviewJob, worker_id: str) -> bool:

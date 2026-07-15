@@ -224,6 +224,38 @@ class PostgresEvaluationRepository:
                 )
                 return _maybe_json(cur.fetchone()[0])
 
+    def create_rule_candidate_with_audit(
+        self,
+        candidate: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> dict[str, Any]:
+        payload = dict(candidate)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO rule_candidates (
+                        candidate_id, status, created_by, payload, created_at, updated_at
+                    ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
+                    ON CONFLICT (candidate_id) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        created_by = COALESCE(EXCLUDED.created_by, rule_candidates.created_by),
+                        payload = EXCLUDED.payload,
+                        updated_at = now()
+                    RETURNING payload
+                    """,
+                    (
+                        payload["candidate_id"],
+                        payload.get("status", "open"),
+                        payload.get("created_by"),
+                        _json(payload),
+                        payload["created_at"],
+                    ),
+                )
+                persisted = _maybe_json(cur.fetchone()[0])
+                self._audit(cur, audit)
+                return persisted
+
     def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
         sql = "SELECT payload FROM rule_candidates"
         params: tuple[Any, ...] = ()
@@ -255,6 +287,33 @@ class PostgresEvaluationRepository:
                 )
                 row = cur.fetchone()
                 return _maybe_json(row[0]) if row else None
+
+    def transition_rule_candidate_with_audit(
+        self,
+        candidate_id: str,
+        expected_status: str,
+        new_status: str,
+        audit: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE rule_candidates
+                    SET status = %s,
+                        payload = jsonb_set(payload, '{status}', to_jsonb(%s::text), true),
+                        updated_at = now()
+                    WHERE candidate_id = %s AND status = %s
+                    RETURNING payload
+                    """,
+                    (new_status, new_status, candidate_id, expected_status),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                persisted = _maybe_json(row[0])
+                self._audit(cur, audit)
+                return persisted
 
     def delete_rule_candidate(self, candidate_id: str) -> bool:
         with self._connect() as conn:

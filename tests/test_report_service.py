@@ -88,6 +88,47 @@ def test_review_contract_syncs_shared_rule_revision_before_review():
     assert len(report.rule_artifact_sha256) == 64
 
 
+def test_review_contract_uses_atomic_report_create_with_audit(monkeypatch):
+    report = ReviewReport(
+        report_id="rpt-atomic-create",
+        contract_name="atomic.txt",
+        full_text="第一条 测试。",
+    )
+
+    class Agent:
+        def review(self, *_args, **_kwargs):
+            return report
+
+    class AtomicStore(InMemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.audit_record = None
+
+        def save_report(self, _report):
+            raise AssertionError("non-atomic report save must not be used")
+
+        def save_report_with_audit(self, persisted, audit_record):
+            self._reports[persisted.report_id] = persisted.model_copy(deep=True)
+            self.audit_record = audit_record
+
+    store = AtomicStore()
+    monkeypatch.setattr(report_service.rule_service, "sync_rule_state", lambda *_args: 0)
+    monkeypatch.setattr(report_service.canary_service, "observe_report", lambda **_kwargs: None)
+
+    created = report_service.review_contract(
+        data=b"contract",
+        filename="atomic.txt",
+        span_extraction=False,
+        review_perspective=ReviewPerspective.NEUTRAL,
+        agent=Agent(),
+        store=store,
+    )
+
+    assert created.report_id == report.report_id
+    assert store.get_report(report.report_id) is not None
+    assert store.audit_record["action"] == "report.create"
+
+
 def _report(report_id: str = "rpt-service") -> ReviewReport:
     full_text = "第一条 服务内容。乙方提供系统维护。\n\n第二条 付款。甲方收到发票后90日内付款。"
     clauses = split_clauses(full_text)

@@ -138,6 +138,22 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 - 尚无全局 LLM 速率限制、TTL 缓存或 single-flight 合并。
 - 文档解析尚无 OCR，DOCX 也尚未按原始块顺序统一遍历段落与表格。
 
+## 2026-07-15 可靠性增量
+
+实现状态：已完成。
+
+新增不变量：
+
+1. PostgreSQL 中报告创建、异步任务完成、反馈转真实样本、候选创建和候选驳回必须与审计事件共用一个事务；审计失败时业务写入回滚。
+2. 所有结构切分策略最终生成的单个 `Clause` 不得超过 1500 字；无标点单句同样执行硬切分，字符偏移仍须映射到原文。
+3. `/health/ready` 检查认证凭证租户与 `WORKER_TENANT_IDS` 的并集。
+4. 归档和控制平面列表参数必须有上下界；报告归档通过 `limit/offset` 分页，前端显式加载更多。
+5. 前端规则板块只有加载成功后才能写入已加载集合；失败后再次进入必须重试，并发进入复用同一个 Promise。
+6. 第三方 PDF/DOCX 解析异常统一包装为 `ContractParseError`，同步接口返回 HTTP 400，异步任务视为不可重试输入。
+7. `JsonReportStore` 仅限开发和测试；生产配置缺少 `DATABASE_URL` 时拒绝启动。
+
+真实样本中的 partial-label unexpected hit 只进入人工待裁决队列，不计入误报，也不得自动写入标签。执行 `python -m eval.run_eval --output data/outputs/review-queue-eval.json` 可生成结构化清单；人工复核后才能将规则写入 `expected_rule_ids` 或 `must_not_hit`。
+
 ## 最终交付验证结果
 
 ```powershell

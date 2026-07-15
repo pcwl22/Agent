@@ -203,6 +203,17 @@ class PostgresStore:
             with conn.cursor() as cur:
                 self._save_report_with_cursor(cur, report)
 
+    def save_report_with_audit(
+        self,
+        report: ReviewReport,
+        audit: dict[str, Any],
+    ) -> None:
+        """Atomically create a report and append its governing audit event."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._save_report_with_cursor(cur, report)
+                self._append_audit_record_with_cursor(cur, audit)
+
     def _save_report_with_cursor(self, cur: Any, report: ReviewReport) -> None:
         payload = _json(report.model_dump(mode="json"))
         summary = _json(report.summary.model_dump(mode="json"))
@@ -291,6 +302,46 @@ class PostgresStore:
                 if cur.fetchone() is None:
                     return False
                 self._save_report_with_cursor(cur, report)
+                return True
+
+    def complete_job_with_report_and_audit(
+        self,
+        job: ReviewJob,
+        report: ReviewReport,
+        worker_id: str,
+        audits: list[dict[str, Any]],
+    ) -> bool:
+        """Complete a leased job, create its report, and append audits atomically."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = %s, filename = %s, payload_path = %s,
+                        use_span_extraction = %s, review_perspective = %s,
+                        report_id = %s, error = %s, attempts = %s,
+                        max_attempts = %s, next_run_at = %s,
+                        last_error_code = %s, last_error_at = %s,
+                        dead_lettered_at = %s, lease_owner = %s,
+                        lease_expires_at = %s, heartbeat_at = %s, updated_at = %s
+                    WHERE job_id = %s AND status = %s AND lease_owner = %s
+                      AND lease_expires_at > now()
+                    RETURNING job_id
+                    """,
+                    (
+                        job.status.value, job.filename, job.payload_path,
+                        job.use_span_extraction, job.review_perspective.value,
+                        job.report_id, job.error, job.attempts, job.max_attempts,
+                        job.next_run_at, job.last_error_code, job.last_error_at,
+                        job.dead_lettered_at, job.lease_owner, job.lease_expires_at,
+                        job.heartbeat_at, job.updated_at, job.job_id, "running", worker_id,
+                    ),
+                )
+                if cur.fetchone() is None:
+                    return False
+                self._save_report_with_cursor(cur, report)
+                for audit in audits:
+                    self._append_audit_record_with_cursor(cur, audit)
                 return True
 
     def save_report_if_revision(self, report: ReviewReport, expected_revision: int) -> bool:
@@ -385,7 +436,11 @@ class PostgresStore:
                 rows = cur.fetchall()
         return [ReviewReport.model_validate(_maybe_json(row[0])) for row in rows]
 
-    def list_report_summaries(self, limit: int | None = None) -> list[dict[str, Any]]:
+    def list_report_summaries(
+        self,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         """归档列表专用投影:只读 summary 列,不反序列化整份报告 payload。
 
         列表页只需要 9 个汇总字段;全量 payload(合同全文+条款+trace)的读放大
@@ -395,10 +450,11 @@ class PostgresStore:
             "SELECT report_id, contract_name, contract_type, created_at, summary "
             "FROM reports ORDER BY created_at DESC"
         )
-        params: tuple[Any, ...] = ()
-        if limit is not None:
-            query += " LIMIT %s"
-            params = (max(0, int(limit)),)
+        query += " LIMIT %s OFFSET %s"
+        params: tuple[Any, ...] = (
+            max(1, min(int(limit), 500)),
+            max(0, int(offset)),
+        )
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(query, params)
@@ -1022,6 +1078,15 @@ class PostgresStore:
     def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_rule_candidate(candidate)
 
+    def create_rule_candidate_with_audit(
+        self,
+        candidate: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> dict[str, Any]:
+        return self._evaluation_repository.create_rule_candidate_with_audit(
+            candidate, audit
+        )
+
     def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
         return self._evaluation_repository.list_rule_candidates(status)
 
@@ -1033,6 +1098,17 @@ class PostgresStore:
     ) -> dict[str, Any] | None:
         return self._evaluation_repository.transition_rule_candidate(
             candidate_id, expected_status, new_status
+        )
+
+    def transition_rule_candidate_with_audit(
+        self,
+        candidate_id: str,
+        expected_status: str,
+        new_status: str,
+        audit: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        return self._evaluation_repository.transition_rule_candidate_with_audit(
+            candidate_id, expected_status, new_status, audit
         )
 
     def delete_rule_candidate(self, candidate_id: str) -> bool:

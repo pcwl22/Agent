@@ -77,8 +77,7 @@ def test_production_accepts_hashed_credentials_without_legacy_key():
 
 
 def test_production_non_default_tenant_credentials_require_database():
-    # 无 DATABASE_URL 时落到本地 JSON store:所有租户共享同一目录、无 RLS、
-    # 无审计链。生产环境签发了非 default 租户凭证却不配 DB,直接拒绝启动。
+    # JSON store 无 RLS、审计链和跨进程一致性，生产环境一律拒绝使用。
     config = Settings(
         app_environment="production",
         app_api_key="",
@@ -86,11 +85,11 @@ def test_production_non_default_tenant_credentials_require_database():
         database_url="",
     )
 
-    with pytest.raises(RuntimeError, match="DATABASE_URL.*tenant-a"):
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
         config.validate_security()
 
 
-def test_production_default_tenant_only_still_runs_without_database():
+def test_production_default_tenant_also_requires_database():
     config = Settings(
         app_environment="production",
         app_api_key="",
@@ -98,7 +97,8 @@ def test_production_default_tenant_only_still_runs_without_database():
         database_url="",
     )
 
-    config.validate_security()
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        config.validate_security()
 
 
 @pytest.mark.parametrize(

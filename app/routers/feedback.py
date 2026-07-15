@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import evaluation
-from app.api_helpers import audit, list_stored_reports
+from app.api_helpers import audit, audit_record, list_stored_reports
 from app.auth import ActorContext, require_api_key, require_scopes
 from app.dependencies import get_tenant_store
 from app.routers.evaluation_support import (
@@ -27,6 +27,7 @@ from app.schemas import (
 from app.services import dlp
 from app.services import feedback as feedback_service
 from app.services.real_sample_labels import real_sample_label_fingerprint
+from app.postgres_store import AuditWriteError
 
 router = APIRouter()
 
@@ -141,18 +142,33 @@ def convert_rule_feedback_to_real_sample(
         ),
         created_at=created_at,
     )
-    if hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
-    else:
-        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
-    audit(
+    audit_entry = audit_record(
         "feedback.real_sample.convert",
         "rule_feedback",
         rule_id,
         {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
-        store=store,
         actor=actor_context,
     )
+    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    if callable(atomic_create):
+        try:
+            persisted = atomic_create(sample.model_dump(), audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        sample = RealSampleItem.model_validate(persisted)
+    elif hasattr(store, "create_real_sample"):
+        store.create_real_sample(sample.model_dump())
+    else:
+        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
+    if not callable(atomic_create):
+        audit(
+            "feedback.real_sample.convert",
+            "rule_feedback",
+            rule_id,
+            {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
+            store=store,
+            actor=actor_context,
+        )
     return sample
 
 
@@ -190,20 +206,35 @@ def convert_rule_feedback_to_candidate(
         created_by=actor_context.actor_id,
         created_at=datetime.now(timezone.utc).isoformat(),
     )
-    if hasattr(store, "create_rule_candidate"):
+    audit_entry = audit_record(
+        "feedback.rule_candidate.create",
+        "rule_feedback",
+        rule_id,
+        {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
+        actor=actor_context,
+    )
+    atomic_create = getattr(store, "create_rule_candidate_with_audit", None)
+    if callable(atomic_create):
+        try:
+            persisted = atomic_create(candidate.model_dump(), audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        candidate = RuleCandidateItem.model_validate(persisted)
+    elif hasattr(store, "create_rule_candidate"):
         store.create_rule_candidate(candidate.model_dump())
     else:
         evaluation.mutate_rule_candidates(
             lambda candidates: candidates.append(candidate.model_dump())
         )
-    audit(
-        "feedback.rule_candidate.create",
-        "rule_feedback",
-        rule_id,
-        {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
-        store=store,
-        actor=actor_context,
-    )
+    if not callable(atomic_create):
+        audit(
+            "feedback.rule_candidate.create",
+            "rule_feedback",
+            rule_id,
+            {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
+            store=store,
+            actor=actor_context,
+        )
     return candidate
 
 
@@ -255,13 +286,36 @@ def reject_rule_candidate(
     store: Any = Depends(get_tenant_store),
 ) -> RuleCandidateDecisionResult:
     """驳回规则候选,保留审计记录但不更新规则。"""
-    candidate = transition_candidate_or_http(candidate_id, "open", "rejected", store)
-    audit(
+    current = next(
+        (item for item in load_rule_candidates(store, status="all") if item.get("candidate_id") == candidate_id),
+        None,
+    )
+    if current is None:
+        raise HTTPException(status_code=404, detail="规则候选不存在")
+    audit_entry = audit_record(
         "feedback.rule_candidate.reject",
         "rule_candidate",
         candidate_id,
-        {"rule_id": candidate.rule_id, "action": candidate.action},
-        store=store,
+        {"rule_id": current.get("rule_id"), "action": current.get("action")},
         actor=actor_context,
     )
+    atomic_transition = getattr(store, "transition_rule_candidate_with_audit", None)
+    if callable(atomic_transition):
+        try:
+            persisted = atomic_transition(candidate_id, "open", "rejected", audit_entry)
+        except AuditWriteError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if persisted is None:
+            raise HTTPException(status_code=409, detail="规则候选状态已变化，请刷新后重试")
+        candidate = RuleCandidateItem.model_validate(persisted)
+    else:
+        candidate = transition_candidate_or_http(candidate_id, "open", "rejected", store)
+        audit(
+            "feedback.rule_candidate.reject",
+            "rule_candidate",
+            candidate_id,
+            {"rule_id": candidate.rule_id, "action": candidate.action},
+            store=store,
+            actor=actor_context,
+        )
     return RuleCandidateDecisionResult(candidate=candidate, message="已驳回规则候选")

@@ -195,3 +195,38 @@ def test_report_review_mutation_rolls_back_when_audit_append_fails(
         assert persisted.findings[0].review_status == ReviewStatus.PENDING
     finally:
         tenant_a.delete_report(report_id)
+
+
+def test_report_creation_rolls_back_when_audit_append_fails(
+    audit_tenant_stores,
+    monkeypatch,
+):
+    from app.models import ReviewReport
+    from app.postgres_store import AuditWriteError
+
+    _database_url, tenant_a, _tenant_b = audit_tenant_stores
+    report_id = f"rpt-create-audit-rollback-{uuid.uuid4().hex[:10]}"
+    monkeypatch.setattr(
+        tenant_a,
+        "_append_audit_with_cursor",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AuditWriteError("injected create audit failure")
+        ),
+    )
+
+    with pytest.raises(AuditWriteError, match="injected create"):
+        tenant_a.save_report_with_audit(
+            ReviewReport(
+                report_id=report_id,
+                contract_name="rollback.txt",
+                full_text="测试合同",
+            ),
+            {
+                "action": "report.create",
+                "resource_type": "report",
+                "resource_id": report_id,
+                "detail": {},
+            },
+        )
+
+    assert tenant_a.get_report(report_id) is None

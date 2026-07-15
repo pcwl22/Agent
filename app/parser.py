@@ -24,6 +24,10 @@ from app.models import Clause
 logger = get_logger(__name__)
 
 
+class ContractParseError(ValueError):
+    """Uploaded content cannot be parsed as its declared contract format."""
+
+
 # --------------------------------------------------------------------------- #
 # 文本抽取
 # --------------------------------------------------------------------------- #
@@ -32,14 +36,19 @@ def extract_text(file_path: str | Path) -> str:
     path = Path(file_path)
     suffix = path.suffix.lower()
 
-    if suffix == ".pdf":
-        text = _extract_pdf(path)
-    elif suffix == ".docx":
-        text = _extract_docx(path)
-    elif suffix in (".txt", ".md"):
-        text = _decode_text(path.read_bytes())
-    else:
-        raise ValueError(f"不支持的文件类型: {suffix}")
+    try:
+        if suffix == ".pdf":
+            text = _extract_pdf(path)
+        elif suffix == ".docx":
+            text = _extract_docx(path)
+        elif suffix in (".txt", ".md"):
+            text = _decode_text(path.read_bytes())
+        else:
+            raise ContractParseError(f"不支持的文件类型: {suffix}")
+    except ContractParseError:
+        raise
+    except Exception as exc:
+        raise ContractParseError(f"合同文件无法解析: {suffix}") from exc
 
     return _normalize(text)
 
@@ -48,25 +57,30 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
     """从字节流抽取(用于 API 上传场景,避免落盘)。"""
     suffix = Path(filename).suffix.lower()
 
-    if suffix == ".pdf":
-        import io
-        import pdfplumber
+    try:
+        if suffix == ".pdf":
+            import io
+            import pdfplumber
 
-        parts: list[str] = []
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for page in pdf.pages:
-                parts.append(page.extract_text() or "")
-        text = "\n".join(parts)
-    elif suffix == ".docx":
-        import io
-        import docx
+            parts: list[str] = []
+            with pdfplumber.open(io.BytesIO(data)) as pdf:
+                for page in pdf.pages:
+                    parts.append(page.extract_text() or "")
+            text = "\n".join(parts)
+        elif suffix == ".docx":
+            import io
+            import docx
 
-        document = docx.Document(io.BytesIO(data))
-        text = _docx_text(document)
-    elif suffix in (".txt", ".md"):
-        text = _decode_text(data)
-    else:
-        raise ValueError(f"不支持的文件类型: {suffix}")
+            document = docx.Document(io.BytesIO(data))
+            text = _docx_text(document)
+        elif suffix in (".txt", ".md"):
+            text = _decode_text(data)
+        else:
+            raise ContractParseError(f"不支持的文件类型: {suffix}")
+    except ContractParseError:
+        raise
+    except Exception as exc:
+        raise ContractParseError(f"合同文件无法解析: {suffix}") from exc
 
     return _normalize(text)
 
@@ -178,6 +192,8 @@ def split_clauses(full_text: str) -> list[Clause]:
             # 没识别到合同编号结构 → 按段落兜底
             clauses = _split_by_paragraph(full_text)
 
+    clauses = _enforce_clause_length(full_text, clauses)
+
     logger.info("条款切分完成: 共 %d 条", len(clauses))
     return clauses
 
@@ -254,26 +270,49 @@ def _split_by_paragraph(full_text: str) -> list[Clause]:
     return clauses
 
 
-_SENTENCE_CHUNK_RE = re.compile(r"[^。；;！!？?\n]*(?:[。；;！!？?\n]+|$)")
+_SENTENCE_CHUNK_BREAKS = "。；;！!？?\n"
 
 
 def _split_long_text(text: str) -> list[tuple[int, str]]:
-    """把超长文本按句子边界切成不超过 _MAX_CLAUSE_CHARS 的块。
-
-    返回 (块在 text 内的局部偏移, 块文本);单句超限时保持整句不截断,
-    保证偏移可精确映射回原文。
-    """
+    """Split text into hard-bounded chunks, preferring sentence boundaries."""
     chunks: list[tuple[int, str]] = []
-    chunk_start = 0
-    for match in _SENTENCE_CHUNK_RE.finditer(text):
-        if match.start() == match.end():
-            continue
-        if match.end() - chunk_start > _MAX_CLAUSE_CHARS and match.start() > chunk_start:
-            chunks.append((chunk_start, text[chunk_start:match.start()]))
-            chunk_start = match.start()
-    if chunk_start < len(text):
-        chunks.append((chunk_start, text[chunk_start:]))
+    start = 0
+    while len(text) - start > _MAX_CLAUSE_CHARS:
+        hard_end = start + _MAX_CLAUSE_CHARS
+        boundary = max(text.rfind(char, start, hard_end) for char in _SENTENCE_CHUNK_BREAKS)
+        end = boundary + 1 if boundary >= start else hard_end
+        chunks.append((start, text[start:end]))
+        start = end
+    if start < len(text):
+        chunks.append((start, text[start:]))
     return chunks
+
+
+def _enforce_clause_length(full_text: str, clauses: list[Clause]) -> list[Clause]:
+    """Apply the clause-size invariant after every structural split strategy."""
+    bounded: list[Clause] = []
+    for clause in clauses:
+        chunks = (
+            [(0, clause.text)]
+            if len(clause.text) <= _MAX_CLAUSE_CHARS
+            else _split_long_text(clause.text)
+        )
+        for local_start, chunk in chunks:
+            stripped = chunk.strip()
+            if not stripped:
+                continue
+            leading = len(chunk) - len(chunk.lstrip())
+            start = clause.char_start + local_start + leading
+            bounded.append(
+                _make_clause(
+                    len(bounded),
+                    stripped,
+                    full_text,
+                    start,
+                    start + len(stripped),
+                )
+            )
+    return bounded
 
 
 def _make_clause(

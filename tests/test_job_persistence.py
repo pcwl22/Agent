@@ -520,6 +520,49 @@ def test_run_review_job_masks_internal_failure_details(monkeypatch, tmp_path):
     assert "secret-provider-token" not in str(failed_audit.detail)
 
 
+def test_atomic_completion_audit_failure_requeues_job_immediately(monkeypatch, tmp_path):
+    from app.postgres_store import AuditWriteError
+    from app.routers.jobs import run_review_job
+
+    class AuditFailingStore(InMemoryStore):
+        def complete_job_with_report_and_audit(self, *_args, **_kwargs):
+            raise AuditWriteError("injected completion audit failure")
+
+    store = AuditFailingStore()
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+    payload_path = save_job_payload("job-audit-fail", "audit.txt", b"hello")
+    store.save_job(
+        ReviewJob(
+            job_id="job-audit-fail",
+            status=JobStatus.QUEUED,
+            filename="audit.txt",
+            payload_path=str(payload_path),
+        )
+    )
+
+    class SuccessfulAgent:
+        def review(self, *_args, **_kwargs):
+            return ReviewReport(
+                report_id="rpt-audit-fail",
+                contract_name="audit",
+                full_text="hello",
+            )
+
+    run_review_job(
+        "job-audit-fail",
+        None,
+        "audit.txt",
+        store=store,
+        agent=SuccessfulAgent(),
+    )
+
+    persisted = store.get_job("job-audit-fail")
+    assert persisted is not None
+    assert persisted.status == JobStatus.QUEUED
+    assert persisted.next_run_at is not None
+    assert store.get_report("rpt-audit-fail") is None
+
+
 def test_run_review_job_removes_report_when_final_owner_update_fails(monkeypatch, tmp_path):
     from app.routers.jobs import run_review_job
 

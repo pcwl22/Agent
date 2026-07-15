@@ -152,6 +152,96 @@ def test_postgres_rule_candidate_compare_and_set(store):
     assert rejected is None
 
 
+def test_postgres_rule_candidate_create_rolls_back_when_audit_fails(store, monkeypatch):
+    from app.postgres_store import AuditWriteError
+
+    candidate_id = "cand-postgres-audit-create-rollback"
+    store.delete_rule_candidate(candidate_id)
+    monkeypatch.setattr(
+        store._evaluation_repository,
+        "_append_audit",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AuditWriteError("injected candidate audit failure")
+        ),
+    )
+
+    with pytest.raises(AuditWriteError, match="injected candidate"):
+        store.create_rule_candidate_with_audit(
+            {
+                "candidate_id": candidate_id,
+                "rule_id": "R-ONE",
+                "title": "rollback",
+                "action": "promote",
+                "priority": "medium",
+                "recommendation": "rollback",
+                "examples": [],
+                "status": "open",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+            {
+                "action": "feedback.rule_candidate.create",
+                "resource_type": "rule_candidate",
+                "resource_id": candidate_id,
+                "detail": {},
+            },
+        )
+
+    assert all(
+        item["candidate_id"] != candidate_id
+        for item in store.list_rule_candidates("all")
+    )
+
+
+def test_postgres_rule_candidate_transition_rolls_back_when_audit_fails(
+    store, monkeypatch
+):
+    from app.postgres_store import AuditWriteError
+
+    candidate_id = "cand-postgres-audit-transition-rollback"
+    store.delete_rule_candidate(candidate_id)
+    store.create_rule_candidate(
+        {
+            "candidate_id": candidate_id,
+            "rule_id": "R-ONE",
+            "title": "rollback",
+            "action": "promote",
+            "priority": "medium",
+            "recommendation": "rollback",
+            "examples": [],
+            "status": "open",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+    monkeypatch.setattr(
+        store._evaluation_repository,
+        "_append_audit",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AuditWriteError("injected transition audit failure")
+        ),
+    )
+
+    with pytest.raises(AuditWriteError, match="injected transition"):
+        store.transition_rule_candidate_with_audit(
+            candidate_id,
+            "open",
+            "rejected",
+            {
+                "action": "feedback.rule_candidate.reject",
+                "resource_type": "rule_candidate",
+                "resource_id": candidate_id,
+                "detail": {},
+            },
+        )
+
+    persisted = next(
+        item
+        for item in store.list_rule_candidates("all")
+        if item["candidate_id"] == candidate_id
+    )
+    assert persisted["status"] == "open"
+    store.delete_rule_candidate(candidate_id)
+
+
 def test_postgres_evaluation_run_trend_and_reset(store):
     store.reset_evaluation_runs()
     store.record_evaluation_run(

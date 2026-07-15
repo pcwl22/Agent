@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
@@ -22,6 +22,7 @@ from app.schemas import (
 )
 from app.services import reports as report_service
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
+from app.postgres_store import AuditWriteError
 from app.upload_utils import read_contract_upload
 
 logger = get_logger("api")
@@ -34,9 +35,13 @@ router = APIRouter(
 
 
 @router.get("/reports", response_model=list[ReportListItem])
-def list_reports(store: Any = Depends(get_tenant_store)) -> list[ReportListItem]:
+def list_reports(
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    store: Any = Depends(get_tenant_store),
+) -> list[ReportListItem]:
     """列出已持久化的审查报告。"""
-    return report_service.list_reports(store)
+    return report_service.list_reports(store, limit=limit, offset=offset)
 
 
 @router.post("/review", response_model=ReviewReport)
@@ -67,6 +72,8 @@ async def review(
     except ValueError as exc:
         logger.info("合同解析失败: %s", type(exc).__name__)
         raise HTTPException(status_code=400, detail="合同文件无法解析，请检查文件内容") from exc
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as e:  # noqa: BLE001
         logger.exception("审查失败")
         raise HTTPException(status_code=500, detail="审查失败，请稍后重试") from e

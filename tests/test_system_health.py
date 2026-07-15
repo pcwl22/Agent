@@ -24,7 +24,7 @@ def test_liveness_is_independent_from_database_and_rule_state():
     assert liveness().model_dump() == {"status": "ok"}
 
 
-def test_readiness_prefers_authenticated_tenants_over_default_worker(monkeypatch):
+def test_readiness_checks_union_of_authenticated_and_worker_tenants(monkeypatch):
     from app.routers.system import _readiness_tenant_ids
 
     credential = {
@@ -38,9 +38,9 @@ def test_readiness_prefers_authenticated_tenants_over_default_worker(monkeypatch
         "revoked": False,
     }
     monkeypatch.setattr(settings, "app_api_credentials_json", json.dumps([credential]))
-    monkeypatch.setattr(settings, "worker_tenant_ids", "default")
+    monkeypatch.setattr(settings, "worker_tenant_ids", "default,tenant-a,tenant-worker")
 
-    assert _readiness_tenant_ids() == ["tenant-a"]
+    assert _readiness_tenant_ids() == ["default", "tenant-a", "tenant-worker"]
 
 
 def test_health_and_security_report_hashed_multi_credential_auth(monkeypatch, inmemory_store):

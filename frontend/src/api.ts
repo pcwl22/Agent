@@ -179,8 +179,11 @@ export class ApiClient {
     return this.request("/auth/me", { signal });
   }
 
-  listReports(): Promise<ReportListItem[]> {
-    return this.request("/reports");
+  listReports(limit?: number, offset?: number): Promise<ReportListItem[]> {
+    const query = limit === undefined
+      ? ""
+      : `?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset ?? 0)}`;
+    return this.request(`/reports${query}`);
   }
 
   getReport(reportId: string): Promise<ReviewReport> {
