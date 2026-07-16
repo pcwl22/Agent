@@ -100,10 +100,16 @@ def test_canary_tables_force_rls_and_runtime_role_has_least_privilege(root_store
             )
             assert cur.fetchone()[0] is True
             cur.execute(
-                "SELECT has_table_privilege(" 
+                "SELECT has_table_privilege("
                 "'contract_agent_runtime', 'deployments', 'DELETE')"
             )
             assert cur.fetchone()[0] is False
+            cur.execute(
+                "SELECT has_function_privilege("
+                "'contract_agent_runtime', "
+                "'delete_iteration_canary_records(text)', 'EXECUTE')"
+            )
+            assert cur.fetchone()[0] is True
             cur.execute(
                 "SELECT has_table_privilege(" 
                 "'contract_agent_runtime', 'shadow_observations', 'SELECT,INSERT')"

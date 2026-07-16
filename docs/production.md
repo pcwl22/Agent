@@ -301,6 +301,8 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 
 规则候选不能通过旧的 accept 入口直接修改生产 runtime。候选必须先创建 iteration，在隔离 RuleEngine 快照中完成基线/候选对比和质量门禁；门禁只使用完成独立验证的真实 validation/holdout 样本，合成样本只用于独立 smoke 回归且不计入 `min_cases`。每条真实样本携带中立、甲方或乙方审查视角，评估会把该视角传给规则引擎。manual 模式通过后由审批接口晋级，shadow 模式只记录评估结果。自主循环默认使用 shadow，只有显式设置 `ITERATION_AUTO_PROMOTE_ENABLED=true` 时才允许请求 auto 模式。auto 只自动完成候选生成和隔离评估，仍须由不同于提议者的审批主体对匹配的 artifact 摘要审批后才能晋级。
 
+删除终态迭代运行记录时，应用通过 `delete_iteration_canary_records(text)` 安全函数按当前 `app.tenant_id` 清理关联 deployment 和 shadow observation。该函数使用固定 `search_path` 并只向 `contract_agent_runtime` 授予 EXECUTE；runtime 角色不持有两张 canary 表的 DELETE 权限。该权限契约由 migration `20260716_0010` 和 PostgreSQL 集成测试共同保护。
+
 ## 5. 持久化
 
 报告、异步任务和审计日志写入 PostgreSQL。`reports.payload` 使用 JSONB 保存完整 `ReviewReport`，并记录源文件哈希、解析器版本、规则版本、模型与提示词版本，便于复现审查结果。

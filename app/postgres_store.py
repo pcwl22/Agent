@@ -1817,16 +1817,7 @@ class PostgresStore:
                 status = str(row[1])
                 if status in {"pending", "evaluating"}:
                     raise ValueError("运行中的迭代不能删除")
-                cur.execute(
-                    """
-                    DELETE FROM shadow_observations
-                    WHERE deployment_id IN (
-                        SELECT deployment_id FROM deployments WHERE iteration_id = %s
-                    )
-                    """,
-                    (iteration_id,),
-                )
-                cur.execute("DELETE FROM deployments WHERE iteration_id = %s", (iteration_id,))
+                cur.execute("SELECT delete_iteration_canary_records(%s)", (iteration_id,))
                 cur.execute("DELETE FROM iteration_approvals WHERE iteration_id = %s", (iteration_id,))
                 cur.execute("DELETE FROM iteration_events WHERE iteration_id = %s", (iteration_id,))
                 cur.execute(

@@ -99,6 +99,29 @@ def test_alembic_upgrade_records_current_revision():
             assert cur.fetchone()[0] == SCHEMA_REVISION
 
 
+def test_runtime_role_uses_controlled_function_for_terminal_canary_cleanup():
+    from alembic import command
+    from alembic.config import Config
+    import psycopg
+
+    database_url = _database_url()
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(config, "head")
+
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT has_table_privilege("
+                "'contract_agent_runtime', 'deployments', 'DELETE'), "
+                "has_table_privilege("
+                "'contract_agent_runtime', 'shadow_observations', 'DELETE'), "
+                "has_function_privilege("
+                "'contract_agent_runtime', 'delete_iteration_canary_records(text)', 'EXECUTE')"
+            )
+            assert cur.fetchone() == (False, False, True)
+
+
 def test_rule_runtime_scope_is_unique_per_tenant():
     from alembic import command
     from alembic.config import Config

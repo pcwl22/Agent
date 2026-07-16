@@ -140,8 +140,9 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 4. 同条款规则发现与 LLM 发现只在标题主题集合一致时聚合，detail 中偶然提及多个主题不能再触发粗粒度去重。
 5. 旧 API key 比较统一使用 UTF-8 SHA-256 摘要，非 ASCII 输入返回 401；重试退避的最终 jitter 结果再次受 `max_seconds` 封顶。
 6. 退出登录清理任务状态并停止轮询；规则测试请求具备 busy、错误提示和失败结果清理状态。
+7. 终态迭代删除通过租户约束的 `SECURITY DEFINER` 函数清理 canary 关联记录；runtime 角色只获得函数执行权，不获得 `deployments` 或 `shadow_observations` 的表级 DELETE 权限。
 
-回归证据：后端定向测试 `126 passed, 2 skipped`；前端 Vitest `74 passed`；前端生产构建成功；Playwright 导航与交互测试 `16 passed`。随后执行 Python 全量回归 `544 passed, 64 skipped`，并完成 Docker backend、worker、frontend 重建及 `/health/ready` 检查。跳过项主要是未配置独立 `TEST_DATABASE_URL` 的 PostgreSQL 集成测试。
+回归证据：后端定向测试 `126 passed, 2 skipped`；前端 Vitest `74 passed`；前端生产构建成功；Playwright 导航与交互测试 `16 passed`。随后连接隔离 PostgreSQL 测试库执行 Python 全量回归 `609 passed`，并完成 Docker backend、worker、frontend 重建及 `/health/ready` 检查。
 
 ## 已知架构限制
 

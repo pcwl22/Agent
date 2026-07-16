@@ -329,10 +329,10 @@ docker compose config --quiet
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-本轮修复后已验证：Python 全量回归 `544 passed, 64 skipped`，前端 Vitest `74 passed`，
+本轮修复后已验证：连接隔离 PostgreSQL 测试库的 Python 全量回归 `609 passed`，前端 Vitest `74 passed`，
 Playwright 导航与交互回归 `16 passed`，前端生产构建、Python 编译和 `git diff --check`
 均通过。Docker backend、worker、frontend 已重建并运行，`GET /health/ready` 返回 `status=ok`；
-跳过项主要是未配置独立 `TEST_DATABASE_URL` 的 PostgreSQL 集成测试。
+数据库迁移 head 为 `20260716_0010`；runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 

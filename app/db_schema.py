@@ -1,3 +1,3 @@
 """Database schema revision shared by startup validation and migrations."""
 
-SCHEMA_REVISION = "20260710_0009"
+SCHEMA_REVISION = "20260716_0010"
