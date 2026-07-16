@@ -8,8 +8,9 @@
 
 ```bash
 DEEPSEEK_API_KEY=sk-...
-DATABASE_URL=postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent
 APP_ENVIRONMENT=production
+APP_USERS_JSON=[{"username":"contract-admin","actor_id":"contract-admin","tenant_id":"tenant-a","roles":["system_admin"],"scopes":["*"],"password_hash":"pbkdf2_sha256:600000:<salt>:<digest>","enabled":true}]
+APP_SESSION_SECRET_FILE=/run/secrets/contract-agent/session-secret.txt
 APP_API_CREDENTIALS_JSON=[{"credential_id":"automation-prod","actor_id":"automation-1","tenant_id":"tenant-a","roles":["automation"],"scopes":["iteration:evaluate"],"key_sha256":"<64-character-sha256-hex>","expires_at":"2027-01-01T00:00:00Z","revoked":false}]
 CORS_ALLOW_ORIGINS=https://review.example.com
 TRUSTED_HOSTS=api.review.example.com
@@ -19,10 +20,22 @@ JOB_RUN_INLINE=false
 WORKER_TENANT_IDS=tenant-a
 ```
 
-`APP_API_KEY` 是旧版单一管理员 Key，仅用于兼容。新部署应使用
-`APP_API_CREDENTIALS_JSON` 配置企业多凭证；其中只能保存 SHA-256 摘要和身份元数据，
-禁止保存明文 Key。两种配置都为空时仅开发环境关闭鉴权；`APP_ENVIRONMENT=production`
+操作员账号使用 `APP_USERS_JSON` 和 `APP_SESSION_SECRET_FILE`；其中只保存 PBKDF2 密码摘要和身份元数据。
+`APP_API_KEY` 是旧版单一管理员 Key，仅用于兼容，`APP_API_CREDENTIALS_JSON` 仅供受控自动化客户端。
+所有配置均禁止保存明文密码或 Key。认证配置都为空时仅开发环境关闭鉴权；`APP_ENVIRONMENT=production`
 必须至少配置一种认证方式，且 CORS 禁止使用通配符 `*`。配置不安全会在应用启动时直接失败。
+
+本机 Compose 试用可在复制 `.env.example` 后执行：
+
+```powershell
+python -m scripts.bootstrap_local_users
+docker compose up --build
+```
+
+脚本为 localhost 创建管理员、规则提议者和审批者登录账号；已有 `APP_API_CREDENTIALS_JSON` 时复用其中的身份元数据。PBKDF2 密码摘要写入 `.env`，明文密码分别写入
+gitignored 的 `data/secrets/users/*.password.txt`，会话签名密钥写入 `data/secrets/session-secret.txt`。
+前端操作员在“系统设置”使用用户名密码登录。轮换使用 `python -m scripts.bootstrap_local_users --rotate`，
+随后必须重建或强制重建 backend、worker 和 frontend；不得把明文文件写入镜像、仓库、日志或部署配置。
 
 可在 PowerShell 7 中生成随机 Key 及其摘要。只把第一行 Key 交付给凭证持有人，并把第二行
 摘要写入配置或密钥管理系统；不要把 Key 写入仓库、镜像或环境配置：
@@ -38,21 +51,25 @@ $sha256
 `key_sha256`。`expires_at` 可为 `null`，否则必须是带时区的 ISO 8601 时间；`revoked=true`
 会立即拒绝该凭证。撤销、过期和未知 Key 均返回 HTTP 401，不向客户端泄露具体原因。
 
-生产环境推荐 `JOB_RUN_INLINE=false`，使 API 只负责持久化入队，长任务交给独立 worker。`MAX_UPLOAD_MB` 是压缩文件本身的上传上限。
+生产环境强制 `JOB_RUN_INLINE=false`，使 API 只负责持久化入队，长任务交给独立 worker。Compose 通过一次性 `migrate` 服务持有 owner 凭证，并为 API/worker 生成受限 runtime 登录账号；应用进程不会接收 owner URL。租户检查与普通连接共用 `contract_agent_runtime` 角色探测：生产环境缺少该角色时 fail-closed，非生产环境才允许明确降级。
 
-上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，且解压总体积不能超过保护上限；包含 NUL 字节的 TXT 会作为明显二进制内容拒绝。扩展名不能替代内容校验。
+上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，并在 parser 打开 XML 前校验条目数、解压总体积和压缩比；包含 NUL 字节的 TXT 会作为明显二进制内容拒绝。扩展名不能替代内容校验，评估和脚本直接调用 parser 时也受同一 DOCX 安全边界保护。
 
 ## 2. 启动 PostgreSQL
 
 ```powershell
 docker compose up -d postgres
-$env:DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
+$env:MIGRATION_DATABASE_URL="postgresql://contract_agent:<owner-password>@127.0.0.1:5432/contract_agent"
+$env:DATABASE_URL=$env:MIGRATION_DATABASE_URL
 python -m alembic upgrade head
+python -m scripts.runtime_database provision
+$env:DATABASE_URL="postgresql://contract_agent_app:<runtime-password>@127.0.0.1:5432/contract_agent"
 python scripts/provision_tenant.py --tenant-id tenant-a --display-name "Tenant A"
 ```
 
 Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` 或 secret 管理器提供
-`POSTGRES_PASSWORD`（URL 中使用时应为 URL-safe 值）。PostgreSQL、后端和前端的宿主机
+`POSTGRES_PASSWORD`。`POSTGRES_RUNTIME_USER` 默认是 `contract_agent_app`，随机密码保存在
+`contract_agent_data` volume，不写入 `.env`。PostgreSQL、后端和前端的宿主机
 端口默认分别通过 `POSTGRES_HOST_BIND`、`BACKEND_HOST_BIND`、`FRONTEND_HOST_BIND` 绑定
 `127.0.0.1`。需要经反向代理对外服务时应显式配置监听地址、认证和可信 Host；生产网络不
 需要宿主机直连数据库时，应在生产 Compose override 中移除 `postgres.ports`。
@@ -61,7 +78,9 @@ Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` �
 `scripts/provision_tenant.py` 幂等预置租户；未知租户凭证访问业务接口会得到 HTTP 503，
 不会在首次审查时隐式创建租户或落成外键错误。
 
-本项目使用 psycopg_pool 连接 PostgreSQL，数据库结构由 Alembic 管理。应用启动时只校验 revision，不再自动创建或修改表：
+本项目使用 psycopg_pool 连接 PostgreSQL，数据库结构由 Alembic 管理。`MIGRATION_DATABASE_URL`
+只供迁移 owner 使用；应用和 worker 必须使用 `contract_agent_app` 等受限 runtime 登录账号。
+应用启动时只校验 revision，不再自动创建或修改表：
 
 - `reports`
 - `review_jobs`
@@ -89,7 +108,7 @@ $env:RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE="E:\Agent\data\secrets\rules-prod-pr
 $env:RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE="E:\Agent\data\secrets\rules-prod-public.pem"
 $env:DATABASE_POOL_MIN_SIZE="1"
 $env:DATABASE_POOL_MAX_SIZE="10"
-python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
+python -m uvicorn app.api:app --host 127.0.0.1 --port 18081
 ```
 
 生产规则晋级和回滚采用 Ed25519 artifact 签名。可使用 raw key Base64，也可使用 PEM 文件；
@@ -124,8 +143,8 @@ version，运行时会按 fail-closed 契约拒绝该版本。
 python -m app.worker
 ```
 
-Docker Compose 模式使用 `docker compose --profile worker up --build` 启动独立 worker，并设置
-`JOB_RUN_INLINE=false`。API 与 worker 共享 `contract_agent_data` volume 中的任务载荷。Compose
+Docker Compose 模式使用 `docker compose up --build` 默认启动独立 worker，并设置
+`JOB_RUN_INLINE=false`。`volume-init` 只负责初始化共享卷权限，`migrate` 执行迁移并配置受限数据库账号，完成后 API 与 worker 才启动。API 与 worker 共享 `contract_agent_data` volume 中的任务载荷。Compose
 直接支持 Base64 签名密钥；PEM 文件从 `data/secrets` 只读挂载，通过
 `COMPOSE_RULE_ARTIFACT_SIGNING_*_KEY_FILE` 配置容器内路径。
 
@@ -139,7 +158,7 @@ python -m app.worker --once --limit 10
 python -m app.worker --poll-seconds 2
 ```
 
-API 和 worker 必须使用相同的 `DATABASE_URL`，并能访问相同的
+非 Compose 部署中，API 和 worker 必须使用相同的受限 `DATABASE_URL`，并能访问相同的
 `REPORT_STORE_DIR/job_payloads/<tenant_id>`。新任务载荷按租户分目录存放，worker 仍可读取
 升级前直接位于 `job_payloads` 下的旧路径。如果部署在不同主机，应把该目录放在受控的
 共享持久化存储，或在后续版本中改用对象存储。多租户 worker 必须使用 PostgreSQL；本地
@@ -152,11 +171,11 @@ cd frontend
 npm run dev
 ```
 
-如果端口 `8000/8010` 被 Windows 端口策略拒绝，使用 `18080`。
+如果端口 `8000/8010` 被 Windows 端口策略拒绝，使用 `18081`。
 
 Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，Vue 是唯一维护的前端。
 
-前端默认通过同源 `/api` 访问后端：开发服务器由 Vite 转发到 `127.0.0.1:18080`，Docker 前端由 Nginx 转发到 Compose 内部的 `backend:18080`。API 地址和审查视角保存在 `localStorage`，但 API Key 只保存在 `sessionStorage`。关闭当前标签页后 API Key 失效；应用启动和保存设置时都会清除旧版本可能遗留在 `localStorage` 的 API Key。该机制降低长期明文残留风险，但不能替代 HTTPS、短期凭证和服务端权限控制。
+前端默认通过同源 `/api` 访问后端：开发服务器由 Vite 转发到 `127.0.0.1:18081`（可用 `VITE_BACKEND_PROXY_TARGET` 覆盖），Docker 前端由 Nginx 转发到 Compose 内部的 `backend:18080`。API 地址和审查视角保存在 `localStorage`，登录会话由 HttpOnly Cookie 管理，前端 JavaScript 不读取会话签名。登录有效期由 `APP_SESSION_TTL_SECONDS` 控制；退出登录会删除 Cookie。该机制不能替代 HTTPS、短期凭证和服务端权限控制。
 
 前端导航遵循以下一致性约定：
 
@@ -168,7 +187,20 @@ Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，
 
 ## 4. 权限体系
 
-启用 `APP_API_CREDENTIALS_JSON` 或旧版 `APP_API_KEY` 后，客户端必须提供任一方式：
+前端操作员通过用户登录建立会话：
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{"username":"contract-maker","password":"<plaintext-known-only-to-user>"}
+```
+
+成功后服务端设置 HttpOnly、SameSite=Lax 会话 Cookie。浏览器后续请求自动携带 Cookie，
+退出调用 `POST /auth/logout`。用户状态、角色、scope 和租户来自 `APP_USERS_JSON`，密码仅保存
+PBKDF2 摘要；会话由 `APP_SESSION_SECRET_FILE` 中的 HMAC 密钥签名。
+
+受控自动化客户端仍可使用 `APP_API_CREDENTIALS_JSON` 或旧版 `APP_API_KEY`：
 
 ```http
 X-API-Key: credential-plaintext-known-only-to-the-caller
@@ -179,7 +211,7 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 `actor_id`、`tenant_id`、`credential_id`、角色和 scope。旧 `APP_API_KEY` 仍映射为
 `legacy-api-key` 的 `system_admin`，便于滚动迁移；迁移完成后应移除旧配置。
 
-客户端认证后应先调用 `GET /auth/me`。响应中的 `capabilities` 是后端按角色与 scope
+用户登录或自动化客户端认证后应先调用 `GET /auth/me`。响应中的 `capabilities` 是后端按角色与 scope
 共同计算的权威前端能力清单，不包含 Key 或 `key_sha256`。前端可据此隐藏治理按钮，但每个
 写接口仍会独立执行服务端授权。
 
@@ -275,7 +307,7 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 
 未设置 `DATABASE_URL` 时，API 会降级使用本地 JSON store，适合临时演示；生产部署建议设置 PostgreSQL。
 
-异步任务通过原子 claim、所有权检查和租约控制执行权。PostgreSQL 路径在同一事务中写入报告并完成任务，事务失败时两者同时回滚。可重试异常按指数退避重新排队，达到 JOB_MAX_ATTEMPTS 后进入 dead_letter；POST /review-jobs/{job_id}/retry 可在载荷仍存在时增加重试预算并重新入队，DELETE /review-jobs/{job_id} 可显式删除死信任务及其载荷。worker 按 `JOB_DEAD_LETTER_RETENTION_DAYS`（默认 30 天）自动清理过期死信及载荷。不可重试失败进入 failed 并清理载荷。
+异步任务通过原子 claim、所有权检查和租约控制执行权。PostgreSQL 路径在同一事务中写入报告并完成任务，事务失败时两者同时回滚。可重试异常按指数退避重新排队，最终 jitter 结果仍受 `JOB_RETRY_MAX_SECONDS` 封顶，达到 JOB_MAX_ATTEMPTS 后进入 dead_letter；POST /review-jobs/{job_id}/retry 可在载荷仍存在时增加重试预算并重新入队，DELETE /review-jobs/{job_id} 可显式删除死信任务及其载荷。worker 按 `JOB_DEAD_LETTER_RETENTION_DAYS`（默认 30 天）自动清理过期死信及载荷，PostgreSQL 删除与 `job.retention_purged` 审计在同一事务中完成。不可重试失败进入 failed 并清理载荷。
 
 POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/参数返回原任务；相同键用于不同请求返回 HTTP 409。前端会在同一文件提交和网络重试之间复用该键。
 
@@ -364,9 +396,10 @@ python -m pytest -q tests/test_iteration_service.py tests/test_postgres_iteratio
 - PostgreSQL 报告持久化
 - API 从 PostgreSQL 恢复报告
 - 异步审查任务 claim、heartbeat、所有权保护和独立 worker
-- 上传大小、文件签名和 DOCX 解压体积校验
+- 上传大小、文件签名和 parser 层 DOCX 条目/解压体积/压缩比校验
 - 报告 schema 1.3、执行完整性、条款修改历史和 revision 冲突
 - 前端统一错误、超时/取消、后台任务轮询和 sessionStorage 密钥存储
+- 前端退出登录停止任务轮询、规则测试失败提示和后台任务状态清理
 - 前端菜单导航策略、迟到异步错误隔离和报告归档进入自动刷新
 - 真实样本规则搜索、默认折叠和空结果展示
 - 审计日志

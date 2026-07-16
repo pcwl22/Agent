@@ -114,8 +114,20 @@ class PostgresStore:
             raise TenantNotProvisionedError("当前凭证所属租户尚未初始化")
         if self._pool is None:
             raise RuntimeError("PostgresStore is closed")
+        owner = self._pool_owner or self
         with self._pool.connection() as conn:
             with conn.cursor() as cur:
+                if self._runtime_role_available(cur, owner):
+                    cur.execute(
+                        "SELECT set_config('role', 'contract_agent_runtime', true), "
+                        "set_config('app.tenant_id', %s, true)",
+                        (normalized,),
+                    )
+                else:
+                    cur.execute(
+                        "SELECT set_config('app.tenant_id', %s, true)",
+                        (normalized,),
+                    )
                 cur.execute(
                     "SELECT EXISTS ("
                     "SELECT 1 FROM tenants WHERE tenant_id = %s AND status = 'active'"
@@ -126,6 +138,31 @@ class PostgresStore:
         if not row or not row[0]:
             raise TenantNotProvisionedError("当前凭证所属租户不存在或未启用")
 
+    @staticmethod
+    def _runtime_role_available(cur: Any, owner: Any) -> bool:
+        """Probe and enforce the runtime role policy for all connection paths."""
+        role_exists = owner._runtime_role_exists
+        if role_exists is None:
+            cur.execute(
+                "SELECT EXISTS ("
+                "SELECT 1 FROM pg_roles "
+                "WHERE rolname = 'contract_agent_runtime'"
+                ")"
+            )
+            runtime_role = cur.fetchone()
+            role_exists = bool(runtime_role and runtime_role[0])
+            owner._runtime_role_exists = role_exists
+            if not role_exists:
+                logger.warning(
+                    "contract_agent_runtime 角色不存在,连接将以登录用户执行,RLS 可能不生效"
+                )
+        if not role_exists and settings.is_production:
+            raise RuntimeError(
+                "生产环境要求 contract_agent_runtime 角色存在(RLS 强制);"
+                "请先执行 alembic upgrade head"
+            )
+        return role_exists
+
     @contextmanager
     def _connect(self):
         if self._pool is None:
@@ -133,27 +170,7 @@ class PostgresStore:
         owner = self._pool_owner or self
         with self._pool.connection() as conn:
             with conn.cursor() as cur:
-                role_exists = owner._runtime_role_exists
-                if role_exists is None:
-                    cur.execute(
-                        "SELECT EXISTS ("
-                        "SELECT 1 FROM pg_roles "
-                        "WHERE rolname = 'contract_agent_runtime'"
-                        ")"
-                    )
-                    runtime_role = cur.fetchone()
-                    role_exists = bool(runtime_role and runtime_role[0])
-                    owner._runtime_role_exists = role_exists
-                    if not role_exists:
-                        logger.warning(
-                            "contract_agent_runtime 角色不存在,连接将以登录用户执行,RLS 可能不生效"
-                        )
-                if not role_exists and settings.is_production:
-                    # fail-closed:生产环境绝不允许静默绕过 RLS 运行
-                    raise RuntimeError(
-                        "生产环境要求 contract_agent_runtime 角色存在(RLS 强制);"
-                        "请先执行 alembic upgrade head"
-                    )
+                role_exists = self._runtime_role_available(cur, owner)
                 if role_exists:
                     # set_config('role', ...) 等价 SET LOCAL ROLE;与租户上下文合并为单次往返
                     cur.execute(
@@ -627,6 +644,30 @@ class PostgresStore:
                     (before,),
                 )
                 return [(str(row[0]), row[1]) for row in cur.fetchall()]
+
+    def purge_expired_dead_letter_jobs_with_audit(
+        self,
+        before: datetime,
+        audit_template: dict[str, Any],
+    ) -> list[tuple[str, str | None]]:
+        """Delete expired dead letters and append each audit in one transaction."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    DELETE FROM review_jobs
+                    WHERE status = 'dead_letter'
+                      AND COALESCE(dead_lettered_at, updated_at) < %s
+                    RETURNING job_id, payload_path
+                    """,
+                    (before,),
+                )
+                rows = [(str(row[0]), row[1]) for row in cur.fetchall()]
+                for job_id, _payload_path in rows:
+                    audit = dict(audit_template)
+                    audit["resource_id"] = job_id
+                    self._append_audit_record_with_cursor(cur, audit)
+                return rows
 
     def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
         sql = """
@@ -1304,6 +1345,38 @@ class PostgresStore:
                 row = cur.fetchone()
         return _maybe_json(row[0]) if row else None
 
+    @staticmethod
+    def _insert_rule_version_idempotently(
+        cur: Any,
+        version: dict[str, Any],
+    ) -> None:
+        """Insert once; an existing ID is valid only for identical payload content."""
+        version_id = str(version["version_id"])
+        cur.execute(
+            """
+            INSERT INTO rule_versions (
+                version_id, payload, created_at, parent_version_id
+            ) VALUES (%s, %s::jsonb, %s, %s)
+            ON CONFLICT (version_id) DO NOTHING
+            RETURNING version_id
+            """,
+            (
+                version_id,
+                _json(version),
+                version["created_at"],
+                version.get("parent_version_id"),
+            ),
+        )
+        if cur.fetchone() is not None:
+            return
+        cur.execute(
+            "SELECT payload FROM rule_versions WHERE version_id = %s",
+            (version_id,),
+        )
+        existing = cur.fetchone()
+        if existing is None or _canonical_json(_maybe_json(existing[0])) != _canonical_json(version):
+            raise _RuleStateConflict()
+
     def list_rule_version_records(self) -> list[dict[str, Any]]:
         active = self.get_rule_runtime_state()
         active_version_id = active.get("active_version_id") if active else None
@@ -1716,6 +1789,63 @@ class PostgresStore:
                 )
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
+
+    def delete_iteration_run(
+        self,
+        iteration_id: str,
+        *,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Delete a terminal iteration and its dependent control-plane records."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT payload, status
+                    FROM iteration_runs
+                    WHERE iteration_id = %s
+                    FOR UPDATE
+                    """,
+                    (iteration_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                payload = _maybe_json(row[0])
+                status = str(row[1])
+                if status in {"pending", "evaluating"}:
+                    raise ValueError("运行中的迭代不能删除")
+                cur.execute(
+                    """
+                    DELETE FROM shadow_observations
+                    WHERE deployment_id IN (
+                        SELECT deployment_id FROM deployments WHERE iteration_id = %s
+                    )
+                    """,
+                    (iteration_id,),
+                )
+                cur.execute("DELETE FROM deployments WHERE iteration_id = %s", (iteration_id,))
+                cur.execute("DELETE FROM iteration_approvals WHERE iteration_id = %s", (iteration_id,))
+                cur.execute("DELETE FROM iteration_events WHERE iteration_id = %s", (iteration_id,))
+                cur.execute(
+                    "DELETE FROM iteration_runs WHERE iteration_id = %s RETURNING payload",
+                    (iteration_id,),
+                )
+                deleted = cur.fetchone()
+                if deleted is None:
+                    return payload
+                self._append_audit_with_cursor(
+                    cur,
+                    "iteration.delete",
+                    "iteration",
+                    iteration_id,
+                    audit_detail or {},
+                    actor_id=actor_id,
+                    credential_id=credential_id,
+                )
+                return _maybe_json(deleted[0])
 
     def update_iteration_run_if_status(
         self,
@@ -2223,19 +2353,7 @@ class PostgresStore:
                     candidate_row = cur.fetchone()
                     if candidate_row is None:
                         raise _RuleStateConflict()
-                    cur.execute(
-                        """
-                        INSERT INTO rule_versions (
-                            version_id, payload, created_at, parent_version_id
-                        ) VALUES (%s, %s::jsonb, %s, %s)
-                        """,
-                        (
-                            version_id,
-                            _json(version),
-                            version["created_at"],
-                            version.get("parent_version_id"),
-                        ),
-                    )
+                    self._insert_rule_version_idempotently(cur, version)
                     if expected_revision == 0:
                         cur.execute(
                             """
@@ -2401,19 +2519,7 @@ class PostgresStore:
                     ):
                         raise _RuleStateConflict()
                     artifact_identity = verify_rule_version_artifact(version, snapshot)
-                    cur.execute(
-                        """
-                        INSERT INTO rule_versions (
-                            version_id, payload, created_at, parent_version_id
-                        ) VALUES (%s, %s::jsonb, %s, %s)
-                        """,
-                        (
-                            version_id,
-                            _json(version),
-                            version["created_at"],
-                            version.get("parent_version_id"),
-                        ),
-                    )
+                    self._insert_rule_version_idempotently(cur, version)
                     cur.execute(
                         """
                         UPDATE rule_runtime_state

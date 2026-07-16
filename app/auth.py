@@ -1,20 +1,29 @@
-"""API-key authentication and provider-neutral enterprise identity helpers.
+"""Session and API-key authentication with provider-neutral identity helpers.
 
-Local development can leave both authentication settings empty. Production
-uses hashed multi-credential metadata, the legacy single key, or both during a
-rolling migration.
+Local development can leave authentication settings empty. Browser operators
+use signed login sessions; hashed API credentials remain available for
+controlled automation clients during migration.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
+import json
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Callable
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException
 
-from app.config import settings
+from app.config import UserAccount, settings
+
+_PASSWORD_ITERATIONS = 600_000
+_SESSION_COOKIE = "contract_agent_session"
+_DUMMY_PASSWORD_HASH = "pbkdf2_sha256:600000:ZHVtbXktc2FsdA:ZHVtbXktZGlnZXN0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +46,111 @@ class ActorContext:
             object.__setattr__(self, "credential_id", f"{self.auth_method}:{self.actor_id}")
 
 
+def build_password_hash(password: str, *, salt: bytes | None = None) -> str:
+    if not password:
+        raise ValueError("password must not be empty")
+    salt_bytes = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt_bytes, _PASSWORD_ITERATIONS
+    )
+    return "pbkdf2_sha256:{}:{}:{}".format(
+        _PASSWORD_ITERATIONS,
+        _b64(salt_bytes),
+        _b64(digest),
+    )
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    try:
+        scheme, iterations, salt, expected = password_hash.split(":", 3)
+        if scheme != "pbkdf2_sha256":
+            return False
+        actual = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), _unb64(salt), int(iterations)
+        )
+        return hmac.compare_digest(actual, _unb64(expected))
+    except (TypeError, ValueError):
+        return False
+
+
+def authenticate_user(
+    users: tuple[UserAccount, ...], username: str, password: str
+) -> UserAccount | None:
+    normalized = username.strip()
+    user = next((item for item in users if item.username == normalized), None)
+    if user is None:
+        verify_password(password, _DUMMY_PASSWORD_HASH)
+        return None
+    if not user.enabled or not verify_password(password, user.password_hash):
+        return None
+    return user
+
+
+def create_session_token(username: str, secret: bytes, *, ttl_seconds: int, now: int | None = None) -> str:
+    issued_at = int(time.time()) if now is None else int(now)
+    payload = {"username": username, "iat": issued_at, "exp": issued_at + ttl_seconds}
+    encoded = _b64(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    signature = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
+    return f"{encoded}.{_b64(signature)}"
+
+
+def actor_from_session(
+    token: str | None,
+    users: tuple[UserAccount, ...],
+    secret: bytes,
+    *,
+    now: int | None = None,
+) -> ActorContext:
+    if not token or "." not in token:
+        raise ValueError("invalid session")
+    encoded, provided_signature = token.split(".", 1)
+    expected_signature = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
+    try:
+        if not hmac.compare_digest(expected_signature, _unb64(provided_signature)):
+            raise ValueError("invalid session")
+        payload = json.loads(_unb64(encoded).decode("utf-8"))
+        username = str(payload["username"])
+        expires_at = int(payload["exp"])
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("invalid session") from exc
+    current_time = int(time.time()) if now is None else int(now)
+    if expires_at <= current_time:
+        raise ValueError("expired session")
+    user = next((item for item in users if item.username == username), None)
+    if user is None or not user.enabled:
+        raise ValueError("invalid session")
+    return ActorContext(
+        actor_id=user.actor_id,
+        roles=user.roles,
+        scopes=user.scopes,
+        auth_method="session",
+        tenant_id=user.tenant_id,
+        credential_id=f"user:{user.username}",
+    )
+
+
+def session_secret() -> bytes:
+    if not settings.app_session_secret_file:
+        raise RuntimeError("APP_SESSION_SECRET_FILE is not configured")
+    try:
+        value = Path(settings.app_session_secret_file).read_bytes().strip()
+    except OSError as exc:
+        raise RuntimeError("APP_SESSION_SECRET_FILE is not readable") from exc
+    if len(value) < 32:
+        raise RuntimeError("APP_SESSION_SECRET_FILE must contain at least 32 bytes")
+    return value
+
+
+def _b64(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _unb64(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
 def get_actor_context(
+    session_cookie: str | None = Cookie(default=None, alias=_SESSION_COOKIE),
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     authorization: str | None = Header(default=None),
 ) -> ActorContext:
@@ -47,12 +160,19 @@ def get_actor_context(
     tests.  Local compatibility is explicit rather than anonymous: it receives
     a development-only system-admin actor and remains forbidden in production.
     """
+    session_token = session_cookie if isinstance(session_cookie, str) else None
+    if session_token and settings.users:
+        try:
+            return actor_from_session(session_token, settings.users, session_secret())
+        except (RuntimeError, ValueError):
+            pass
+
     expected = settings.app_api_key
     try:
         credentials = settings.api_credentials
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail="服务认证配置不完整") from exc
-    if not expected and not credentials:
+    if not expected and not credentials and not settings.users:
         if settings.is_production:
             raise HTTPException(status_code=503, detail="服务认证配置不完整")
         return ActorContext(
@@ -75,7 +195,8 @@ def get_actor_context(
         if secrets.compare_digest(provided_digest, credential.key_sha256):
             matched_credential = credential
 
-    legacy_matches = bool(expected) and secrets.compare_digest(provided, expected)
+    expected_digest = hashlib.sha256(expected.encode("utf-8")).hexdigest() if expected else ""
+    legacy_matches = bool(expected) and secrets.compare_digest(provided_digest, expected_digest)
     if matched_credential is not None:
         is_expired = (
             matched_credential.expires_at is not None
@@ -99,6 +220,10 @@ def get_actor_context(
             tenant_id="default",
             credential_id="legacy-api-key",
         )
+    if provided:
+        raise HTTPException(status_code=401, detail="未授权:缺少或无效的 API key")
+    if settings.users:
+        raise HTTPException(status_code=401, detail="未登录或登录已过期")
     raise HTTPException(status_code=401, detail="未授权:缺少或无效的 API key")
 
 

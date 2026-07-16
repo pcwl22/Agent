@@ -13,6 +13,7 @@ from app.auth import ActorContext, require_api_key, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.logger import get_logger
 from app.models import ReviewPerspective, ReviewReport
+from app.parser import ContractLimitError
 from app.schemas import (
     ClauseUpdate,
     ManualFindingCreate,
@@ -69,6 +70,8 @@ async def review(
             store=store,
             actor=actor_context,
         )
+    except ContractLimitError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     except ValueError as exc:
         logger.info("合同解析失败: %s", type(exc).__name__)
         raise HTTPException(status_code=400, detail="合同文件无法解析，请检查文件内容") from exc

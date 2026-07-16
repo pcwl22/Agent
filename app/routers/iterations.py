@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api_helpers import audit
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
+from app.postgres_store import AuditWriteError
 from app.schemas import (
     CanaryCreateRequest,
     IterationApprovalRequest,
@@ -202,6 +203,34 @@ def get_iteration(
     return result
 
 
+@router.delete(
+    "/iterations/{iteration_id}",
+    dependencies=[Depends(require_scopes("iteration:read"))],
+)
+def delete_iteration(
+    iteration_id: str,
+    actor_context: ActorContext = Depends(require_roles("system_admin")),
+    store: Any = Depends(get_tenant_store),
+) -> dict:
+    try:
+        deleted = iteration_service.delete_iteration_run(
+            iteration_id,
+            store=store,
+            actor=actor_context,
+        )
+    except AuditWriteError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="关键审计日志写入失败，删除操作已回滚",
+        ) from exc
+    except iteration_service.IterationError as exc:
+        status_code = 503 if "PostgreSQL" in str(exc) else 409
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="迭代不存在")
+    return {"deleted": True, "iteration_id": iteration_id}
+
+
 @router.post(
     "/iterations/{iteration_id}/approve",
     dependencies=[Depends(require_scopes("iteration:approve"))],
@@ -229,7 +258,7 @@ def approve_iteration(
             agent=agent,
             store=store,
         )
-    except iteration_service.AuditWriteError as exc:
+    except AuditWriteError as exc:
         raise HTTPException(
             status_code=503,
             detail="关键审计日志写入失败，状态变更已回滚",
@@ -268,7 +297,7 @@ def rollback_iteration(
             agent=agent,
             store=store,
         )
-    except iteration_service.AuditWriteError as exc:
+    except AuditWriteError as exc:
         raise HTTPException(
             status_code=503,
             detail="关键审计日志写入失败，状态变更已回滚",

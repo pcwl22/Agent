@@ -44,6 +44,7 @@ export interface FrontendCapabilities {
   iteration_deploy: boolean;
   iteration_approve: boolean;
   iteration_rollback: boolean;
+  iteration_delete?: boolean;
   audit_read: boolean;
 }
 
@@ -89,8 +90,8 @@ export interface IterationQualityGate {
 
 export interface IterationQualityResult {
   passed: boolean;
-  policy: Record<string, number>;
-  gates: IterationQualityGate[];
+  policy?: Record<string, number>;
+  gates?: IterationQualityGate[];
 }
 
 export interface IterationDatasetCounts {
@@ -130,7 +131,7 @@ export interface IterationRun {
   rollback_actor?: string | null;
   rollback_reason?: string | null;
   policy: Record<string, number>;
-  result: {
+  result?: {
     baseline?: IterationMetrics;
     candidate?: IterationMetrics;
     quality_gate?: IterationQualityResult;

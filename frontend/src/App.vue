@@ -89,8 +89,6 @@
         <component
           :is="Component"
           v-else-if="rulesPageActive"
-          :api-base="apiBase"
-          :api-key="apiKey"
           :health="health"
           :identity="identity"
           :active-section="activeRulesSection"
@@ -101,8 +99,6 @@
         <component
           :is="Component"
           v-else-if="activeMenu === 'iterations'"
-          :api-base="apiBase"
-          :api-key="apiKey"
           :health="health"
           :identity="identity"
           :preferred-iteration-id="preferredIterationId"
@@ -111,11 +107,15 @@
           :is="Component"
           v-else
           v-model:api-base="apiBase"
-          v-model:api-key="apiKey"
+          :identity="identity"
+          :login-busy="loginBusy"
           :health="health"
+          :connection-error="connectionError"
           :security-policy="securityPolicy"
           @save-settings="saveSettings"
           @refresh-health="refreshHealth"
+          @login="login"
+          @logout="logout"
         />
       </RouterView>
     </section>
@@ -147,12 +147,15 @@ import type {
 const apiBase = ref(
   localStorage.getItem("contract-agent-api-base") || import.meta.env.VITE_API_BASE || "/api",
 );
-const apiKey = ref(sessionStorage.getItem("contract-agent-api-key") || "");
-localStorage.removeItem("contract-agent-api-key");
-const { health, securityPolicy, identity, refreshHealth: refreshConnectionHealth } = useConnectionStatus(
+const {
+  health,
+  securityPolicy,
+  identity,
+  error: connectionError,
+  refreshHealth: refreshConnectionHealth,
+} = useConnectionStatus(
   apiBase,
-  apiKey,
-  (base, key) => new ApiClient(base, key),
+  (base) => new ApiClient(base),
 );
 const reports = ref<ReportListItem[]>([]);
 const reportsHasMore = ref(false);
@@ -190,10 +193,11 @@ let jobRefreshInFlight = false;
 let jobPollFailures = 0;
 let reviewJobIdempotencyKey: string | null = null;
 
-const client = computed(() => new ApiClient(apiBase.value, apiKey.value));
-// Single shared ApiClient: child pages inject this ComputedRef so the instance
-// is rebuilt exactly once whenever apiBase/apiKey change.
+const client = computed(() => new ApiClient(apiBase.value));
+// Single shared ApiClient: child pages inject this ComputedRef so every request
+// uses the current API base and browser session cookie.
 provide("apiClient", client);
+const loginBusy = ref(false);
 const clauseRisk = computed(() => (report.value ? clauseRiskMap(report.value) : {}));
 const selectedFileName = computed(() => selectedFile.value?.name ?? "选择合同文件");
 const progressMessage = computed(() =>
@@ -252,14 +256,44 @@ const pageDescription = computed(() => {
   if (activeMenu.value === "rules-coverage") return "按风险主题查看当前检测来源和下一步补强方向。";
   if (activeMenu.value === "rules-evaluation") return "用样本评估观察召回、漏报、违规命中和规则稳定性。";
   if (activeMenu.value === "iterations") return "查看隔离评估、质量门禁、人工审批、原子晋级和生产回滚的完整轨迹。";
-  return "管理后端 API、认证密钥、持久化存储和 AI 能力连接状态。";
+  return "管理用户登录、后端连接、持久化存储和 AI 能力状态。";
 });
 
 function saveSettings() {
   localStorage.setItem("contract-agent-api-base", apiBase.value);
-  sessionStorage.setItem("contract-agent-api-key", apiKey.value);
-  localStorage.removeItem("contract-agent-api-key");
   localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
+}
+
+async function login(username: string, password: string) {
+  loginBusy.value = true;
+  error.value = "";
+  try {
+    await client.value.login(username, password);
+    await refreshHealth();
+    await router.replace(routeForMenu("workbench"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "登录失败，请检查用户名和密码";
+  } finally {
+    loginBusy.value = false;
+  }
+}
+
+async function logout() {
+  try {
+    await client.value.logout();
+  } finally {
+    stopJobPolling();
+    identity.value = null;
+    health.value = null;
+    securityPolicy.value = null;
+    report.value = null;
+    job.value = null;
+    selectedFile.value = null;
+    reviewJobIdempotencyKey = null;
+    reports.value = [];
+    error.value = "";
+    await router.replace(routeForMenu("settings"));
+  }
 }
 
 function beginGlobalOperation(): number {

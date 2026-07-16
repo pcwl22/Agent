@@ -9,7 +9,13 @@ from app.api_helpers import store_name
 from app.auth import ActorContext, require_api_key, require_scopes
 from app.config import settings
 from app.contract_taxonomy import contract_type_options
-from app.dependencies import get_agent, get_agent_for_tenant, get_store, get_tenant_store
+from app.dependencies import (
+    get_agent,
+    get_agent_for_tenant,
+    get_store,
+    get_tenant_agent,
+    get_tenant_store,
+)
 from app.models import AuditLogEntry
 from app.schemas import (
     ContractTypeOption,
@@ -32,6 +38,7 @@ def liveness() -> LivenessResponse:
 
 def _readiness_tenant_ids() -> list[str]:
     tenant_ids = {item.tenant_id for item in settings.api_credentials}
+    tenant_ids.update(item.tenant_id for item in settings.users)
     tenant_ids.update(settings.worker_tenants)
     return sorted(tenant_ids or {"default"})
 
@@ -77,7 +84,7 @@ def readiness(
                 for tenant_id in tenant_ids
             )
         ),
-        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
         persistent_store=store_name(root_store),
         iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
         rule_count=min(rule_counts, default=0),
@@ -113,7 +120,37 @@ def health(
             bool(settings.deepseek_api_key)
             and settings.llm_policy_for_tenant("default") == "allow_raw"
         ),
-        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
+        persistent_store=store_name(store),
+        iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        rule_count=rule_count,
+        rules_ready=rules_ready,
+    )
+
+
+@router.get("/tenant-status", response_model=HealthResponse)
+def tenant_status(
+    actor: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+    agent: Any = Depends(get_tenant_agent),
+) -> HealthResponse:
+    """Report rule and LLM readiness for the authenticated tenant."""
+    try:
+        rule_service.sync_rule_state(agent, store, allow_initialize=False)
+    except ConflictError:
+        rule_count = 0
+        rules_ready = False
+    else:
+        runtime_rules = agent.rule_engine.list_rules()
+        rule_count = len(runtime_rules)
+        rules_ready = any(rule.get("enabled", True) for rule in runtime_rules)
+    return HealthResponse(
+        status="ok" if rules_ready else "degraded",
+        llm_enabled=(
+            bool(settings.deepseek_api_key)
+            and settings.llm_policy_for_tenant(actor.tenant_id) == "allow_raw"
+        ),
+        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
         persistent_store=store_name(store),
         iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
         rule_count=rule_count,
@@ -137,7 +174,7 @@ def security_policy(
 ) -> SecurityPolicyResponse:
     """返回当前企业试点安全策略状态。"""
     return SecurityPolicyResponse(
-        auth_enabled=bool(settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
         tenant_isolation=(
             "postgresql_rls_from_actor_context"
             if settings.database_url

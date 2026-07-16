@@ -5,6 +5,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,13 @@ _CREDENTIAL_FIELDS = frozenset(
 _CREDENTIAL_REQUIRED_FIELDS = frozenset(
     {"credential_id", "actor_id", "tenant_id", "roles", "scopes", "key_sha256"}
 )
+_USER_FIELDS = frozenset(
+    {"username", "actor_id", "tenant_id", "roles", "scopes", "password_hash", "enabled"}
+)
+_USER_REQUIRED_FIELDS = frozenset(
+    {"username", "actor_id", "tenant_id", "roles", "scopes", "password_hash"}
+)
+_PASSWORD_HASH_PATTERN = re.compile(r"^pbkdf2_sha256:\d+:[A-Za-z0-9_-]+:[A-Za-z0-9_-]+$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +50,19 @@ class ApiCredential:
     revoked: bool
 
 
+@dataclass(frozen=True, slots=True)
+class UserAccount:
+    """Login metadata; password_hash is a PBKDF2 digest, never plaintext."""
+
+    username: str
+    actor_id: str
+    tenant_id: str
+    roles: frozenset[str]
+    scopes: frozenset[str]
+    password_hash: str
+    enabled: bool
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -53,17 +74,26 @@ class Settings(BaseSettings):
     # App
     log_level: str = "INFO"
     max_upload_mb: int = 10
+    max_pdf_pages: int = 300
+    max_extracted_chars: int = 1_000_000
+    max_contract_clauses: int = 1000
+    max_docx_compression_ratio: float = 100.0
+    max_docx_entries: int = 10_000
     llm_max_retries: int = 2
     llm_timeout: int = 60
     llm_transport_retries: int = 2  # SDK 层瞬态重试(连接/408/429/5xx),与 JSON 校验重试独立
     llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
     llm_global_max_concurrency: int = 16  # 单进程内所有租户共享的 LLM 调用上限
     llm_tenant_max_concurrency: int = 8  # 单进程内同一租户的 LLM 调用上限
+    llm_max_review_clauses: int = 200
     llm_cache_max_entries: int = 1024
     llm_tenant_policies_json: str = ""
     agent_cache_max_tenants: int = 128
     app_api_key: str = ""
     app_api_credentials_json: str = ""
+    app_users_json: str = ""
+    app_session_secret_file: str = ""
+    app_session_ttl_seconds: int = 28_800
     app_environment: str = "development"
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     trusted_hosts: str = "localhost,127.0.0.1,testserver"
@@ -104,6 +134,10 @@ class Settings(BaseSettings):
         return _parse_api_credentials(self.app_api_credentials_json)
 
     @property
+    def users(self) -> tuple[UserAccount, ...]:
+        return _parse_users(self.app_users_json)
+
+    @property
     def worker_tenants(self) -> list[str]:
         return list(dict.fromkeys(_split_csv(self.worker_tenant_ids)))
 
@@ -124,10 +158,22 @@ class Settings(BaseSettings):
 
     def validate_security(self) -> None:
         credentials = self.api_credentials
-        if self.is_production and not self.app_api_key and not credentials:
+        users = self.users
+        if self.is_production and not users and not self.app_api_key and not credentials:
             raise RuntimeError(
-                "APP_API_KEY or APP_API_CREDENTIALS_JSON is required in production"
+                "APP_USERS_JSON, APP_API_KEY, or APP_API_CREDENTIALS_JSON is required in production"
             )
+        if self.app_session_ttl_seconds < 300:
+            raise RuntimeError("APP_SESSION_TTL_SECONDS must be >= 300")
+        if self.is_production and users and not self.app_session_secret_file:
+            raise RuntimeError("APP_SESSION_SECRET_FILE is required when users are configured in production")
+        if self.is_production and users:
+            try:
+                session_secret = Path(self.app_session_secret_file).read_bytes().strip()
+            except OSError as exc:
+                raise RuntimeError("APP_SESSION_SECRET_FILE must be readable in production") from exc
+            if len(session_secret) < 32:
+                raise RuntimeError("APP_SESSION_SECRET_FILE must contain at least 32 bytes")
         if self.is_production and "*" in self.cors_origins:
             raise RuntimeError("Wildcard CORS origins are forbidden in production")
         if self.database_pool_min_size < 0:
@@ -146,11 +192,27 @@ class Settings(BaseSettings):
             raise RuntimeError("LLM_GLOBAL_MAX_CONCURRENCY must be >= 1")
         if self.llm_tenant_max_concurrency < 1:
             raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
+        if self.llm_max_review_clauses < 0:
+            raise RuntimeError("LLM_MAX_REVIEW_CLAUSES must be >= 0")
+        if self.max_pdf_pages < 1:
+            raise RuntimeError("MAX_PDF_PAGES must be >= 1")
+        if self.max_extracted_chars < 1:
+            raise RuntimeError("MAX_EXTRACTED_CHARS must be >= 1")
+        if self.max_contract_clauses < 1:
+            raise RuntimeError("MAX_CONTRACT_CLAUSES must be >= 1")
+        if self.max_docx_compression_ratio <= 0:
+            raise RuntimeError("MAX_DOCX_COMPRESSION_RATIO must be > 0")
+        if self.max_docx_entries < 1:
+            raise RuntimeError("MAX_DOCX_ENTRIES must be >= 1")
         if self.agent_cache_max_tenants < 1:
             raise RuntimeError("AGENT_CACHE_MAX_TENANTS must be >= 1")
         self.llm_tenant_policies
         if not self.worker_tenants:
             raise RuntimeError("WORKER_TENANT_IDS must contain at least one tenant")
+        if self.is_production and self.job_run_inline:
+            raise RuntimeError(
+                "JOB_RUN_INLINE=true is forbidden in production; run the durable worker"
+            )
         if self.is_production and not self.job_run_inline and not self.database_url:
             raise RuntimeError("DATABASE_URL is required when JOB_RUN_INLINE=false in production")
         if self.is_production and not self.database_url:
@@ -249,6 +311,54 @@ def _parse_api_credentials(value: str) -> tuple[ApiCredential, ...]:
             )
         )
     return tuple(credentials)
+
+
+def _parse_users(value: str) -> tuple[UserAccount, ...]:
+    raw_value = value.strip()
+    if not raw_value:
+        return ()
+    try:
+        payload = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("APP_USERS_JSON must be valid JSON") from exc
+    if not isinstance(payload, list):
+        raise RuntimeError("APP_USERS_JSON must be a JSON array")
+
+    users: list[UserAccount] = []
+    usernames: set[str] = set()
+    for index, item in enumerate(payload):
+        if not isinstance(item, dict):
+            raise RuntimeError(f"user at index {index} must be an object")
+        unknown = frozenset(item) - _USER_FIELDS
+        if unknown:
+            if any(name.lower() in {"password", "plaintext_password", "secret"} for name in unknown):
+                raise RuntimeError("plaintext password fields are forbidden in APP_USERS_JSON")
+            raise RuntimeError("Unknown user fields are forbidden: " + ", ".join(sorted(unknown)))
+        missing = _USER_REQUIRED_FIELDS - frozenset(item)
+        if missing:
+            raise RuntimeError("User is missing required fields: " + ", ".join(sorted(missing)))
+        username = _required_string(item, "username", index)
+        if username in usernames:
+            raise RuntimeError(f"Duplicate username is forbidden: {username}")
+        password_hash = _required_string(item, "password_hash", index)
+        if not _PASSWORD_HASH_PATTERN.fullmatch(password_hash):
+            raise RuntimeError("User password_hash must be a PBKDF2 SHA-256 digest")
+        enabled = item.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise RuntimeError(f"User enabled at index {index} must be boolean")
+        usernames.add(username)
+        users.append(
+            UserAccount(
+                username=username,
+                actor_id=_required_string(item, "actor_id", index),
+                tenant_id=_required_string(item, "tenant_id", index),
+                roles=_string_set(item, "roles", index),
+                scopes=_string_set(item, "scopes", index),
+                password_hash=password_hash,
+                enabled=enabled,
+            )
+        )
+    return tuple(users)
 
 
 def _required_string(item: dict[str, Any], field: str, index: int) -> str:

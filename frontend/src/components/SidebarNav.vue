@@ -3,7 +3,7 @@
   Keeps primary product navigation stateless and emits the selected workspace page.
 -->
 <template>
-  <nav class="product-nav" aria-label="合同审查平台导航">
+  <nav ref="navRoot" class="product-nav" aria-label="合同审查平台导航">
     <button
       v-for="item in visiblePrimaryItems"
       :key="item.value"
@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import { visibleMenus } from "../navigationPolicy";
 import type { AuthMeResponse, SidebarMenuKey } from "../types";
@@ -39,6 +39,8 @@ const props = defineProps<{
   activeMenu: SidebarMenuKey;
   identity: AuthMeResponse | null;
 }>();
+
+const navRoot = ref<HTMLElement | null>(null);
 
 defineEmits<{
   select: [value: SidebarMenuKey];
@@ -61,4 +63,14 @@ const visiblePrimaryItems = computed(() => {
   const allowed = new Set(visibleMenus(props.identity));
   return primaryItems.filter((item) => allowed.has(item.value));
 });
+
+watch(
+  () => props.activeMenu,
+  async () => {
+    await nextTick();
+    navRoot.value?.querySelector<HTMLElement>(".nav-item.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  },
+  { immediate: true },
+);
 </script>

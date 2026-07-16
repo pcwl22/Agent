@@ -113,6 +113,8 @@ def test_complete_and_partial_label_policies_have_distinct_precision_semantics(t
     ]
     assert report["metrics"]["micro_precision"] == pytest.approx(2 / 3)
     assert report["metrics"]["macro_precision"] == 0.75
+    assert report["metrics"]["verified_complete_precision"] == 0.5
+    assert report["metrics"]["partial_unexpected_rate"] == 0.5
 
 
 def test_report_contains_per_rule_slices_and_zero_positive_coverage(tmp_path):

@@ -27,9 +27,12 @@
         <textarea v-model="ruleTestText" rows="8" placeholder="粘贴一段合同条款，测试当前规则库会命中哪些发现。"></textarea>
       </label>
       <div class="inline-actions">
-        <button class="primary-button" type="button" :disabled="!ruleTestText.trim()" @click="runRuleTest">测试规则</button>
+        <button class="primary-button" type="button" :disabled="!ruleTestText.trim() || ruleTestBusy" @click="runRuleTest">
+          {{ ruleTestBusy ? "测试中..." : "测试规则" }}
+        </button>
         <span class="model-note">{{ ruleTestResults.length }} 条命中</span>
       </div>
+      <section v-if="ruleTestError" class="notice error" role="alert">{{ ruleTestError }}</section>
       <div class="test-result-list">
         <article v-for="finding in ruleTestResults" :key="finding.id" class="test-result-card">
           <strong>{{ finding.title }}</strong>
@@ -50,8 +53,6 @@ import { ruleDisplayId } from "../ruleDisplay";
 import type { ContractTypeOption, Finding, RuleItem } from "../types";
 
 const props = defineProps<{
-  apiBase: string;
-  apiKey: string;
   contractTypes: ContractTypeOption[];
   rules: RuleItem[];
 }>();
@@ -63,17 +64,28 @@ defineEmits<{
 const ruleTestContractType = ref("auto");
 const ruleTestText = ref("");
 const ruleTestResults = ref<Finding[]>([]);
-// Shared ApiClient provided by App.vue; ComputedRef keeps apiBase/apiKey reactivity.
+const ruleTestBusy = ref(false);
+const ruleTestError = ref("");
+// Shared ApiClient provided by App.vue; requests use the browser session cookie.
 const client = inject("apiClient") as ComputedRef<ApiClient>;
 const contractTypesWithoutAll = computed(() =>
   props.contractTypes.filter((option) => option.value !== "all"),
 );
 
 async function runRuleTest() {
-  ruleTestResults.value = await client.value.testRules(
-    ruleTestText.value,
-    ruleTestContractType.value,
-  );
+  ruleTestBusy.value = true;
+  ruleTestError.value = "";
+  ruleTestResults.value = [];
+  try {
+    ruleTestResults.value = await client.value.testRules(
+      ruleTestText.value,
+      ruleTestContractType.value,
+    );
+  } catch (err) {
+    ruleTestError.value = err instanceof Error ? err.message : "规则测试失败，请稍后重试";
+  } finally {
+    ruleTestBusy.value = false;
+  }
 }
 
 function ruleIdentifierText(ruleId: string | null | undefined): string {

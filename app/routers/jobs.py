@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import threading
 import uuid
-import random
 import hashlib
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -31,6 +30,7 @@ from app.postgres_store import AuditWriteError
 from app.upload_utils import delete_job_payload, read_contract_upload, read_job_payload, save_job_payload
 from app.services import canary as canary_service
 from app.services import rules as rule_service
+from app.services.job_runtime import JobLeaseHeartbeat, calculate_retry_delay
 
 logger = get_logger("api")
 router = APIRouter(
@@ -42,63 +42,6 @@ router = APIRouter(
 _WORKER_ID = f"api-{uuid.uuid4().hex[:12]}"
 _PUBLIC_JOB_FAILURE = "审查任务执行失败"
 _PUBLIC_JOB_DEAD_LETTER = "审查任务多次重试后仍失败"
-
-
-def calculate_retry_delay(
-    attempt: int,
-    *,
-    base_seconds: float,
-    max_seconds: float,
-    jitter_ratio: float,
-    random_value: float | None = None,
-) -> float:
-    raw = min(max_seconds, base_seconds * (2 ** max(0, attempt - 1)))
-    jitter = max(0.0, min(1.0, jitter_ratio))
-    if jitter == 0:
-        return raw
-    value = random.random() if random_value is None else max(0.0, min(1.0, random_value))
-    return raw * ((1 - jitter) + (2 * jitter * value))
-
-
-class _JobLeaseHeartbeat:
-    """Keep a claimed job lease alive until review processing finishes."""
-
-    def __init__(self, store: Any, job_id: str, worker_id: str, lease_seconds: int) -> None:
-        self.store = store
-        self.job_id = job_id
-        self.worker_id = worker_id
-        self.lease_seconds = max(1, lease_seconds)
-        self.ownership_lost = threading.Event()
-        self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run,
-            name=f"job-heartbeat-{job_id}",
-            daemon=True,
-        )
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-        self._thread.join(timeout=2)
-
-    def _run(self) -> None:
-        interval = max(0.1, min(30.0, self.lease_seconds / 3))
-        while not self._stop.is_set():
-            try:
-                renewed = self.store.heartbeat_job(
-                    self.job_id,
-                    self.worker_id,
-                    self.lease_seconds,
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("异步审查任务 heartbeat 失败: %s", self.job_id)
-                renewed = False
-            if not renewed:
-                self.ownership_lost.set()
-                return
-            self._stop.wait(interval)
 
 
 @router.post("/review-jobs", response_model=ReviewJob)
@@ -420,9 +363,9 @@ def run_review_job(
     if not claimed_with_lease:
         save_job(job, store=store)
     lease_guarded = hasattr(store, "heartbeat_job") and hasattr(store, "update_job_if_owner")
-    heartbeat: _JobLeaseHeartbeat | None = None
+    heartbeat: JobLeaseHeartbeat | None = None
     if lease_guarded:
-        heartbeat = _JobLeaseHeartbeat(
+        heartbeat = JobLeaseHeartbeat(
             store,
             job_id,
             worker_id,
@@ -640,7 +583,7 @@ def _delete_report_safely(report_id: str, store: Any) -> None:
 
 
 def _is_retryable_job_error(exc: Exception) -> bool:
-    return not isinstance(exc, (ValueError, FileNotFoundError))
+    return not isinstance(exc, (ValueError, FileNotFoundError, IsADirectoryError))
 
 
 def _job_error_code(exc: Exception) -> str:
@@ -707,15 +650,28 @@ def run_queued_jobs_once(
 
 
 def _purge_expired_dead_letters(store: Any) -> None:
-    purge = getattr(store, "purge_expired_dead_letter_jobs", None)
-    if not callable(purge):
-        return
     before = datetime.now(timezone.utc) - timedelta(
         days=settings.job_dead_letter_retention_days
     )
-    for job_id, payload_path in purge(before):
+    atomic_purge = getattr(store, "purge_expired_dead_letter_jobs_with_audit", None)
+    if callable(atomic_purge):
+        template = audit_record(
+            "job.retention_purged",
+            "job",
+            "",
+            {"retention_days": settings.job_dead_letter_retention_days},
+        )
+        rows = atomic_purge(before, template)
+    else:
+        purge = getattr(store, "purge_expired_dead_letter_jobs", None)
+        if not callable(purge):
+            return
+        rows = purge(before)
+    for job_id, payload_path in rows:
         api_state.JOBS.pop(job_id, None)
         _delete_job_payload_safely(payload_path)
+        if callable(atomic_purge):
+            continue
         audit(
             "job.retention_purged",
             "job",

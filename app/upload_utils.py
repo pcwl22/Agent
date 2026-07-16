@@ -2,21 +2,18 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import re
 import tempfile
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 
 from app.config import settings
+from app.parser import ContractLimitError, ContractParseError, validate_docx_package
 
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}
 _UPLOAD_CHUNK_BYTES = 1024 * 1024
-_DOCX_REQUIRED_ENTRIES = {"[Content_Types].xml", "word/document.xml"}
-_DOCX_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -83,18 +80,11 @@ def _validate_content(ext: str, data: bytes, *, max_bytes: int) -> None:
 
 def _validate_docx(data: bytes, *, max_bytes: int) -> None:
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            names = set(archive.namelist())
-            if not _DOCX_REQUIRED_ENTRIES.issubset(names):
-                raise HTTPException(status_code=400, detail="文件内容不是有效的 DOCX")
-            expanded_limit = min(
-                _DOCX_MAX_UNCOMPRESSED_BYTES,
-                max(10 * 1024 * 1024, max_bytes * 20),
-            )
-            if sum(item.file_size for item in archive.infolist()) > expanded_limit:
-                raise HTTPException(status_code=413, detail="DOCX 解压后内容过大")
-    except zipfile.BadZipFile as exc:
-        raise HTTPException(status_code=400, detail="文件内容不是有效的 DOCX") from exc
+        validate_docx_package(data, max_bytes=max_bytes)
+    except ContractLimitError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ContractParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def job_payload_dir() -> Path:
@@ -140,7 +130,14 @@ def _safe_tenant_segment(tenant_id: str) -> str:
 
 
 def read_job_payload(path: str | Path) -> bytes:
-    return Path(path).read_bytes()
+    if not path:
+        raise ValueError("任务载荷路径为空")
+    target = Path(path)
+    if not target.exists():
+        raise FileNotFoundError(target)
+    if not target.is_file():
+        raise ValueError("任务载荷路径不是文件")
+    return target.read_bytes()
 
 
 def delete_job_payload(path: str | Path | None) -> None:

@@ -15,9 +15,12 @@
 """
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 from pathlib import Path
 
+from app.config import settings
 from app.logger import get_logger
 from app.models import Clause
 
@@ -26,6 +29,14 @@ logger = get_logger(__name__)
 
 class ContractParseError(ValueError):
     """Uploaded content cannot be parsed as its declared contract format."""
+
+
+class ContractLimitError(ContractParseError):
+    """Uploaded content exceeds a configured parsing or review budget."""
+
+
+_DOCX_REQUIRED_ENTRIES = {"[Content_Types].xml", "word/document.xml"}
+_DOCX_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 
 
 # --------------------------------------------------------------------------- #
@@ -50,7 +61,7 @@ def extract_text(file_path: str | Path) -> str:
     except Exception as exc:
         raise ContractParseError(f"合同文件无法解析: {suffix}") from exc
 
-    return _normalize(text)
+    return _normalize_and_validate(text)
 
 
 def extract_text_from_bytes(data: bytes, filename: str) -> str:
@@ -59,18 +70,18 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
 
     try:
         if suffix == ".pdf":
-            import io
             import pdfplumber
 
             parts: list[str] = []
             with pdfplumber.open(io.BytesIO(data)) as pdf:
+                _validate_pdf_page_count(len(pdf.pages))
                 for page in pdf.pages:
                     parts.append(page.extract_text() or "")
             text = "\n".join(parts)
         elif suffix == ".docx":
-            import io
             import docx
 
+            validate_docx_package(data)
             document = docx.Document(io.BytesIO(data))
             text = _docx_text(document)
         elif suffix in (".txt", ".md"):
@@ -82,7 +93,7 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
     except Exception as exc:
         raise ContractParseError(f"合同文件无法解析: {suffix}") from exc
 
-    return _normalize(text)
+    return _normalize_and_validate(text)
 
 
 def _extract_pdf(path: Path) -> str:
@@ -90,6 +101,7 @@ def _extract_pdf(path: Path) -> str:
 
     parts: list[str] = []
     with pdfplumber.open(path) as pdf:
+        _validate_pdf_page_count(len(pdf.pages))
         for page in pdf.pages:
             parts.append(page.extract_text() or "")
     return "\n".join(parts)
@@ -98,8 +110,41 @@ def _extract_pdf(path: Path) -> str:
 def _extract_docx(path: Path) -> str:
     import docx
 
-    document = docx.Document(str(path))
+    data = path.read_bytes()
+    validate_docx_package(data)
+    document = docx.Document(io.BytesIO(data))
     return _docx_text(document)
+
+
+def validate_docx_package(data: bytes, *, max_bytes: int | None = None) -> None:
+    """Validate DOCX zip metadata before any XML library opens the package.
+
+    This is intentionally part of the parser boundary because evaluation and
+    script entrypoints can bypass the HTTP upload validator.
+    """
+    if max_bytes is None:
+        max_bytes = max(0, settings.max_upload_mb) * 1024 * 1024
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if len(entries) > settings.max_docx_entries:
+                raise ContractLimitError("DOCX 文件条目数量过多")
+            names = {item.filename for item in entries}
+            if not _DOCX_REQUIRED_ENTRIES.issubset(names):
+                raise ContractParseError("文件内容不是有效的 DOCX")
+            expanded_limit = min(
+                _DOCX_MAX_UNCOMPRESSED_BYTES,
+                max(10 * 1024 * 1024, max_bytes * 20),
+            )
+            expanded_bytes = sum(item.file_size for item in entries)
+            compressed_bytes = sum(item.compress_size for item in entries)
+            if expanded_bytes > expanded_limit:
+                raise ContractLimitError("DOCX 解压后内容过大")
+            compression_ratio = expanded_bytes / max(1, compressed_bytes)
+            if compression_ratio > settings.max_docx_compression_ratio:
+                raise ContractLimitError("DOCX 压缩比超过安全上限")
+    except zipfile.BadZipFile as exc:
+        raise ContractParseError("文件内容不是有效的 DOCX") from exc
 
 
 def _docx_text(document) -> str:
@@ -136,6 +181,22 @@ def _normalize(text: str) -> str:
     # 去除行尾空白
     text = "\n".join(line.rstrip() for line in text.split("\n"))
     return text.strip()
+
+
+def _normalize_and_validate(text: str) -> str:
+    normalized = _normalize(text)
+    if len(normalized) > settings.max_extracted_chars:
+        raise ContractLimitError(
+            f"合同抽取文本超过字符上限 {settings.max_extracted_chars}"
+        )
+    return normalized
+
+
+def _validate_pdf_page_count(page_count: int) -> None:
+    if page_count > settings.max_pdf_pages:
+        raise ContractLimitError(
+            f"PDF 页数 {page_count} 超过上限 {settings.max_pdf_pages}"
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -193,6 +254,10 @@ def split_clauses(full_text: str) -> list[Clause]:
             clauses = _split_by_paragraph(full_text)
 
     clauses = _enforce_clause_length(full_text, clauses)
+    if len(clauses) > settings.max_contract_clauses:
+        raise ContractLimitError(
+            f"合同条款数 {len(clauses)} 超过上限 {settings.max_contract_clauses}"
+        )
 
     logger.info("条款切分完成: 共 %d 条", len(clauses))
     return clauses

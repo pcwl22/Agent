@@ -68,12 +68,12 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 
 1. 上传内容以分块方式读取，超过上限立即返回 HTTP 413。
 2. PDF 和 DOCX 校验真实文件签名；伪造扩展名返回 HTTP 400。
-3. DOCX 校验必要 ZIP 条目和解压体积上限。
+3. DOCX 校验必要 ZIP 条目、解压体积和压缩比上限；所有 parser 入口都必须执行该校验。
 4. TXT 拒绝明显二进制内容。
 5. 同步审查错误不向客户端返回内部异常文本。
 6. 报告 trace 不持久化内部异常详情。
 
-实现摘要：同步和异步入口共用上传校验，以 1 MiB 上限分块读取；PDF 校验文件头，DOCX 校验 ZIP、必要条目和解压总体积，TXT 拒绝 NUL 字节；文件名控制字符被清理。同步审查响应、异步任务错误和报告 trace 均不暴露原始异常文本。
+实现摘要：同步和异步入口共用上传校验，以 1 MiB 上限分块读取；parser 在打开 DOCX XML 之前统一校验 ZIP、必要条目、解压总体积和压缩比，上传层只负责 HTTP 错误映射；PDF 校验文件头，TXT 拒绝 NUL 字节，文件名控制字符被清理。同步审查响应、异步任务错误和报告 trace 均不暴露原始异常文本。
 
 ## S4 报告修改一致性
 
@@ -101,7 +101,7 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 4. 后台任务自动轮询，并在完成、失败或组件卸载时停止。
 5. 前端不再声明支持 DOC，也不假定存储一定是 PostgreSQL。
 
-实现摘要：所有请求通过统一 `request<T>()` 和结构化 `ApiError`，支持 FastAPI detail/校验错误、分类超时与 `AbortController`；409 提示刷新后重试。API Key 改存 `sessionStorage` 并清理旧 localStorage 值。后台任务自动退避轮询，在完成、失败、重新审查、替换文件和组件卸载时停止。页面初始化异步任务统一捕获错误，避免未处理 Promise rejection。
+实现摘要：所有请求通过统一 `request<T>()` 和结构化 `ApiError`，支持 FastAPI detail/校验错误、分类超时与 `AbortController`；409 提示刷新后重试。API Key 改存 `sessionStorage` 并清理旧 localStorage 值。后台任务自动退避轮询，在完成、失败、重新审查、替换文件、退出登录和组件卸载时停止；规则测试失败显示明确错误而不是伪装成零命中。页面初始化异步任务统一捕获错误，避免未处理 Promise rejection。
 
 ## 修改中发现的问题
 
@@ -129,6 +129,19 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 - 最终 Python 编译检查：`python -m compileall app eval` 通过。
 - 最终离线评估：50 个用例全部通过，平均 recall 100%。
 - 第二阶段最终前端回归：25 个测试通过，生产构建成功。
+
+## S6 本轮审查缺陷修复
+
+实现状态：已完成并通过定向回归与浏览器回归。
+
+1. PostgreSQL 租户存在性检查与普通连接复用同一个 `contract_agent_runtime` 角色探测和生产 fail-closed 策略。非生产缺少角色时按既有降级策略设置租户上下文，不再无条件 `SET ROLE` 崩溃。
+2. 死信保留期清理在 PostgreSQL 中使用删除与审计同事务接口；审计追加失败时删除回滚。JSON/InMemory store 保留本地开发 fallback。
+3. 晋级和回滚写入规则版本使用带内容校验的幂等插入：相同版本 ID 且内容一致可重放，内容冲突返回状态冲突，不得静默覆盖。
+4. 同条款规则发现与 LLM 发现只在标题主题集合一致时聚合，detail 中偶然提及多个主题不能再触发粗粒度去重。
+5. 旧 API key 比较统一使用 UTF-8 SHA-256 摘要，非 ASCII 输入返回 401；重试退避的最终 jitter 结果再次受 `max_seconds` 封顶。
+6. 退出登录清理任务状态并停止轮询；规则测试请求具备 busy、错误提示和失败结果清理状态。
+
+回归证据：后端定向测试 `126 passed, 2 skipped`；前端 Vitest `74 passed`；前端生产构建成功；Playwright 导航与交互测试 `16 passed`。随后执行 Python 全量回归 `544 passed, 64 skipped`，并完成 Docker backend、worker、frontend 重建及 `/health/ready` 检查。跳过项主要是未配置独立 `TEST_DATABASE_URL` 的 PostgreSQL 集成测试。
 
 ## 已知架构限制
 

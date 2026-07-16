@@ -1,4 +1,11 @@
-import type { IterationMode, IterationStatus } from "./types";
+import type {
+  IterationDatasetIdentity,
+  IterationMetrics,
+  IterationMode,
+  IterationQualityResult,
+  IterationRun,
+  IterationStatus,
+} from "./types";
 
 export type IterationTone = "neutral" | "info" | "warning" | "success" | "danger";
 
@@ -23,6 +30,45 @@ const EVENT_LABELS: Record<string, string> = {
   "iteration.rolled_back": "规则已回滚",
   "iteration.failed": "迭代执行失败",
 };
+
+const ERROR_MESSAGES: Record<string, string> = {
+  iteration_evaluation_failed: "隔离评估执行失败，请检查候选规则、真实样本标签和后端日志后重新发起迭代。",
+};
+
+export interface IterationResultPresentation {
+  baseline: IterationMetrics | null;
+  candidate: IterationMetrics | null;
+  qualityGate: Required<IterationQualityResult> | null;
+  datasetIdentity: IterationDatasetIdentity | null;
+  evaluationDatasetSha256: string;
+  errorMessage: string;
+  complete: boolean;
+}
+
+export function iterationResultPresentation(
+  result: IterationRun["result"] | null | undefined,
+): IterationResultPresentation {
+  const qualityGate = result?.quality_gate
+    ? {
+        passed: result.quality_gate.passed === true,
+        policy: result.quality_gate.policy ?? {},
+        gates: Array.isArray(result.quality_gate.gates) ? result.quality_gate.gates : [],
+      }
+    : null;
+  const baseline = result?.baseline ?? null;
+  const candidate = result?.candidate ?? null;
+  const datasetIdentity = result?.dataset_identity ?? null;
+  const errorCode = result?.error_code?.trim() ?? "";
+  return {
+    baseline,
+    candidate,
+    qualityGate,
+    datasetIdentity,
+    evaluationDatasetSha256: result?.evaluation_dataset_sha256?.trim() ?? "",
+    errorMessage: errorCode ? ERROR_MESSAGES[errorCode] ?? `迭代失败：${errorCode}` : "",
+    complete: Boolean(baseline && candidate && qualityGate && datasetIdentity),
+  };
+}
 
 export function iterationStatusMeta(status: IterationStatus) {
   return STATUS_META[status] ?? { label: status, tone: "neutral" as const };

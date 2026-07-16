@@ -180,6 +180,17 @@ def test_rule_engine_failure_is_machine_visible_in_report():
     assert trace.error_code == "RULE_ENGINE_FAILED"
 
 
+def test_aggregation_does_not_merge_findings_only_because_details_share_topics():
+    rule = _finding("解除权不对等")
+    llm = _finding("违约责任过重", source=SourceType.LLM)
+    rule.detail = "解除条款同时提及违约责任。"
+    llm.detail = "违约责任过重，但也提到解除。"
+
+    merged = ContractReviewAgent._merge_findings([rule], [], [llm])
+
+    assert len(merged) == 2
+
+
 def test_llm_partial_failure_marks_report_degraded():
     agent = ContractReviewAgent()
     agent.llm_reviewer.review_clauses = lambda clauses, review_perspective: (

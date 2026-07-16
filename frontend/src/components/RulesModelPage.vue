@@ -265,8 +265,6 @@
 
     <RuleTestPage
       v-if="activeSection === 'test'"
-      :api-base="apiBase"
-      :api-key="apiKey"
       :contract-types="contractTypes"
       :rules="rules"
       @refresh-rules="refreshRulesFromUi"
@@ -587,8 +585,6 @@ import type {
 } from "../types";
 
 const props = defineProps<{
-  apiBase: string;
-  apiKey: string;
   health: HealthResponse | null;
   identity: AuthMeResponse | null;
   activeSection: "library" | "test" | "candidates" | "real-samples" | "feedback" | "coverage" | "evaluation";
@@ -614,6 +610,7 @@ const realSampleSummary = ref<EvaluationSummary | null>(null);
 const feedbackSummary = ref<FeedbackSummary | null>(null);
 const ruleImprovements = ref<RuleImprovementItem[]>([]);
 const ruleCandidates = ref<RuleCandidateItem[]>([]);
+const locallyRejectedCandidateIds = new Set<string>();
 const realSamples = ref<RealSample[]>([]);
 const realSampleName = ref("");
 const realSampleText = ref("");
@@ -652,7 +649,7 @@ const pendingDeleteRuleVersionId = ref<string | null>(null);
 const breakGlassArmed = ref(false);
 const ruleVersions = ref<RuleVersion[]>([]);
 const latestVersionDiff = ref<RuleVersionDiff | null>(null);
-// Shared ApiClient provided by App.vue; ComputedRef keeps apiBase/apiKey reactivity.
+// Shared ApiClient provided by App.vue; requests use the browser session cookie.
 const rulesClient = inject("apiClient") as ComputedRef<ApiClient>;
 const ruleAccess = computed(() => resolveRuleAccess(props.identity, breakGlassArmed.value));
 const evaluationCanWrite = computed(() => props.identity?.capabilities.evaluation_write === true);
@@ -1063,7 +1060,11 @@ async function refreshCoverageMatrix() {
 
 async function loadRuleCandidates() {
   candidateError.value = "";
-  ruleCandidates.value = await rulesClient.value.listRuleCandidates();
+  const candidates = await rulesClient.value.listRuleCandidates();
+  ruleCandidates.value = candidates.filter(
+    (candidate) => candidate.status === "open"
+      && !locallyRejectedCandidateIds.has(candidate.candidate_id),
+  );
 }
 
 function refreshRulesFromUi() {
@@ -1131,6 +1132,13 @@ async function rejectCandidate(candidate: RuleCandidateItem) {
   candidateBusyId.value = candidate.candidate_id;
   try {
     const result = await rulesClient.value.rejectRuleCandidate(candidate.candidate_id);
+    if (result.candidate.status !== "rejected") {
+      throw new Error("后端未确认候选已驳回，请刷新后重试");
+    }
+    locallyRejectedCandidateIds.add(candidate.candidate_id);
+    ruleCandidates.value = ruleCandidates.value.filter(
+      (item) => item.candidate_id !== candidate.candidate_id,
+    );
     candidateNotice.value = result.message;
     await loadRuleCandidates();
   } catch (err) {

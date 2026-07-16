@@ -20,14 +20,14 @@
     <p v-if="message" class="notice" role="status">{{ message }}</p>
 
     <div class="iteration-layout">
-      <section class="iteration-list-card">
+      <section class="iteration-list-card" data-testid="iteration-list-card">
         <div class="panel-head compact">
           <div>
             <h4>运行记录</h4>
             <p>最近 {{ runs.length }} 次受治理迭代</p>
           </div>
         </div>
-        <div v-if="runs.length" class="iteration-list">
+        <div v-if="runs.length" class="iteration-list" data-testid="iteration-list">
           <button
             v-for="run in runs"
             :key="run.iteration_id"
@@ -48,7 +48,7 @@
         <div v-else class="iteration-empty">暂无迭代记录。可先从规则候选队列发起后端迭代。</div>
       </section>
 
-      <section class="iteration-detail-card">
+      <section class="iteration-detail-card" data-testid="iteration-detail-card">
         <template v-if="selected">
           <header class="iteration-detail-head">
             <div>
@@ -56,9 +56,20 @@
               <h4>{{ selected.candidate_id }}</h4>
               <p>{{ iterationModeLabel(selected.mode) }} · 基线 revision {{ selected.baseline_revision }}</p>
             </div>
-            <span :class="['iteration-status', iterationStatusMeta(selected.status).tone]">
-              {{ iterationStatusMeta(selected.status).label }}
-            </span>
+            <div class="iteration-detail-actions">
+              <span :class="['iteration-status', iterationStatusMeta(selected.status).tone]">
+                {{ iterationStatusMeta(selected.status).label }}
+              </span>
+              <button
+                v-if="canDeleteSelected"
+                class="text-button danger-link"
+                type="button"
+                :disabled="acting"
+                @click="deleteSelected"
+              >
+                删除运行记录
+              </button>
+            </div>
           </header>
 
           <section class="iteration-section">
@@ -78,7 +89,7 @@
                   <strong>评估数据集身份</strong>
                   <small>{{ datasetPresentation.message }}</small>
                 </div>
-                <code :title="selected.result.evaluation_dataset_sha256 || datasetIdentity?.dataset_root_sha256">
+                <code :title="resultPresentation.evaluationDatasetSha256 || datasetIdentity?.dataset_root_sha256">
                   SHA-256 {{ datasetPresentation.hashLabel }}
                 </code>
               </div>
@@ -113,6 +124,13 @@
               </div>
             </div>
 
+            <p v-if="resultPresentation.errorMessage" class="notice error" role="alert">
+              {{ resultPresentation.errorMessage }}
+            </p>
+            <p v-else-if="!resultPresentation.complete" class="notice iteration-result-pending">
+              当前记录尚未生成完整评估结果。运行中记录可稍后刷新；历史记录仍可查看状态和审计事件。
+            </p>
+
             <div v-if="baseline && candidate" class="iteration-metrics">
               <article v-for="metric in metricRows" :key="metric.key">
                 <span>{{ metric.label }}</span>
@@ -120,7 +138,7 @@
                 <small>基线 {{ metric.baseline }} · 变化 {{ metric.delta }}</small>
               </article>
             </div>
-            <div v-if="qualityGate?.gates.length" class="gate-list">
+            <div v-if="qualityGate?.gates?.length" class="gate-list">
               <div v-for="gate in qualityGate.gates" :key="gate.name">
                 <span>{{ gateLabel(gate.name) }}</span>
                 <code>观测 {{ gate.observed }} / 阈值 {{ gate.threshold }}</code>
@@ -172,7 +190,7 @@
                 <div>
                   <strong>{{ iterationEventLabel(event.event_type) }}</strong>
                   <small>{{ formatDate(event.created_at) }}</small>
-                  <code v-if="Object.keys(event.detail).length">{{ JSON.stringify(event.detail) }}</code>
+                  <code v-if="Object.keys(event.detail ?? {}).length">{{ JSON.stringify(event.detail) }}</code>
                 </div>
               </li>
             </ol>
@@ -197,6 +215,7 @@ import {
   canApproveIteration,
   canRollbackIteration,
   formatMetricDelta,
+  iterationResultPresentation,
   iterationEventLabel,
   iterationModeLabel,
   iterationStatusMeta,
@@ -205,8 +224,6 @@ import { formatDate, formatMetric } from "../utils";
 import type { AuthMeResponse, HealthResponse, IterationMetrics, IterationRun } from "../types";
 
 const props = defineProps<{
-  apiBase: string;
-  apiKey: string;
   health: HealthResponse | null;
   identity: AuthMeResponse | null;
   preferredIterationId?: string | null;
@@ -221,12 +238,13 @@ const error = ref("");
 const message = ref("");
 const actor = ref("");
 const rollbackReason = ref("");
-// Shared ApiClient provided by App.vue; ComputedRef keeps apiBase/apiKey reactivity.
+// Shared ApiClient provided by App.vue; requests use the browser session cookie.
 const client = inject("apiClient") as ComputedRef<ApiClient>;
-const baseline = computed(() => selected.value?.result.baseline);
-const candidate = computed(() => selected.value?.result.candidate);
-const qualityGate = computed(() => selected.value?.result.quality_gate);
-const datasetIdentity = computed(() => selected.value?.result.dataset_identity);
+const resultPresentation = computed(() => iterationResultPresentation(selected.value?.result));
+const baseline = computed(() => resultPresentation.value.baseline);
+const candidate = computed(() => resultPresentation.value.candidate);
+const qualityGate = computed(() => resultPresentation.value.qualityGate);
+const datasetIdentity = computed(() => resultPresentation.value.datasetIdentity);
 const datasetPresentation = computed(() => datasetIdentityPresentation(datasetIdentity.value));
 const canApproveSelected = computed(() => (
   props.identity?.capabilities.iteration_approve === true
@@ -237,6 +255,11 @@ const canRollbackSelected = computed(() => (
   props.identity?.capabilities.iteration_rollback === true
   && !!selected.value
   && canRollbackIteration(selected.value.status)
+));
+const canDeleteSelected = computed(() => (
+  props.identity?.capabilities.iteration_delete === true
+  && !!selected.value
+  && !["pending", "evaluating"].includes(selected.value.status)
 ));
 const datasetExclusions = computed(() => Object.entries(datasetIdentity.value?.excluded_by_reason ?? {})
   .map(([code, count]) => ({ code, count, label: datasetExclusionLabel(code) }))
@@ -328,6 +351,27 @@ async function rollback() {
     await refresh(selected.value.iteration_id);
   } catch (err) {
     error.value = err instanceof Error ? err.message : "回滚失败";
+  } finally {
+    acting.value = false;
+  }
+}
+
+async function deleteSelected() {
+  if (!selected.value || !canDeleteSelected.value) return;
+  const iterationId = selected.value.iteration_id;
+  const confirmed = window.confirm("确认删除这条迭代运行记录？关联审批、事件和 Canary 数据也会删除，但全局审计日志会保留。");
+  if (!confirmed) return;
+  acting.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    await client.value.deleteIteration(iterationId);
+    runs.value = runs.value.filter((run) => run.iteration_id !== iterationId);
+    selectedId.value = null;
+    selected.value = null;
+    message.value = "运行记录已删除";
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "删除运行记录失败";
   } finally {
     acting.value = false;
   }

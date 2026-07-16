@@ -38,7 +38,7 @@ const identity = (actorId: string): AuthMeResponse => ({
   actor_id: actorId,
   tenant_id: "tenant-a",
   credential_id: `credential-${actorId}`,
-  auth_method: "hashed_api_key",
+  auth_method: "session",
   local_development: false,
   roles: ["contract_reviewer"],
   scopes: [],
@@ -61,10 +61,9 @@ const identity = (actorId: string): AuthMeResponse => ({
 });
 
 describe("useConnectionStatus", () => {
-  it("invalidates verified state immediately when address or key changes", async () => {
+  it("invalidates verified state immediately when API address changes", async () => {
     const apiBase = ref("http://api-a");
-    const apiKey = ref("key-a");
-    const status = useConnectionStatus(apiBase, apiKey, () => ({
+    const status = useConnectionStatus(apiBase, () => ({
       health: async () => healthy("postgresql"),
       securityPolicy: async () => policy("tenant-a"),
       authMe: async () => identity("actor-a"),
@@ -80,19 +79,15 @@ describe("useConnectionStatus", () => {
     expect(status.identity.value).toBeNull();
 
     await status.refreshHealth();
-    apiKey.value = "key-b";
-    expect(status.health.value).toBeNull();
-    expect(status.securityPolicy.value).toBeNull();
-    expect(status.identity.value).toBeNull();
+    expect(status.health.value?.persistent_store).toBe("postgresql");
   });
 
   it("ignores stale responses after configuration changes", async () => {
     const apiBase = ref("http://api-a");
-    const apiKey = ref("");
     const oldHealth = deferred<HealthResponse>();
     const oldPolicy = deferred<SecurityPolicy>();
     const oldIdentity = deferred<AuthMeResponse>();
-    const status = useConnectionStatus(apiBase, apiKey, () => ({
+    const status = useConnectionStatus(apiBase, () => ({
       health: () => oldHealth.promise,
       securityPolicy: () => oldPolicy.promise,
       authMe: () => oldIdentity.promise,
@@ -112,8 +107,7 @@ describe("useConnectionStatus", () => {
 
   it("keeps successful health when security policy fails", async () => {
     const apiBase = ref("http://api");
-    const apiKey = ref("");
-    const status = useConnectionStatus(apiBase, apiKey, () => ({
+    const status = useConnectionStatus(apiBase, () => ({
       health: async () => healthy("postgresql"),
       securityPolicy: async () => {
         throw new Error("policy unavailable");
@@ -130,8 +124,7 @@ describe("useConnectionStatus", () => {
 
   it("fails closed when identity lookup is unauthorized", async () => {
     const apiBase = ref("http://api");
-    const apiKey = ref("expired-key");
-    const status = useConnectionStatus(apiBase, apiKey, () => ({
+    const status = useConnectionStatus(apiBase, () => ({
       health: async () => healthy("postgresql"),
       securityPolicy: async () => policy("tenant-a"),
       authMe: async () => {
@@ -143,5 +136,20 @@ describe("useConnectionStatus", () => {
 
     expect(status.health.value?.rules_ready).toBe(true);
     expect(status.identity.value).toBeNull();
+  });
+
+  it("exposes authentication failures instead of a silent disconnected state", async () => {
+    const apiBase = ref("http://api");
+    const status = useConnectionStatus(apiBase, () => ({
+      health: async () => {
+        throw new Error("未登录或登录已过期");
+      },
+      securityPolicy: async () => policy("tenant-a"),
+      authMe: async () => identity("actor-a"),
+    }));
+
+    await status.refreshHealth();
+
+    expect(status.error.value).toBe("未登录或登录已过期");
   });
 });

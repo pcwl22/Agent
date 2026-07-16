@@ -12,6 +12,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from app.config import settings
 from app.llm_reviewer import LLMReviewer, _LLMConcurrencyLimiter
 from app.models import Clause, LLMFinding, LLMReviewOutput
 
@@ -262,6 +263,25 @@ def test_review_clauses_aggregates_token_usage(monkeypatch):
 
     assert stats["prompt_tokens"] == 300
     assert stats["completion_tokens"] == 21
+
+
+def test_review_clauses_enforces_external_call_budget(monkeypatch):
+    reviewer = LLMReviewer()
+    reviewer._enabled = True
+    calls: list[str] = []
+    monkeypatch.setattr(settings, "llm_max_review_clauses", 2)
+    monkeypatch.setattr(
+        reviewer,
+        "_review_clause_with_stats",
+        lambda clause, _perspective: (calls.append(clause.id) or [], {}),
+    )
+
+    _findings, stats = reviewer.review_clauses(_clauses(5))
+
+    assert calls == ["c-001", "c-002"]
+    assert stats["reviewed"] == 2
+    assert stats["budget_limited_clauses"] == 3
+    assert stats["degraded"] is True
 
 
 def test_validated_quote_tolerates_fullwidth_and_case_differences():

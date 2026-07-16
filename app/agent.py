@@ -332,7 +332,7 @@ class ContractReviewAgent:
                 duration_ms=round(dur, 1),
             ))
             return result
-        except Exception as e:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             dur = (time.perf_counter() - t0) * 1000
             logger.exception("步骤 %s 失败", name)
             trace.append(TraceStep(
@@ -440,10 +440,16 @@ def _aggregation_target(finding: Finding, merged: list[Finding]) -> Finding | No
 
 
 def _same_topic(a: Finding, b: Finding) -> bool:
-    topics = ["知识产权", "验收", "缺陷", "解除", "终止", "管辖", "争议", "违约", "保密", "付款", "许可"]
-    a_text = f"{a.title} {a.detail}"
-    b_text = f"{b.title} {b.detail}"
-    return any(topic in a_text and topic in b_text for topic in topics)
+    topics = ("知识产权", "验收", "缺陷", "解除", "终止", "管辖", "争议", "违约", "保密", "付款", "许可")
+
+    def title_topics(finding: Finding) -> set[str]:
+        return {topic for topic in topics if topic in finding.title}
+
+    # Detail text often explains several related risks at once.  Only the
+    # independently authored titles are stable enough to decide aggregation.
+    a_topics = title_topics(a)
+    b_topics = title_topics(b)
+    return bool(a_topics) and a_topics == b_topics
 
 
 def _related_finding_payload(finding: Finding) -> dict:

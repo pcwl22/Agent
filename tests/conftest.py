@@ -10,6 +10,23 @@ Agent(规则引擎 + LLM)保持真实实例:无 API key 时 LLM 自动降级,只
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+from scripts.database_safety import test_database_matches_deployment
+
+
+_ROOT = Path(__file__).resolve().parent.parent
+_TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
+_DEPLOYMENT_DATABASE_URL = str(
+    dotenv_values(_ROOT / ".env").get("DATABASE_URL") or ""
+)
+if test_database_matches_deployment(_TEST_DATABASE_URL, _DEPLOYMENT_DATABASE_URL):
+    raise RuntimeError(
+        "TEST_DATABASE_URL points to the deployment database; "
+        "create and migrate an isolated temporary database before running integration tests"
+    )
 
 # Pytest must be hermetic even when the local deployment uses a production
 # .env. Set process-level overrides before importing app.config, otherwise the
@@ -17,6 +34,8 @@ import os
 # development-default tests order- and machine-dependent.
 os.environ["APP_ENVIRONMENT"] = "development"
 os.environ["APP_API_CREDENTIALS_JSON"] = ""
+os.environ["APP_USERS_JSON"] = ""
+os.environ["APP_SESSION_SECRET_FILE"] = ""
 os.environ["RULE_ARTIFACT_SIGNING_KEY_ID"] = ""
 os.environ["RULE_ARTIFACT_SIGNING_PRIVATE_KEY_BASE64"] = ""
 os.environ["RULE_ARTIFACT_SIGNING_PUBLIC_KEY_BASE64"] = ""
@@ -37,6 +56,8 @@ def inmemory_store(monkeypatch):
     monkeypatch.setattr(settings, "deepseek_api_key", "")
     # 外部企业凭证不能改变默认单元测试的鉴权前提；需要鉴权的测试显式配置。
     monkeypatch.setattr(settings, "app_api_credentials_json", "")
+    monkeypatch.setattr(settings, "app_users_json", "")
+    monkeypatch.setattr(settings, "app_session_secret_file", "")
     dependencies._agent_singleton = None
     dependencies.set_store_override(InMemoryStore())
     try:

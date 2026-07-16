@@ -256,7 +256,6 @@ class LLMReviewer:
         if not self._enabled:
             return [], stats
         role = get_review_role(review_perspective)
-        perspective = role.perspective
 
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -414,6 +413,7 @@ class LLMReviewer:
                 "prompt_version": PROMPT_VERSION,
                 "reviewed": 0,
                 "skipped_clauses": 0,
+                "budget_limited_clauses": 0,
                 "cached_clauses": 0,
                 "retries": 0,
                 "degraded": False,
@@ -426,8 +426,11 @@ class LLMReviewer:
 
         perspective = _normalize_review_perspective(review_perspective)
         # 预过滤:标题行/落款/过短条款不送审,直接省掉整次调用
-        eligible = [clause for clause in clauses if _should_review_clause(clause)]
-        skipped = len(clauses) - len(eligible)
+        all_eligible = [clause for clause in clauses if _should_review_clause(clause)]
+        skipped = len(clauses) - len(all_eligible)
+        budget = settings.llm_max_review_clauses
+        eligible = all_eligible[:budget] if budget else []
+        budget_limited = len(all_eligible) - len(eligible)
         if not eligible:
             return [], {
                 "enabled": True,
@@ -437,9 +440,10 @@ class LLMReviewer:
                 "prompt_version": PROMPT_VERSION,
                 "reviewed": 0,
                 "skipped_clauses": skipped,
+                "budget_limited_clauses": budget_limited,
                 "cached_clauses": 0,
                 "retries": 0,
-                "degraded": False,
+                "degraded": budget_limited > 0,
                 "findings": 0,
                 "invalid_evidence_quotes": 0,
                 "prompt_tokens": 0,
@@ -492,10 +496,11 @@ class LLMReviewer:
             "prompt_version": PROMPT_VERSION,
             "reviewed": len(eligible),
             "skipped_clauses": skipped,
+            "budget_limited_clauses": budget_limited,
             "cached_clauses": cached_clauses,
             "retries": total_retries,
             # 有任一条款经重试仍失败即视为发生降级;同时给出降级条款数便于排查
-            "degraded": degraded_clauses > 0,
+            "degraded": degraded_clauses > 0 or budget_limited > 0,
             "degraded_clauses": degraded_clauses,
             "findings": len(all_findings),
             "invalid_evidence_quotes": invalid_evidence_quotes,

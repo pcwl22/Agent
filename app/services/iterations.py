@@ -23,7 +23,6 @@ from app.services import canary as canary_service
 from app.services import dlp
 from app.services import rules as rule_service
 from app.services.real_sample_labels import real_sample_label_fingerprint
-from app.postgres_store import AuditWriteError
 from app.rule_artifacts import (
     RuleArtifactError,
     build_rule_artifact_manifest,
@@ -743,6 +742,38 @@ def public_iteration(run: dict[str, Any]) -> dict[str, Any]:
     result = dict(run)
     result.pop("artifacts", None)
     return result
+
+
+def delete_iteration_run(
+    iteration_id: str,
+    *,
+    store: Any,
+    actor: Any | None = None,
+) -> dict[str, Any] | None:
+    if not hasattr(store, "delete_iteration_run"):
+        raise IterationError("删除迭代需要 PostgreSQL 控制平面")
+    try:
+        return store.delete_iteration_run(
+            iteration_id,
+            audit_detail=dlp.redact_data(_actor_audit_detail(actor)),
+            actor_id=getattr(actor, "actor_id", None),
+            credential_id=getattr(actor, "credential_id", None),
+        )
+    except ValueError as exc:
+        raise IterationError(str(exc)) from exc
+
+
+def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
+    if actor is None:
+        return {}
+    return {
+        "actor_id": actor.actor_id,
+        "actor_roles": sorted(actor.roles),
+        "actor_scopes": sorted(actor.scopes),
+        "actor_auth_method": actor.auth_method,
+        "tenant_id": actor.tenant_id,
+        "credential_id": actor.credential_id,
+    }
 
 
 def _summary_metrics(summary: Any) -> dict[str, Any]:

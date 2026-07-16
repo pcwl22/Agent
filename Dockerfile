@@ -15,6 +15,12 @@ COPY app ./app
 COPY rules ./rules
 COPY scripts ./scripts
 
+RUN useradd --create-home --uid 10001 contract-agent \
+    && mkdir -p /app/data \
+    && chown -R contract-agent:contract-agent /app
+
+USER contract-agent
+
 EXPOSE 18080
 
 CMD ["python", "-m", "uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "18080"]

@@ -20,6 +20,7 @@ class FrontendCapabilities(BaseModel):
     iteration_deploy: bool = False
     iteration_approve: bool = False
     iteration_rollback: bool = False
+    iteration_delete: bool = False
     audit_read: bool = False
 
 
@@ -79,6 +80,10 @@ def build_auth_me_response(actor: ActorContext) -> AuthMeResponse:
             iteration_rollback=(
                 _has_any_role(actor, "release_manager", "system_admin")
                 and _has_scopes(actor, "iteration:rollback")
+            ),
+            iteration_delete=(
+                _has_any_role(actor, "system_admin")
+                and _has_scopes(actor, "iteration:read")
             ),
             audit_read=_has_scopes(actor, "audit:read"),
         ),

@@ -75,6 +75,7 @@ def test_auth_me_reports_iteration_capabilities_from_authoritative_policy() -> N
         "evaluation_verify": False,
         "iteration_approve": True,
         "iteration_deploy": False,
+        "iteration_delete": False,
         "iteration_evaluate": False,
         "iteration_read": False,
         "iteration_rollback": False,

@@ -6,11 +6,12 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app import api, dependencies
 from app.api_helpers import audit
+from app.config import settings
 from app.auth import (
     ActorContext,
     get_actor_context,
@@ -274,6 +275,36 @@ def test_iteration_control_plane_reads_require_iteration_read_scope(path) -> Non
             scopes={"iteration:read"},
         )
         assert client.get(path).status_code != 403
+    finally:
+        overrides.pop(get_actor_context, None)
+
+
+def test_iteration_delete_requires_system_admin_and_iteration_read_scope() -> None:
+    client = TestClient(api.app)
+    overrides = api.app.dependency_overrides
+    try:
+        overrides[get_actor_context] = lambda: _actor(
+            "reader",
+            roles={"contract_reviewer"},
+            scopes={"iteration:read"},
+        )
+        assert client.delete("/iterations/missing").status_code == 403
+
+        overrides[get_actor_context] = lambda: _actor(
+            "admin-no-read",
+            roles={"system_admin"},
+            scopes=set(),
+        )
+        assert client.delete("/iterations/missing").status_code == 403
+
+        overrides[get_actor_context] = lambda: _actor(
+            "admin-reader",
+            roles={"system_admin"},
+            scopes={"iteration:read"},
+        )
+        # The in-memory test store does not implement the PostgreSQL delete
+        # transaction, so authorization succeeds and the route returns 503.
+        assert client.delete("/iterations/missing").status_code == 503
     finally:
         overrides.pop(get_actor_context, None)
 
@@ -560,6 +591,21 @@ def test_configured_hash_not_plaintext_is_used_for_authentication(monkeypatch) -
     assert client.get(
         "/whoami", headers={"X-API-Key": "real-secret"}
     ).status_code == 200
+
+
+def test_legacy_api_key_rejects_non_ascii_without_server_error(monkeypatch):
+    monkeypatch.setattr(settings, "app_api_key", "legacy-secret")
+    monkeypatch.setattr(settings, "app_api_credentials_json", "[]")
+
+    with pytest.raises(HTTPException) as exc_info:
+        get_actor_context(
+            session_cookie=None,
+            x_api_key="中文密钥",
+            authorization=None,
+        )
+
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "未授权:缺少或无效的 API key"
 
 
 def test_hashed_auth_compares_every_configured_digest(monkeypatch) -> None:

@@ -1,5 +1,9 @@
 # 企业身份与 RBAC 最小切片规格
 
+浏览器操作员通过 `POST /auth/login` 获取 HttpOnly 会话 Cookie，`GET /auth/me` 将会话映射为同一套
+`ActorContext`。`APP_API_CREDENTIALS_JSON` 和 `APP_API_KEY` 仅供受控自动化客户端或迁移期兼容使用，
+不再作为前端用户登录入口。
+
 ## 目标与边界
 
 本切片只建立可替换的身份上下文、路由级授权和可归责审计，不修改合同审查核心
@@ -82,6 +86,7 @@
 - `iteration_deploy` ↔ `release_manager/system_admin + iteration:deploy`
 - `iteration_approve` ↔ `rule_approver/system_admin + iteration:approve`
 - `iteration_rollback` ↔ `release_manager/system_admin + iteration:rollback`
+- `iteration_delete` ↔ `system_admin + iteration:read`，用于删除终态迭代记录并保留独立审计日志
 
 前端导航必须按上述 capability fail closed；身份尚未加载时只显示系统设置，不通过角色名称自行推断权限。
 

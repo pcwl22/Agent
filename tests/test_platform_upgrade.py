@@ -285,7 +285,6 @@ def test_api_ignores_process_cache_without_store_record(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    report = _report("rpt-cache-delete")
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
@@ -419,6 +418,7 @@ def test_review_job_success(monkeypatch):
     store = _MemoryStore()
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
 
     def fake_review(
@@ -453,6 +453,7 @@ def test_review_job_failure(monkeypatch):
     store = _MemoryStore()
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
 
     def boom(
@@ -531,6 +532,7 @@ def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
     captured = {}
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
 
     def fake_review(

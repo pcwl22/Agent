@@ -20,10 +20,71 @@ def test_compose_requires_database_password_and_binds_services_to_loopback():
 
     assert "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?" in compose
     assert '${POSTGRES_HOST_BIND:-127.0.0.1}:5432:5432' in compose
-    assert '${BACKEND_HOST_BIND:-127.0.0.1}:18080:18080' in compose
-    assert '${FRONTEND_HOST_BIND:-127.0.0.1}:5173:80' in compose
+    assert (
+        '${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_HOST_PORT:-18081}:18080'
+        in compose
+    )
+    assert '${FRONTEND_HOST_BIND:-127.0.0.1}:5173:8080' in compose
+    assert "BACKEND_HOST_PORT=18081" in env_example
     assert "FRONTEND_HOST_BIND=127.0.0.1" in env_example
     assert "postgresql://contract_agent:contract_agent@postgres" not in compose
+
+
+def test_backend_and_frontend_images_run_as_non_root_users():
+    backend_dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    frontend_dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    nginx_config = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+
+    assert "USER contract-agent" in backend_dockerfile
+    assert "USER nginx" in frontend_dockerfile
+    assert "EXPOSE 8080" in frontend_dockerfile
+    assert "listen 8080;" in nginx_config
+
+
+def test_compose_defaults_to_durable_worker_and_forwards_runtime_tuning():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "JOB_RUN_INLINE: ${JOB_RUN_INLINE:-false}" in compose
+    assert 'profiles: ["worker"]' not in compose
+    for name in (
+        "LLM_CACHE_MAX_ENTRIES",
+        "AGENT_CACHE_MAX_TENANTS",
+        "LLM_MAX_RETRIES",
+        "LLM_TRANSPORT_RETRIES",
+        "LLM_TIMEOUT",
+        "JOB_RETRY_BASE_SECONDS",
+        "JOB_RETRY_MAX_SECONDS",
+        "JOB_RETRY_JITTER_RATIO",
+        "LOG_LEVEL",
+        "MAX_UPLOAD_MB",
+    ):
+        assert f"{name}: ${{{name}:-" in compose
+
+
+def test_compose_separates_migration_owner_from_runtime_database_login():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+    assert "  migrate:" in compose
+    assert "  volume-init:" in compose
+    assert compose.count("postgresql://contract_agent:${POSTGRES_PASSWORD:?") == 1
+    assert "python -m alembic upgrade head" in compose
+    assert "python -m scripts.runtime_database provision" in compose
+    assert compose.count('"scripts.runtime_database", "exec"') == 2
+    assert "condition: service_completed_successfully" in compose
+    assert 'user: "0:0"' in compose
+    assert "chown -R 10001:10001 /app/data" in compose
+
+
+def test_production_rejects_inline_job_execution():
+    config = Settings(
+        app_environment="production",
+        app_api_key="secret",
+        database_url="postgresql://prod-db/contract_agent",
+        job_run_inline=True,
+    )
+
+    with pytest.raises(RuntimeError, match="JOB_RUN_INLINE"):
+        config.validate_security()
 
 
 def test_ci_runs_rule_only_real_user_workflow_with_two_generated_credentials():
@@ -38,15 +99,44 @@ def test_ci_runs_rule_only_real_user_workflow_with_two_generated_credentials():
     assert "real-user-simulation.spec.ts" in workflow
 
 
-def test_production_requires_api_key():
+def test_production_requires_user_or_api_credential():
     config = Settings(
         app_environment="production",
         app_api_key="",
         app_api_credentials_json="",
+        app_users_json="",
+        job_run_inline=False,
+        database_url="postgresql://prod-db/contract_agent",
     )
 
-    with pytest.raises(RuntimeError, match="APP_API_KEY"):
+    with pytest.raises(RuntimeError, match="APP_USERS_JSON"):
         config.validate_security()
+
+
+def test_production_accepts_login_users_with_session_secret_file(tmp_path: Path):
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"s" * 48)
+    user = {
+        "username": "admin",
+        "actor_id": "admin",
+        "tenant_id": "default",
+        "roles": ["system_admin"],
+        "scopes": ["*"],
+        "password_hash": (
+            "pbkdf2_sha256:600000:dGVzdC1zYWx0:"
+            "RvhR2W2DFHTc46V4P-hgddTtZZWfhzYqBmX1I3LmW4A"
+        ),
+        "enabled": True,
+    }
+    config = Settings(
+        app_environment="production",
+        app_users_json=json.dumps([user]),
+        app_session_secret_file=str(secret_file),
+        database_url="postgresql://prod-db/contract_agent",
+        job_run_inline=False,
+    )
+
+    config.validate_security()
 
 
 def _valid_credential(**overrides) -> dict:
@@ -70,6 +160,7 @@ def test_production_accepts_hashed_credentials_without_legacy_key():
         app_api_key="",
         app_api_credentials_json=json.dumps([_valid_credential()]),
         database_url="postgresql://prod-db/contract_agent",
+        job_run_inline=False,
     )
 
     config.validate_security()
@@ -83,6 +174,7 @@ def test_production_non_default_tenant_credentials_require_database():
         app_api_key="",
         app_api_credentials_json=json.dumps([_valid_credential()]),
         database_url="",
+        job_run_inline=False,
     )
 
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
@@ -95,6 +187,7 @@ def test_production_default_tenant_also_requires_database():
         app_api_key="",
         app_api_credentials_json=json.dumps([_valid_credential(tenant_id="default")]),
         database_url="",
+        job_run_inline=False,
     )
 
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
@@ -221,3 +314,18 @@ def test_invalid_tenant_agent_cache_capacity_is_rejected():
 def test_dead_letter_retention_must_be_positive():
     with pytest.raises(RuntimeError, match="JOB_DEAD_LETTER_RETENTION_DAYS"):
         Settings(job_dead_letter_retention_days=0).validate_security()
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("max_pdf_pages", 0, "MAX_PDF_PAGES"),
+        ("max_extracted_chars", 0, "MAX_EXTRACTED_CHARS"),
+        ("max_contract_clauses", 0, "MAX_CONTRACT_CLAUSES"),
+        ("llm_max_review_clauses", -1, "LLM_MAX_REVIEW_CLAUSES"),
+        ("max_docx_compression_ratio", 0, "MAX_DOCX_COMPRESSION_RATIO"),
+    ],
+)
+def test_contract_resource_budgets_are_validated(field, value, message):
+    with pytest.raises(RuntimeError, match=message):
+        Settings(**{field: value}).validate_security()

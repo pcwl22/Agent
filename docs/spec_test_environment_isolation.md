@@ -16,6 +16,7 @@
    `Settings(...)`、fixture 或 monkeypatch 显式声明配置。
 3. 测试隔离不得修改磁盘 `.env`，不得影响已经运行的生产 API 进程。
 4. PostgreSQL 集成测试仍由 `TEST_DATABASE_URL` 显式启用，不因本地部署数据库自动运行。
+5. 当 `TEST_DATABASE_URL` 指向 `.env` 中的部署数据库时，pytest 必须在收集阶段 fail closed；集成测试只能使用显式创建并在结束后删除的隔离数据库。
 
 ## 验收
 

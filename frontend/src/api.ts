@@ -95,17 +95,14 @@ function detailText(detail: unknown): string {
 }
 
 export class ApiClient {
-  constructor(
-    public baseUrl: string,
-    public apiKey = "",
-  ) {}
+  constructor(public baseUrl: string, public legacyCredential = "") {}
 
   private url(path: string): string {
     return `${this.baseUrl.replace(/\/$/, "")}${path}`;
   }
 
   private headers(extra?: HeadersInit): HeadersInit {
-    return { ...authHeaders(this.apiKey), ...(extra ?? {}) };
+    return { ...authHeaders(this.legacyCredential), ...(extra ?? {}) };
   }
 
   private async errorFromResponse(resp: Response): Promise<ApiError> {
@@ -151,6 +148,7 @@ export class ApiClient {
     try {
       const resp = await fetch(this.url(path), {
         ...init,
+        ...(this.legacyCredential ? {} : { credentials: "include" as RequestCredentials }),
         headers: auth ? this.headers(headers) : headers,
         signal: controller.signal,
       });
@@ -172,11 +170,23 @@ export class ApiClient {
   }
 
   health(signal?: AbortSignal): Promise<HealthResponse> {
-    return this.request("/health", { auth: false, signal });
+    return this.request("/tenant-status", { signal });
   }
 
   authMe(signal?: AbortSignal): Promise<AuthMeResponse> {
     return this.request("/auth/me", { signal });
+  }
+
+  login(username: string, password: string): Promise<AuthMeResponse> {
+    return this.request("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+  }
+
+  logout(): Promise<{ ok: boolean }> {
+    return this.request("/auth/logout", { method: "POST" });
   }
 
   listReports(limit?: number, offset?: number): Promise<ReportListItem[]> {
@@ -477,6 +487,13 @@ export class ApiClient {
 
   getIteration(iterationId: string): Promise<IterationRun> {
     return this.request(`/iterations/${encodeURIComponent(iterationId)}`);
+  }
+
+  deleteIteration(iterationId: string): Promise<void> {
+    return this.request(`/iterations/${encodeURIComponent(iterationId)}`, {
+      method: "DELETE",
+      responseType: "void",
+    });
   }
 
   approveIteration(iterationId: string, actor: string): Promise<IterationRun> {

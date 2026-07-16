@@ -1,29 +1,78 @@
 import { expect, test } from "@playwright/test";
 
-const apiKey = process.env.USER_SIM_API_KEY ?? "";
-const checkerApiKey = process.env.USER_SIM_CHECKER_API_KEY ?? "";
+const makerUsername = process.env.USER_SIM_MAKER_USERNAME ?? "contract-maker-1";
+const makerPassword = process.env.USER_SIM_MAKER_PASSWORD ?? "";
+const checkerUsername = process.env.USER_SIM_CHECKER_USERNAME ?? "evaluation-checker-1";
+const checkerPassword = process.env.USER_SIM_CHECKER_PASSWORD ?? "";
 const frontendUrl = process.env.USER_SIM_FRONTEND_URL ?? "http://127.0.0.1:4173";
-const apiBase = process.env.USER_SIM_API_BASE ?? "http://127.0.0.1:18083";
+const apiBase = process.env.USER_SIM_API_BASE ?? "http://127.0.0.1:18081";
 const runContractReview =
   process.env.USER_SIM_RUN_REVIEW === "1" || process.env.USER_SIM_RUN_LLM === "1";
 
+async function login(page: import("@playwright/test").Page, username: string, password: string) {
+  await page.goto(`${frontendUrl}/#/settings`);
+  await page.getByLabel("API 地址", { exact: true }).fill(apiBase);
+  await page.getByRole("button", { name: "保存配置", exact: true }).click();
+  await page.getByLabel("用户名", { exact: true }).fill(username);
+  await page.getByLabel("密码", { exact: true }).fill(password);
+  const [loginResponse] = await Promise.all([
+    page.waitForResponse((response) => (
+      response.url().endsWith("/auth/login") && response.request().method() === "POST"
+    )),
+    page.getByRole("button", { name: "登录", exact: true }).click(),
+  ]);
+  expect(loginResponse.ok()).toBe(true);
+  expect((await loginResponse.json()).actor_id).toBe(username);
+  await expect(page).toHaveURL(/\/#\/$/);
+  await page.getByRole("button", { name: "系统设置", exact: true }).click();
+  await expect(page.getByText(username, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "检测连接", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: /服务连接正常|规则服务未就绪/ }),
+  ).toBeVisible({ timeout: 15_000 });
+}
+
 test.describe("real user simulation", () => {
   test.skip(
-    !apiKey || !checkerApiKey,
-    "USER_SIM_API_KEY and USER_SIM_CHECKER_API_KEY are required for the real workflow",
+    !makerPassword || !checkerPassword,
+    "USER_SIM_MAKER_PASSWORD and USER_SIM_CHECKER_PASSWORD are required for the real workflow",
   );
 
   test("maker reviews a contract and checker verifies a governed sample", async ({ page, browser }) => {
     test.setTimeout(runContractReview ? 600_000 : 120_000);
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
 
-    await page.goto(`${frontendUrl}/#/settings`);
-    await page.getByLabel("API 地址", { exact: true }).fill(apiBase);
-    await page.getByLabel("API Key", { exact: true }).fill(apiKey);
-    await page.getByRole("button", { name: "保存配置", exact: true }).click();
-    await page.getByRole("button", { name: "检测连接", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: /服务连接正常|规则服务未就绪/ }),
-    ).toBeVisible({ timeout: 15_000 });
+    await login(page, makerUsername, makerPassword);
+
+    await page.getByRole("button", { name: "迭代控制台", exact: true }).click();
+    await expect(page.locator(".iteration-list-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".iteration-detail-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("iteration-list")).toBeVisible({ timeout: 15_000 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const desktopIterationLayout = await page.evaluate(() => {
+      const consolePanel = document.querySelector<HTMLElement>(".iterations-console")!;
+      const listCard = document.querySelector<HTMLElement>("[data-testid='iteration-list-card']")!;
+      const list = document.querySelector<HTMLElement>("[data-testid='iteration-list']")!;
+      const detail = document.querySelector<HTMLElement>("[data-testid='iteration-detail-card']")!;
+      return {
+        overflow: consolePanel.scrollWidth - consolePanel.clientWidth,
+        listScrollable: list.scrollHeight > list.clientHeight,
+        listHeight: listCard.getBoundingClientRect().height,
+        detailHeight: detail.getBoundingClientRect().height,
+      };
+    });
+    expect(desktopIterationLayout.overflow).toBeLessThanOrEqual(1);
+    expect(desktopIterationLayout.listScrollable).toBe(true);
+    expect(desktopIterationLayout.detailHeight).toBeLessThanOrEqual(desktopIterationLayout.listHeight);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileIterationOverflow = await page.evaluate(() => {
+      const consolePanel = document.querySelector<HTMLElement>(".iterations-console")!;
+      return consolePanel.scrollWidth - consolePanel.clientWidth;
+    });
+    expect(mobileIterationOverflow).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     if (runContractReview) {
       await page.getByRole("button", { name: "审查工作台", exact: true }).click();
@@ -91,14 +140,9 @@ test.describe("real user simulation", () => {
 
     const checkerContext = await browser.newContext();
     const checkerPage = await checkerContext.newPage();
-    await checkerPage.goto(`${frontendUrl}/#/settings`);
-    await checkerPage.getByLabel("API 地址", { exact: true }).fill(apiBase);
-    await checkerPage.getByLabel("API Key", { exact: true }).fill(checkerApiKey);
-    await checkerPage.getByRole("button", { name: "保存配置", exact: true }).click();
-    await checkerPage.getByRole("button", { name: "检测连接", exact: true }).click();
-    await expect(
-      checkerPage.getByRole("heading", { name: /服务连接正常|规则服务未就绪/ }),
-    ).toBeVisible({ timeout: 15_000 });
+    const checkerRuntimeErrors: string[] = [];
+    checkerPage.on("pageerror", (error) => checkerRuntimeErrors.push(error.message));
+    await login(checkerPage, checkerUsername, checkerPassword);
     await checkerPage.getByRole("button", { name: "真实样本验证", exact: true }).click();
     const checkerSampleCard = checkerPage
       .locator(".sample-result-card")
@@ -116,5 +160,7 @@ test.describe("real user simulation", () => {
     await makerSampleCard.getByRole("button", { name: "删除", exact: true }).click();
     await makerSampleCard.getByRole("button", { name: "确认删除", exact: true }).click();
     await expect(page.locator(".sample-result-card").filter({ hasText: sampleName })).toHaveCount(0);
+    expect(runtimeErrors).toEqual([]);
+    expect(checkerRuntimeErrors).toEqual([]);
   });
 });

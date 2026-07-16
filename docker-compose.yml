@@ -24,9 +24,23 @@ services:
     restart: unless-stopped
     environment: &backend-environment
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      MAX_PDF_PAGES: ${MAX_PDF_PAGES:-300}
+      MAX_EXTRACTED_CHARS: ${MAX_EXTRACTED_CHARS:-1000000}
+      MAX_CONTRACT_CLAUSES: ${MAX_CONTRACT_CLAUSES:-1000}
+      MAX_DOCX_COMPRESSION_RATIO: ${MAX_DOCX_COMPRESSION_RATIO:-100}
+      MAX_DOCX_ENTRIES: ${MAX_DOCX_ENTRIES:-10000}
       APP_API_KEY: ${APP_API_KEY:-}
       APP_API_CREDENTIALS_JSON: ${APP_API_CREDENTIALS_JSON:-[]}
-      DATABASE_URL: postgresql://contract_agent:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/contract_agent
+      APP_USERS_JSON: ${APP_USERS_JSON:-[]}
+      APP_SESSION_SECRET_FILE: ${COMPOSE_APP_SESSION_SECRET_FILE:-/run/secrets/contract-agent/session-secret.txt}
+      APP_SESSION_TTL_SECONDS: ${APP_SESSION_TTL_SECONDS:-28800}
+      POSTGRES_DB: contract_agent
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_RUNTIME_USER: ${POSTGRES_RUNTIME_USER:-contract_agent_app}
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
       DATABASE_POOL_MIN_SIZE: ${DATABASE_POOL_MIN_SIZE:-1}
       DATABASE_POOL_MAX_SIZE: ${DATABASE_POOL_MAX_SIZE:-10}
       DATABASE_POOL_TIMEOUT: ${DATABASE_POOL_TIMEOUT:-10}
@@ -37,13 +51,22 @@ services:
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
       LLM_TENANT_POLICIES_JSON: ${LLM_TENANT_POLICIES_JSON:-{}}
+      LLM_CACHE_MAX_ENTRIES: ${LLM_CACHE_MAX_ENTRIES:-1024}
+      AGENT_CACHE_MAX_TENANTS: ${AGENT_CACHE_MAX_TENANTS:-128}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
+      LLM_TRANSPORT_RETRIES: ${LLM_TRANSPORT_RETRIES:-2}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
       LLM_MAX_CONCURRENCY: ${LLM_MAX_CONCURRENCY:-8}
       LLM_GLOBAL_MAX_CONCURRENCY: ${LLM_GLOBAL_MAX_CONCURRENCY:-16}
       LLM_TENANT_MAX_CONCURRENCY: ${LLM_TENANT_MAX_CONCURRENCY:-8}
-      JOB_RUN_INLINE: ${JOB_RUN_INLINE:-true}
+      LLM_MAX_REVIEW_CLAUSES: ${LLM_MAX_REVIEW_CLAUSES:-200}
+      JOB_RUN_INLINE: ${JOB_RUN_INLINE:-false}
       WORKER_TENANT_IDS: ${WORKER_TENANT_IDS:-default}
       JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-300}
       JOB_MAX_ATTEMPTS: ${JOB_MAX_ATTEMPTS:-3}
+      JOB_RETRY_BASE_SECONDS: ${JOB_RETRY_BASE_SECONDS:-5}
+      JOB_RETRY_MAX_SECONDS: ${JOB_RETRY_MAX_SECONDS:-300}
+      JOB_RETRY_JITTER_RATIO: ${JOB_RETRY_JITTER_RATIO:-0.2}
       JOB_DEAD_LETTER_RETENTION_DAYS: ${JOB_DEAD_LETTER_RETENTION_DAYS:-30}
       ITERATION_AUTO_PROMOTE_ENABLED: ${ITERATION_AUTO_PROMOTE_ENABLED:-false}
       RULE_ARTIFACT_SIGNING_KEY_ID: ${RULE_ARTIFACT_SIGNING_KEY_ID:-}
@@ -52,25 +75,54 @@ services:
       RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE: ${COMPOSE_RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE:-}
       RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE: ${COMPOSE_RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE:-}
     ports:
-      - "${BACKEND_HOST_BIND:-127.0.0.1}:18080:18080"
+      - "${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_HOST_PORT:-18081}:18080"
     volumes:
       - contract_agent_data:/app/data
       - ./data/secrets:/run/secrets/contract-agent:ro
     depends_on:
-      postgres:
-        condition: service_healthy
-    command:
-      - /bin/sh
-      - -c
-      - python -m alembic upgrade head && exec python -m uvicorn app.api:app --host 0.0.0.0 --port 18080
+      volume-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    command: ["python", "-m", "scripts.runtime_database", "exec", "python", "-m", "uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "18080"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18080/health/live', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 12
 
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://contract_agent:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/contract_agent
+      POSTGRES_RUNTIME_USER: ${POSTGRES_RUNTIME_USER:-contract_agent_app}
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
+    volumes:
+      - contract_agent_data:/app/data
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -c
+      - python -m alembic upgrade head && python -m scripts.runtime_database provision
+
+  volume-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    user: "0:0"
+    volumes:
+      - contract_agent_data:/app/data
+    command: ["sh", "-c", "mkdir -p /app/data/secrets /app/data/reports && chown -R 10001:10001 /app/data"]
+
   worker:
-    profiles: ["worker"]
     restart: unless-stopped
     build:
       context: .
@@ -82,7 +134,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    command: ["python", "-m", "app.worker"]
+    command: ["python", "-m", "scripts.runtime_database", "exec", "python", "-m", "app.worker"]
 
   frontend:
     build:
@@ -90,7 +142,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${FRONTEND_HOST_BIND:-127.0.0.1}:5173:80"
+      - "${FRONTEND_HOST_BIND:-127.0.0.1}:5173:8080"
     depends_on:
       backend:
         condition: service_healthy

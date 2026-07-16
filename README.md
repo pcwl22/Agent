@@ -6,16 +6,17 @@
 
 ## 核心能力
 
-- **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 解压体积和上传大小。
+- **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 条目数、解压体积、压缩比和上传大小；解析层与 API 上传层共用安全边界。
 - **甲乙方双视角**：中立、甲方、乙方是贯穿审查流水线的输入，不只是 Prompt 开关；角色会影响规则适用性、LLM 上下文、风险评分和整改建议。
 - **规则与 LLM 协同**：先运行可解释的中文规则，再按条款并发调用可选 DeepSeek LLM，最后去重、合并并保留来源。
 - **条款级证据定位**：命中的发现显示在对应原文条款下方，包含问题说明、处理建议、整改建议文本和依据；未定位或人工补充的发现保留在补充发现区。
 - **人工审查闭环**：审查人员可确认风险、标记误报、直接修改合同原文，并补充机器未识别的风险。
 - **报告与合同导出**：持久化历史报告，导出 PDF 审查报告或修改后的 DOCX 合同文本。
-- **持久化后台任务**：任务支持幂等创建、租约领取、指数退避重试、死信、重新入队和独立 worker。
+- **持久化后台任务**：任务支持幂等创建、租约领取、指数退避重试、死信、重新入队和独立 worker；退避 jitter 不会突破最大延迟，过期死信删除与审计原子提交。
 - **真实样本治理**：采用 maker-checker 机制登记、修改、复核和删除真实样本，明确期望命中与禁止命中规则。
 - **规则迭代治理**：人工反馈可转真实样本或规则候选；候选通过隔离评估、质量门禁、审批、签名、灰度和回滚后才能进入运行规则库。
 - **企业安全能力**：支持多租户凭证、哈希密钥、细粒度 scope、PostgreSQL RLS、追加式审计链和前端能力导航。
+- **运行可靠性**：租户检查与普通连接复用 runtime 角色探测；规则版本晋级和回滚支持内容校验后的幂等重放；退出登录会停止后台任务轮询。
 
 ## 工作流程
 
@@ -51,7 +52,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 - 迭代控制台：创建 shadow/manual 迭代，查看质量门禁、审批、灰度和回滚记录。
 - 系统设置：配置 API 地址和当前标签页凭证，查看连接及安全策略状态。
 
-前端 API Key 只保存在当前标签页的 `sessionStorage`，关闭标签页后失效。生产 Docker 前端通过 Nginx 将同源 `/api` 代理到后端，避免在构建产物中固化后端地址。
+前端使用用户名密码登录，服务端通过 HttpOnly 会话 Cookie 识别身份。生产 Docker 前端通过 Nginx 将同源 `/api` 代理到后端，避免在构建产物中固化后端地址。
 
 ## 技术架构
 
@@ -112,7 +113,13 @@ python -m venv .venv
 python -m pip install -r requirements-dev.txt
 npm.cmd install --prefix frontend
 Copy-Item .env.example .env
+python -m scripts.bootstrap_local_users
 ```
+
+最后一条命令会创建管理员、规则提议者和审批者三个本地登录账号；已有 actor 元数据时会复用其角色权限。密码分别写入
+`data/secrets/users/*.password.txt`，会话签名密钥写入 `data/secrets/session-secret.txt`，这些文件均被 Git 忽略。
+启动前端后，在“系统设置”输入用户名和密码即可登录。需要轮换时执行
+`python -m scripts.bootstrap_local_users --rotate`，然后重启后端和 worker。
 
 2. 选择存储模式：
 
@@ -132,16 +139,16 @@ python scripts/provision_tenant.py --tenant-id tenant-a --display-name "Tenant A
 3. 启动后端和前端：
 
 ```powershell
-python -m uvicorn app.api:app --host 127.0.0.1 --port 18080
+python -m uvicorn app.api:app --host 127.0.0.1 --port 18081
 ```
 
 ```powershell
 npm.cmd run dev --prefix frontend
 ```
 
-打开 `http://127.0.0.1:5173/`。后端状态接口为 `http://127.0.0.1:18080/health`，
+打开 `http://127.0.0.1:5173/`。后端状态接口为 `http://127.0.0.1:18081/health`，
 容器存活和流量就绪探针分别为 `/health/live`、`/health/ready`，OpenAPI 文档为
-`http://127.0.0.1:18080/docs`。
+`http://127.0.0.1:18081/docs`。
 
 ## Docker Compose
 
@@ -149,29 +156,36 @@ npm.cmd run dev --prefix frontend
 
 ```powershell
 Copy-Item .env.example .env
+python -m scripts.bootstrap_local_users
 docker compose up --build
 ```
+
+打开前端后，在“系统设置”中使用 `data/secrets/users/` 下对应用户的用户名和密码文件。
+脚本可重复执行并校验现有登录配置；只有显式传入 `--rotate` 才会生成新密码和会话密钥。轮换后需执行
+`docker compose up -d --force-recreate backend worker frontend` 使新配置生效。
 
 默认服务：
 
 | 服务 | 地址 | 说明 |
 | --- | --- | --- |
 | `frontend` | `http://127.0.0.1:5173` | Nginx 托管 Vue，并代理 `/api` |
-| `backend` | `http://127.0.0.1:18080` | 自动执行 Alembic 迁移后启动 FastAPI |
+| `backend` | `http://127.0.0.1:18081` | 容器内监听 18080；宿主端口由 `BACKEND_HOST_PORT` 控制 |
 | `postgres` | `127.0.0.1:5432` | 默认只绑定回环地址 |
+| `worker` | Compose 内部服务 | 持久化领取并执行异步审查任务 |
 
-三个服务的宿主机端口默认都只绑定 `127.0.0.1`。需要从其他主机访问时，应显式设置
+三个对外服务的宿主机端口默认都只绑定 `127.0.0.1`。`migrate` 和 `volume-init` 是启动阶段
+的一次性服务，不暴露端口。需要从其他主机访问时，应显式设置
 `FRONTEND_HOST_BIND`、`BACKEND_HOST_BIND` 或 `POSTGRES_HOST_BIND`，并同步配置认证、
 `TRUSTED_HOSTS`、CORS 和外围网络策略。
 
-生产建议让 API 只负责入队，由独立 worker 执行任务：
+默认由独立 worker 执行任务，API 只负责持久化入队：
 
 ```env
 JOB_RUN_INLINE=false
 ```
 
 ```powershell
-docker compose --profile worker up --build
+docker compose up --build
 ```
 
 API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下的任务载荷。规则签名 PEM 文件应放入 gitignored 的 `data/secrets/`，Compose 会只读挂载到 `/run/secrets/contract-agent/`。不要在仓库、镜像或 Compose 文件中保存明文凭证。
@@ -185,7 +199,9 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `APP_ENVIRONMENT` | `development` | `production` 会启用严格安全校验 |
 | `APP_API_KEY` | 空 | 单凭证兼容模式；生产必须配置它或多凭证 JSON |
 | `APP_API_CREDENTIALS_JSON` | 空 | 多账号凭证元数据，只允许 SHA-256 摘要，不接受明文 key |
-| `DATABASE_URL` | 空 | PostgreSQL 连接；生产多租户和治理流程必需 |
+| `APP_USERS_JSON` | 空 | 用户登录元数据，只保存 PBKDF2 密码摘要和角色权限 |
+| `APP_SESSION_SECRET_FILE` | `data/secrets/session-secret.txt` | HttpOnly 登录会话签名密钥 |
+| `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
 | `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |
@@ -193,7 +209,7 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
 | `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
 | `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
-| `JOB_RUN_INLINE` | `true` | `false` 时由独立 worker 消费任务 |
+| `JOB_RUN_INLINE` | `false` | `false` 时由独立 worker 消费任务；生产禁止设为 `true` |
 | `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
 | `ITERATION_AUTO_PROMOTE_ENABLED` | `false` | 是否允许满足条件的 auto 流程；生产默认关闭 |
 | `RULE_ARTIFACT_SIGNING_*` | 空 | Ed25519 规则制品签名与验签配置 |
@@ -208,24 +224,24 @@ LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 
 ## 身份、权限与租户隔离
 
-客户端通过 `X-API-Key` 或 `Authorization: Bearer <key>` 认证。`APP_API_CREDENTIALS_JSON` 只保存凭证 SHA-256 摘要以及以下元数据：
+前端操作员通过 `POST /auth/login` 使用用户名和密码登录，服务端设置 HttpOnly 会话 Cookie；退出调用
+`POST /auth/logout`。切换身份等价于退出后使用另一个用户登录。`APP_USERS_JSON` 只保存 PBKDF2 密码摘要以及以下身份元数据：
 
 ```json
 [
   {
-    "credential_id": "maker-credential",
+    "username": "contract-maker",
     "actor_id": "contract-maker",
     "tenant_id": "tenant-a",
     "roles": ["rule_proposer"],
     "scopes": ["contract:review", "evaluation:read", "evaluation:write", "rules:read", "rules:test", "iteration:read", "iteration:evaluate"],
-    "key_sha256": "<64-character-sha256-hex>",
-    "expires_at": null,
-    "revoked": false
+    "password_hash": "pbkdf2_sha256:600000:<salt>:<digest>",
+    "enabled": true
   }
 ]
 ```
 
-后端通过 `/auth/me` 返回权威能力投影，前端据此展示功能，但所有写操作仍由后端校验角色和 scope。关键权限包括：
+后端通过 `/auth/me` 返回权威能力投影，前端据此展示功能，但所有写操作仍由后端校验角色和 scope。API Key 仍仅供受控自动化客户端使用，不再出现在前端界面。关键权限包括：
 
 - `contract:review`：创建审查、复核发现和修改正文。
 - `evaluation:read|write|verify`：读取、维护和独立复核真实样本。
@@ -240,7 +256,7 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 
 | 领域 | 端点示例 |
 | --- | --- |
-| 系统与身份 | `GET /health`、`GET /auth/me`、`GET /security/policy`、`GET /audit-logs` |
+| 系统与身份 | `POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET /health`、`GET /security/policy` |
 | 同步审查 | `POST /review`、`GET /reports`、`GET /report/{id}` |
 | 人工复核 | `PATCH /report/{id}/finding/{finding_id}`、`POST /report/{id}/findings` |
 | 合同修改与导出 | `PATCH /report/{id}/clause/{clause_id}`、`GET /report/{id}/contract-docx`、`GET /report/{id}/pdf` |
@@ -274,7 +290,7 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 生产数据库若存在空规则快照或旧 unsigned 历史版本，可先预览再修复：
 
 ```powershell
-python scripts/repair_production_rule_baseline.py --help
+python -m scripts.repair_production_rule_baseline --help
 ```
 
 脚本的行为、前置条件和回滚方式见 `docs/spec_production_rule_baseline_repair.md`。
@@ -313,23 +329,26 @@ docker compose config --quiet
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-本次发布前已验证：后端完整 PostgreSQL 套件 `568 passed`，无数据库单元套件
-`505 passed, 63 skipped`，前端 `70 passed`，通用 Playwright `11 passed`，真实
-双账号 maker-checker 流程 `1 passed`，企业评估 `70/70`，smoke `250/250`。Compose 配置、
-Python 编译和前端生产构建均通过。
+本轮修复后已验证：Python 全量回归 `544 passed, 64 skipped`，前端 Vitest `74 passed`，
+Playwright 导航与交互回归 `16 passed`，前端生产构建、Python 编译和 `git diff --check`
+均通过。Docker backend、worker、frontend 已重建并运行，`GET /health/ready` 返回 `status=ok`；
+跳过项主要是未配置独立 `TEST_DATABASE_URL` 的 PostgreSQL 集成测试。
 
 ## 安全与可靠性约定
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
-- 上传采用 1 MiB 分块限流；PDF/DOCX 校验实际格式，明显二进制 TXT 会被拒绝。
+- 上传采用 1 MiB 分块限流；PDF/DOCX 校验实际格式，DOCX parser 在 XML 解压前执行 ZIP 条目、解压体积和压缩比校验，明显二进制 TXT 会被拒绝。
 - 第三方解析失败统一返回可识别的客户端错误；所有条款执行 1500 字硬上限切分，避免超长 Prompt。
 - 报告 schema 当前为 `1.3`，包含不可变内容哈希、规则 snapshot/revision/artifact 身份和流水线完整性；旧 `1.1/1.2` 报告以兼容模式读取。
 - 后台任务使用 worker 所有权和租约；可重试异常指数退避，超过上限进入 dead letter。
+- PostgreSQL 缺少 `contract_agent_runtime` 时，非生产环境按降级策略运行，生产环境 fail-closed，避免半迁移状态下无条件 `SET ROLE` 崩溃。
 - 创建后台任务支持 `Idempotency-Key`，客户端超时后重试不会重复创建任务。
 - PostgreSQL schema 由 Alembic 管理；应用拒绝使用未迁移的 schema。
 - 规则制品使用 Ed25519 签名，运行时验签失败不会静默加载。
 - 审计日志采用追加式哈希链，规则变更、样本治理和迭代决策可追溯。
 - 报告创建、任务完成、反馈样本和规则候选的 PostgreSQL 写入与审计事件原子提交。
+- 过期死信的批量删除与 `job.retention_purged` 审计事件共用事务；规则晋级和回滚的版本 ID 冲突会校验完整 payload，不会静默接受不同内容。
+- 规则测试接口失败时前端显示明确错误；退出登录会清理当前任务并停止轮询，避免失效会话持续请求。
 - 生产环境强制 PostgreSQL；JSON Store 仅用于单进程开发和测试。
 - PDF 下载提供二进制端点和受同一认证保护的 Base64 回退端点；前端会校验长度和 PDF 魔数。
 
@@ -350,6 +369,7 @@ Python 编译和前端生产构建均通过。
 - 真实样本治理：`docs/spec_enterprise_real_sample_label_governance.md`
 - 自主迭代：`docs/spec_enterprise_autonomous_iteration.md`
 - 规则制品签名：`docs/spec_enterprise_artifact_signing.md`
+- 可靠性与安全加固：`docs/spec_reliability_hardening.md`
 - 修改后合同导出：`docs/spec_modified_contract_export.md`
 - 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
 

@@ -139,6 +139,12 @@ def _print_human_report(report: dict[str, Any]) -> None:
         f"review_queue={metrics['review_queue']} "
         f"gate={'PASS' if report['gate']['passed'] else 'FAIL'}"
     )
+    print(
+        f"verified_complete_precision={metrics['verified_complete_precision']:.1%} "
+        f"complete_cases={metrics['verified_complete_cases']} "
+        f"partial_unexpected_rate={metrics['partial_unexpected_rate']:.1%} "
+        f"partial_cases={metrics['partial_cases']}"
+    )
     if smoke["cases"]:
         print(
             f"smoke={smoke['cases']} passed={smoke['passed_cases']} "

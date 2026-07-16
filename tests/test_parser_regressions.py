@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app import dependencies
 from app.config import settings
-from app.parser import extract_text_from_bytes, split_clauses
+from app.parser import ContractLimitError, extract_text_from_bytes, split_clauses
 from app.upload_utils import ALLOWED_EXT, read_contract_upload
 
 
@@ -152,6 +152,47 @@ def test_upload_reads_in_bounded_chunks_and_stops_at_limit(monkeypatch):
     assert exc_info.value.status_code == 413
     assert upload.read_sizes
     assert all(0 < size <= 1024 * 1024 for size in upload.read_sizes)
+
+
+def test_text_extraction_rejects_character_budget_overflow(monkeypatch):
+    monkeypatch.setattr(settings, "max_extracted_chars", 10)
+
+    with pytest.raises(ContractLimitError, match="字符"):
+        extract_text_from_bytes(("甲" * 11).encode("utf-8"), "contract.txt")
+
+
+def test_clause_split_rejects_clause_budget_overflow(monkeypatch):
+    monkeypatch.setattr(settings, "max_contract_clauses", 2)
+    text = "第一条 A\n内容\n第二条 B\n内容\n第三条 C\n内容"
+
+    with pytest.raises(ContractLimitError, match="条款"):
+        split_clauses(text)
+
+
+def test_docx_rejects_excessive_compression_ratio(monkeypatch):
+    monkeypatch.setattr(settings, "max_docx_compression_ratio", 2.0)
+    payload = BytesIO()
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "x" * 1000)
+        archive.writestr("word/document.xml", "x" * 10000)
+
+    upload = _RecordingUpload(payload.getvalue())
+    upload.filename = "contract.docx"
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(read_contract_upload(upload))
+
+    assert exc_info.value.status_code == 413
+
+
+def test_parser_rejects_excessive_docx_compression_ratio_without_upload_layer(monkeypatch):
+    monkeypatch.setattr(settings, "max_docx_compression_ratio", 2.0)
+    payload = BytesIO()
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "x" * 1000)
+        archive.writestr("word/document.xml", "x" * 10000)
+
+    with pytest.raises(ContractLimitError, match="压缩比"):
+        extract_text_from_bytes(payload.getvalue(), "contract.docx")
 
 
 @pytest.mark.parametrize(

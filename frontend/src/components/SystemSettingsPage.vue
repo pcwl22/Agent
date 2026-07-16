@@ -1,6 +1,6 @@
 <!--
   System settings page.
-  Presents local API connection, backend capability status, and deployment policy signals.
+  Presents user login, backend capability status, and deployment policy signals.
 -->
 <template>
   <section class="content-panel settings-page">
@@ -15,6 +15,10 @@
         <button class="ghost-button" type="button" @click="$emit('saveSettings')">保存配置</button>
       </div>
     </div>
+
+    <section v-if="connectionError" class="notice error" role="alert">
+      {{ connectionError }}
+    </section>
 
     <div class="settings-layout refined">
       <section class="settings-card settings-config-card">
@@ -39,18 +43,39 @@
               @change="saveConnectionSettings"
             />
           </label>
-          <label>
-            <span>API Key</span>
-            <input
-              :value="apiKey"
-              autocomplete="off"
-              spellcheck="false"
-              type="password"
-              placeholder="本地调试未启用鉴权时可留空"
-              @input="onApiKeyInput"
-              @change="saveConnectionSettings"
-            />
-          </label>
+          <template v-if="!identity">
+            <label>
+              <span>用户名</span>
+              <input
+                v-model.trim="username"
+                autocomplete="username"
+                spellcheck="false"
+                placeholder="请输入用户名"
+              />
+            </label>
+            <label>
+              <span>密码</span>
+              <input
+                v-model="password"
+                autocomplete="current-password"
+                spellcheck="false"
+                type="password"
+                placeholder="请输入密码"
+                @keyup.enter="submitLogin"
+              />
+            </label>
+            <button class="primary-button login-button" type="button" :disabled="loginBusy || !username || !password" @click="submitLogin">
+              {{ loginBusy ? "登录中..." : "登录" }}
+            </button>
+          </template>
+          <section v-else class="account-summary">
+            <div>
+              <span>当前用户</span>
+              <strong>{{ identity.actor_id }}</strong>
+              <small>{{ identity.tenant_id }} · {{ identity.roles.join("、") || "无角色" }}</small>
+            </div>
+            <button class="ghost-button" type="button" @click="$emit('logout')">退出登录</button>
+          </section>
         </div>
 
         <div class="settings-hint">
@@ -113,22 +138,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { HealthResponse, SecurityPolicy } from "../types";
 
 const props = defineProps<{
   apiBase: string;
-  apiKey: string;
+  identity: import("../types").AuthMeResponse | null;
+  loginBusy: boolean;
   health: HealthResponse | null;
+  connectionError: string | null;
   securityPolicy: SecurityPolicy | null;
 }>();
 
 const emit = defineEmits<{
   "update:apiBase": [value: string];
-  "update:apiKey": [value: string];
   saveSettings: [];
   refreshHealth: [];
+  login: [username: string, password: string];
+  logout: [];
 }>();
+
+const username = ref("");
+const password = ref("");
 
 const serviceReady = computed(() => Boolean(props.health?.rules_ready && props.health.status === "ok"));
 
@@ -136,12 +167,14 @@ function onApiBaseInput(event: Event) {
   emit("update:apiBase", (event.target as HTMLInputElement).value.trim());
 }
 
-function onApiKeyInput(event: Event) {
-  emit("update:apiKey", (event.target as HTMLInputElement).value);
-}
-
 function saveConnectionSettings() {
   emit("saveSettings");
+}
+
+function submitLogin() {
+  if (!username.value || !password.value || props.loginBusy) return;
+  emit("login", username.value, password.value);
+  password.value = "";
 }
 
 function readablePolicy(value: string | undefined, fallback = "待检测") {
@@ -156,7 +189,7 @@ function readablePolicy(value: string | undefined, fallback = "待检测") {
 }
 
 const connectionSummary = computed(() => {
-  if (!props.health) return "请检测后端连接，确认 API 地址、端口和认证密钥是否正确。";
+  if (!props.health) return "请检测后端连接，确认 API 地址、端口和登录状态是否正确。";
   return `${props.health.persistent_store} 存储 · 规则 ${props.health.rule_count} 条 · AI ${props.health.llm_enabled ? "已启用" : "未启用"} · 鉴权 ${
     props.health.auth_enabled ? "已启用" : "未启用"
   }`;
@@ -164,8 +197,10 @@ const connectionSummary = computed(() => {
 
 const authHint = computed(() =>
   props.health?.auth_enabled
-    ? "后端要求 API Key；密钥仅保存在当前浏览器会话中，关闭会话后清除。"
-    : "当前为本地调试模式，API Key 可留空；若填写也只保存在当前会话。",
+    ? "当前使用浏览器登录会话；会话由 HttpOnly Cookie 保存，前端不会读取密码或会话签名。"
+    : props.connectionError
+      ? "连接检查失败；如果后端启用了用户登录，请先完成登录后重新检测。"
+      : "当前为本地调试模式，API Key 可留空；若填写也只保存在当前会话。",
 );
 
 const storeHint = computed(() =>
@@ -193,8 +228,8 @@ const statusItems = computed(() => [
   },
   {
     label: "认证",
-    value: props.health?.auth_enabled ? "已启用" : "未启用",
-    note: props.health?.auth_enabled ? "请求需携带 API Key" : "适合本地单人调试",
+    value: props.health?.auth_enabled ? "用户登录" : "未启用",
+    note: props.health?.auth_enabled ? "请求自动携带登录会话" : "适合本地单人调试",
     tone: props.health?.auth_enabled ? "good" : "warn",
   },
   {
@@ -208,8 +243,8 @@ const statusItems = computed(() => [
 const policyItems = computed(() => [
   {
     label: "鉴权",
-    value: props.securityPolicy?.auth_enabled ? "API Key" : "本地调试",
-    note: props.securityPolicy?.auth_enabled ? "接口访问需要密钥" : "未配置服务端密钥",
+    value: props.securityPolicy?.auth_enabled ? "用户登录" : "本地调试",
+    note: props.securityPolicy?.auth_enabled ? "接口访问需要登录会话" : "未配置服务端身份",
   },
   {
     label: "租户隔离",

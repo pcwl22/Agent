@@ -979,6 +979,11 @@ def _aggregate_metrics(cases: list[dict[str, Any]]) -> dict[str, Any]:
         for case in cases
         if case["label_policy"] == "partial"
     )
+    complete_cases = [case for case in cases if case["label_policy"] == "complete"]
+    complete_tp = sum(int(case["tp"]) for case in complete_cases)
+    complete_fp = sum(int(case["fp"]) for case in complete_cases)
+    partial_cases = [case for case in cases if case["label_policy"] == "partial"]
+    partial_hits = sum(len(case["hits"]) for case in partial_cases)
     return {
         "cases": count,
         "passed_cases": passed,
@@ -994,6 +999,14 @@ def _aggregate_metrics(cases: list[dict[str, Any]]) -> dict[str, Any]:
         "must_not_violations": sum(len(case["violations"]) for case in cases),
         "complete_unexpected": complete_unexpected,
         "review_queue": review_queue,
+        "verified_complete_precision": (
+            complete_tp / (complete_tp + complete_fp)
+            if complete_tp + complete_fp
+            else 1.0
+        ),
+        "verified_complete_cases": len(complete_cases),
+        "partial_unexpected_rate": review_queue / partial_hits if partial_hits else 0.0,
+        "partial_cases": len(partial_cases),
     }
 
 

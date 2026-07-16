@@ -138,6 +138,27 @@ def test_worker_purges_expired_dead_letter_job_and_payload(monkeypatch, tmp_path
     assert not payload.exists()
 
 
+def test_worker_prefers_atomic_dead_letter_purge_with_audit(monkeypatch, tmp_path):
+    from app.routers.jobs import run_queued_jobs_once
+
+    class AtomicStore(InMemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.audit_template = None
+
+        def purge_expired_dead_letter_jobs_with_audit(self, before, audit_template):
+            self.audit_template = audit_template
+            return [("job-atomic-purge", None)]
+
+    store = AtomicStore()
+    monkeypatch.setattr(settings, "job_dead_letter_retention_days", 30)
+    monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
+
+    assert run_queued_jobs_once(limit=0, store=store, agent=object()) == 0
+    assert store.audit_template["action"] == "job.retention_purged"
+    assert store.audit_template["resource_type"] == "job"
+
+
 def test_jsonstore_persists_jobs_across_restart(tmp_path):
     store = JsonReportStore(tmp_path)
     store.save_job(ReviewJob(job_id="job-x", status=JobStatus.RUNNING, filename="a.txt"))

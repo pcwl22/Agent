@@ -10,16 +10,28 @@ from fastapi.testclient import TestClient
 
 from app.models import JobStatus, ReviewJob
 from app.config import settings
-from app.storage import InMemoryStore, JsonReportStore
-from app.upload_utils import save_job_payload
+from app.storage import InMemoryStore
+from app.upload_utils import read_job_payload, save_job_payload
 
 
 def test_retry_delay_is_exponential_and_capped():
-    from app.routers.jobs import calculate_retry_delay
+    from app.services.job_runtime import calculate_retry_delay
 
     assert calculate_retry_delay(1, base_seconds=5, max_seconds=60, jitter_ratio=0) == 5
     assert calculate_retry_delay(2, base_seconds=5, max_seconds=60, jitter_ratio=0) == 10
     assert calculate_retry_delay(9, base_seconds=5, max_seconds=60, jitter_ratio=0) == 60
+
+
+def test_retry_delay_jitter_cannot_exceed_maximum():
+    from app.services.job_runtime import calculate_retry_delay
+
+    assert calculate_retry_delay(
+        9,
+        base_seconds=5,
+        max_seconds=60,
+        jitter_ratio=1,
+        random_value=1,
+    ) == 60
 
 
 def test_future_retry_job_is_not_claimed_until_due():
@@ -343,3 +355,11 @@ def test_retryable_inline_failure_schedules_retry_timer(monkeypatch, tmp_path):
         "job-inline-retry", None, "retry.txt", store=store, agent=FailingAgent()
     )
     assert len(scheduled) == 1
+
+
+def test_directory_payload_is_invalid_and_not_retryable(tmp_path):
+    from app.routers import jobs as jobs_module
+
+    with pytest.raises(ValueError, match="不是文件"):
+        read_job_payload(tmp_path)
+    assert jobs_module._is_retryable_job_error(IsADirectoryError(tmp_path)) is False

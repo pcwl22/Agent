@@ -672,6 +672,11 @@ dd {
   align-items: center;
 }
 
+.upload-page > *,
+.action-grid {
+  min-width: 0;
+}
+
 .upload-page h2 {
   color: #1f2329;
   font-size: 28px;
@@ -697,6 +702,8 @@ dd {
 }
 
 .file-drop.large strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 22px;
 }
 
@@ -1232,6 +1239,38 @@ dd {
   min-height: 52px;
   font-size: 18px;
   font-weight: 700;
+}
+
+.login-button {
+  justify-self: start;
+  min-width: 120px;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #d7e4ff;
+  border-radius: 6px;
+  background: #f7fbff;
+  padding: 14px;
+}
+
+.account-summary div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account-summary span,
+.account-summary small {
+  color: #667085;
+}
+
+.account-summary strong {
+  color: #1f2329;
+  overflow-wrap: anywhere;
 }
 
 .settings-hint {
@@ -2903,6 +2942,7 @@ blockquote {
   display: grid;
   align-content: start;
   gap: 16px;
+  min-width: 0;
 }
 
 .iteration-toolbar,
@@ -2918,6 +2958,11 @@ blockquote {
   border-radius: 6px;
   background: #ffffff;
   padding: 20px 22px;
+}
+
+.iteration-toolbar > div:first-child,
+.iteration-detail-head > div:first-child {
+  min-width: 0;
 }
 
 .iteration-toolbar h3,
@@ -2983,8 +3028,10 @@ blockquote {
 .iteration-layout {
   display: grid;
   grid-template-columns: minmax(280px, 0.72fr) minmax(520px, 1.55fr);
+  align-items: start;
   gap: 16px;
   min-height: 560px;
+  min-width: 0;
 }
 
 .iteration-list-card,
@@ -3000,12 +3047,26 @@ blockquote {
   display: grid;
   align-content: start;
   gap: 16px;
+  min-width: 0;
   padding: 18px;
+}
+
+.iteration-list-card {
+  position: sticky;
+  top: 22px;
+  max-height: calc(100vh - 44px);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .iteration-list {
   display: grid;
+  align-content: start;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
 }
 
 .iteration-list-item {
@@ -3035,6 +3096,7 @@ blockquote {
 
 .iteration-list-head strong {
   overflow: hidden;
+  min-width: 0;
   color: #1f2329;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3046,7 +3108,22 @@ blockquote {
 }
 
 .iteration-detail-card {
+  align-self: start;
   gap: 14px;
+}
+
+.iteration-detail-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  align-items: center;
+}
+
+.iteration-detail-head h4,
+.iteration-detail-head .eyebrow {
+  overflow-wrap: anywhere;
 }
 
 .iteration-section {
@@ -3080,6 +3157,7 @@ blockquote {
 .dataset-identity-head > div {
   display: grid;
   gap: 3px;
+  min-width: 0;
 }
 
 .dataset-identity-head small {
@@ -3087,6 +3165,8 @@ blockquote {
 }
 
 .dataset-identity-head code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: #006644;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
@@ -3104,6 +3184,7 @@ blockquote {
   border-radius: 4px;
   background: #ffffff;
   padding: 9px;
+  min-width: 0;
 }
 
 .dataset-count-grid span {
@@ -3164,10 +3245,12 @@ blockquote {
   gap: 10px;
   border-top: 1px solid #eef0f3;
   padding: 9px 0;
+  min-width: 0;
 }
 
 .gate-list code,
 .iteration-events code {
+  min-width: 0;
   color: #606266;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
@@ -3218,7 +3301,16 @@ blockquote {
   display: grid;
   gap: 2px;
   align-content: start;
+  min-width: 0;
   padding-bottom: 12px;
+}
+
+.iteration-events code {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 5px 0;
+  white-space: nowrap;
 }
 
 .iteration-empty {
@@ -3239,13 +3331,60 @@ blockquote {
     grid-template-columns: 1fr;
   }
 
+  .iteration-list-card {
+    position: static;
+    max-height: none;
+    grid-template-rows: auto;
+  }
+
+  .iteration-list {
+    max-height: 360px;
+  }
+
   .evaluation-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .sidebar {
+    grid-template-rows: auto auto;
+    gap: 8px;
     border-right: 0;
     border-bottom: 1px solid #e7e7e7;
+    padding-bottom: 10px;
+    overflow: hidden;
+  }
+
+  .brand {
+    padding-bottom: 2px;
+  }
+
+  .brand p {
+    display: none;
+  }
+
+  .product-nav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 2px 0 4px;
+    scrollbar-width: thin;
+  }
+
+  .nav-item {
+    flex: 0 0 auto;
+    min-height: 40px;
+    width: auto;
+    border: 1px solid #e7e7e7;
+    border-radius: 4px;
+    background: #ffffff;
+    font-size: 14px;
+    padding: 0 14px;
+    white-space: nowrap;
+  }
+
+  .sidebar-version {
+    display: none;
   }
 }
 
@@ -3253,6 +3392,57 @@ blockquote {
   .workspace,
   .sidebar {
     padding: 14px;
+  }
+
+  .sidebar {
+    padding-bottom: 8px;
+  }
+
+  .brand {
+    grid-template-columns: 36px 1fr;
+    padding: 0 2px;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+
+  .brand h1 {
+    font-size: 16px;
+  }
+
+  .upload-page {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 18px;
+  }
+
+  .upload-page h2 {
+    font-size: 24px;
+  }
+
+  .file-drop.large {
+    min-height: 140px;
+    padding: 20px 14px;
+  }
+
+  .file-drop.large strong {
+    font-size: 18px;
+  }
+
+  .file-drop.large span {
+    font-size: 14px;
+  }
+
+  .review-start-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .review-start-actions button {
+    min-width: 0;
   }
 
   .detail-header-main,
@@ -3314,6 +3504,48 @@ blockquote {
   .iteration-toolbar,
   .iteration-detail-head {
     flex-direction: column;
+  }
+
+  .iteration-detail-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .iteration-toolbar,
+  .iteration-list-card,
+  .iteration-detail-card,
+  .iteration-section {
+    padding: 14px;
+  }
+
+  .iteration-toolbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .iteration-toolbar-actions .ghost-button {
+    flex: 0 0 auto;
+  }
+
+  .iteration-list-head {
+    align-items: flex-start;
+  }
+
+  .iteration-list-head strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dataset-identity-head {
+    align-items: flex-start;
+  }
+
+  .gate-list > div {
+    gap: 5px;
+  }
+
+  .gate-list strong {
+    justify-self: start;
   }
 
   .detail-meta div {

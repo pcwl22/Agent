@@ -60,6 +60,10 @@ describe("ApiClient unified requests", () => {
 
     await new ApiClient("http://api").health();
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://api/tenant-status",
+      expect.objectContaining({ headers: expect.objectContaining({}) }),
+    );
   });
 
   it("aborts a stalled request when the default timeout expires", async () => {
@@ -146,6 +150,39 @@ describe("ApiClient unified requests", () => {
     );
   });
 
+  it("logs in and out with browser session cookies instead of an API key", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => new Response(
+      JSON.stringify(url.endsWith("/auth/logout") ? { ok: true } : {
+        schema_version: 1,
+        actor_id: "local-admin",
+        tenant_id: "default",
+        credential_id: "user:local-admin",
+        auth_method: "session",
+        local_development: false,
+        roles: ["system_admin"],
+        scopes: ["*"],
+        capabilities: {},
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("http://api");
+
+    await client.login("local-admin", "password");
+    await client.logout();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "http://api/auth/login", expect.objectContaining({
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "local-admin", password: "password" }),
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "http://api/auth/logout", expect.objectContaining({
+      method: "POST",
+      credentials: "include",
+    }));
+  });
+
   it("uses the governed iteration endpoints for create, list, detail, approval, and rollback", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       const body = url.endsWith("/iterations") ? [] : {
@@ -170,12 +207,14 @@ describe("ApiClient unified requests", () => {
     await client.createIteration("cand-1", "manual");
     await client.listIterations();
     await client.getIteration("iter-1");
+    await client.deleteIteration("iter-1");
     await client.approveIteration("iter-1", "legal-approver");
     await client.rollbackIteration("iter-1", "release-manager", "canary regression");
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       "http://api/iterations",
       "http://api/iterations",
+      "http://api/iterations/iter-1",
       "http://api/iterations/iter-1",
       "http://api/iterations/iter-1/approve",
       "http://api/iterations/iter-1/rollback",
@@ -185,14 +224,17 @@ describe("ApiClient unified requests", () => {
       body: JSON.stringify({ candidate_id: "cand-1", mode: "manual" }),
     });
     expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({
-      method: "POST",
-      body: JSON.stringify({ actor: "legal-approver" }),
+      method: "DELETE",
     });
     expect(fetchMock.mock.calls[4]?.[1]).toMatchObject({
       method: "POST",
+      body: JSON.stringify({ actor: "legal-approver" }),
+    });
+    expect(fetchMock.mock.calls[5]?.[1]).toMatchObject({
+      method: "POST",
       body: JSON.stringify({ actor: "release-manager", reason: "canary regression" }),
     });
-    expect(new Headers(fetchMock.mock.calls[4]?.[1]?.headers).get("X-API-Key")).toBe("secret");
+    expect(new Headers(fetchMock.mock.calls[5]?.[1]?.headers).get("X-API-Key")).toBe("secret");
   });
 
   it("submits the server label fingerprint when verifying a real sample", async () => {
@@ -211,7 +253,6 @@ describe("ApiClient unified requests", () => {
       "a".repeat(64),
       "party_b",
     );
-
     expect(fetchMock).toHaveBeenCalledWith(
       "http://api/evaluation/real-samples/real-1/verify",
       expect.objectContaining({

@@ -64,6 +64,50 @@ def test_iteration_status_compare_and_set_and_event_stream(store):
     assert events[-1]["event_type"] == "iteration.evaluating"
 
 
+def test_terminal_iteration_delete_is_atomic_and_running_iteration_is_protected(store):
+    running_id = f"iter-running-{uuid.uuid4().hex[:10]}"
+    terminal_id = f"iter-terminal-{uuid.uuid4().hex[:10]}"
+    now = datetime.now(timezone.utc).isoformat()
+    for iteration_id, status in ((running_id, "evaluating"), (terminal_id, "failed")):
+        store.create_iteration_run(
+            {
+                "iteration_id": iteration_id,
+                "candidate_id": f"cand-{iteration_id}",
+                "mode": "manual",
+                "status": status,
+                "baseline_revision": 1,
+                "policy": {},
+                "result": {},
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+        store.add_iteration_event(iteration_id, f"iteration.{status}", {})
+
+    with pytest.raises(ValueError, match="运行中的迭代不能删除"):
+        store.delete_iteration_run(running_id)
+    assert store.get_iteration_run(running_id) is not None
+
+    deleted = store.delete_iteration_run(
+        terminal_id,
+        audit_detail={"reason": "operator cleanup"},
+        actor_id="admin-1",
+        credential_id="credential-admin-1",
+    )
+    assert deleted is not None
+    assert store.get_iteration_run(terminal_id) is None
+    assert store.list_iteration_events(terminal_id) == []
+    audits = [
+        item for item in store.list_audit_logs(limit=100)
+        if item.action == "iteration.delete" and item.resource_id == terminal_id
+    ]
+    assert len(audits) == 1
+    assert audits[0].actor_id == "admin-1"
+
+    store.update_iteration_run_if_status(running_id, "evaluating", {"status": "failed"})
+    store.delete_iteration_run(running_id)
+
+
 def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
     store,
     monkeypatch,
