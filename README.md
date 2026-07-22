@@ -1,8 +1,18 @@
 # 合同智能审查 Agent
 
+[![CI](https://github.com/pcwl22/Agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pcwl22/Agent/actions/workflows/ci.yml)
+[![Release Quality](https://github.com/pcwl22/Agent/actions/workflows/release-quality.yml/badge.svg?branch=main)](https://github.com/pcwl22/Agent/actions/workflows/release-quality.yml)
+[![Latest Release](https://img.shields.io/github/v/release/pcwl22/Agent)](https://github.com/pcwl22/Agent/releases/latest)
+
 面向中文商务合同的本地化、私有化智能审查与规则持续迭代平台。系统接收 PDF、DOCX 或 TXT 合同，完成正文解析、条款切分、合同类型识别、角色化规则检测和可选 LLM 语义审查，并输出可定位、可解释、可复核、可导出的审查报告。
 
 项目当前以 **中文确定性规则库** 为主线，Vue 是唯一前端。CUAD、英文规则库和外部英文合同数据集均已退出运行链路。
+
+## 当前版本
+
+当前稳定发布为 [`v0.1.1`](https://github.com/pcwl22/Agent/releases/tag/v0.1.1)，初版为
+[`v0.1.0`](https://github.com/pcwl22/Agent/releases/tag/v0.1.0)。`main` 分支的 CI、Release Quality、
+PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号流程均已通过。
 
 ## 核心能力
 
@@ -50,7 +60,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 - 规则候选队列：查看候选状态并进入受治理迭代，不允许绕过门禁直接写入生产规则。
 - 覆盖矩阵与评估仪表盘：基于当前真实样本和规则运行结果动态计算覆盖、漏报和违规命中。
 - 迭代控制台：创建 shadow/manual 迭代，查看质量门禁、审批、灰度和回滚记录。
-- 系统设置：配置 API 地址和当前标签页凭证，查看连接及安全策略状态。
+- 系统设置：配置 API 地址、登录身份，查看连接及安全策略状态。
 
 前端使用用户名密码登录，服务端通过 HttpOnly 会话 Cookie 识别身份。生产 Docker 前端通过 Nginx 将同源 `/api` 代理到后端，避免在构建产物中固化后端地址。
 
@@ -170,7 +180,7 @@ docker compose up --build
 | --- | --- | --- |
 | `frontend` | `http://127.0.0.1:5173` | Nginx 托管 Vue，并代理 `/api` |
 | `backend` | `http://127.0.0.1:18081` | 容器内监听 18080；宿主端口由 `BACKEND_HOST_PORT` 控制 |
-| `postgres` | `127.0.0.1:5432` | 默认只绑定回环地址 |
+| `postgres` | `127.0.0.1:5432`（可配置） | 通过 `POSTGRES_HOST_PORT` 修改宿主端口；容器内部始终使用 5432 |
 | `worker` | Compose 内部服务 | 持久化领取并执行异步审查任务 |
 
 三个对外服务的宿主机端口默认都只绑定 `127.0.0.1`。`migrate` 和 `volume-init` 是启动阶段
@@ -206,6 +216,8 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `LOGIN_RATE_LIMIT_BLOCK_SECONDS` | `60` | 达到阈值后的应用层阻断时间 |
 | `TRUSTED_PROXY_NETWORKS` | loopback | 可提供 `X-Forwarded-For` 的反向代理网段；生产应收窄到实际代理网络 |
 | `BACKEND_IMAGE` | `contract-agent-backend` | backend、worker、迁移和数据卷初始化服务共用的 Python 镜像名；发布时可替换为带版本或 digest 的镜像 |
+| `POSTGRES_HOST_PORT` | `5432` | PostgreSQL 宿主机映射端口；Windows 端口冲突时可改为 `55432`，容器内部仍为 `5432` |
+| `BACKEND_HOST_PORT` | `18081` | 后端宿主机映射端口；Vite 开发代理默认连接该端口 |
 | `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
@@ -347,7 +359,7 @@ docker compose config --quiet
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
 最新验证：连接隔离 PostgreSQL 测试库的 Python 全量回归 `642 passed`，前端 Vitest `88 passed`，
-Playwright 交互回归 `17 passed`；前端生产构建、Python 编译和 `git diff --check` 均通过。Docker backend、worker、frontend 已重建并运行，
+Playwright 交互回归 `17 passed`，真实双账号 E2E `2 passed`；前端生产构建、Python 编译和 `git diff --check` 均通过。Docker backend、worker、frontend 已重建并运行，
 `GET /health/ready` 返回 `status=ok`；
 数据库迁移 head 为 `20260720_0012`；runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 

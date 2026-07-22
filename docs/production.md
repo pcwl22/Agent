@@ -449,26 +449,34 @@ maker-checker 真实样本验证必须准备两个不同 `actor_id` 的评估管
 验证自己的标签快照；仅使用本地免认证身份只能验证“禁止自验”的提示，不能完成
 validation/holdout 晋级验收。
 
-本地双账号示例可把 plaintext Key 单独保存在 gitignored `.env` 的 `LOCAL_MAKER_API_KEY` 和
-`LOCAL_CHECKER_API_KEY`，`APP_API_CREDENTIALS_JSON` 只能保存对应 SHA-256。maker 至少需要
-`contract_reviewer`/`rule_proposer` 和 `iteration:evaluate`；checker 至少需要
+本地双账号示例使用 `APP_USERS_JSON` 中的 maker/checker 用户和 gitignored 的密码文件。
+maker 至少需要 `contract_reviewer`/`rule_proposer` 和 `iteration:evaluate`；checker 至少需要
 `evaluation_curator`/`rule_approver`、`evaluation:verify` 与 `iteration:approve`。生产环境应由
-密钥管理系统注入明文，不能沿用仓库中的本地示例。
+密钥管理系统注入密码摘要和会话密钥，不能沿用仓库中的本地示例密码。
 
 Playwright 真实双账号流程默认从 `http://127.0.0.1:4173` 启动前端，隔离后端必须把该来源
-加入测试环境的 `CORS_ALLOW_ORIGINS`。测试进程设置以下变量后运行：
+加入测试环境的 `CORS_ALLOW_ORIGINS`。当前流程使用用户名密码登录；`USER_SIM_API_BASE`
+用于测试脚本直连，`VITE_BACKEND_PROXY_TARGET` 用于 Vite 浏览器请求代理，二者必须指向同一个隔离后端。
+测试进程设置以下变量后运行：
 
 ```powershell
-$env:USER_SIM_API_KEY=$env:LOCAL_MAKER_API_KEY
-$env:USER_SIM_CHECKER_API_KEY=$env:LOCAL_CHECKER_API_KEY
+$env:USER_SIM_MAKER_USERNAME='contract-maker-1'
+$env:USER_SIM_MAKER_PASSWORD=(Get-Content data/secrets/users/contract-maker-1.password.txt -Raw).Trim()
+$env:USER_SIM_CHECKER_USERNAME='evaluation-checker-1'
+$env:USER_SIM_CHECKER_PASSWORD=(Get-Content data/secrets/users/evaluation-checker-1.password.txt -Raw).Trim()
+$env:USER_SIM_ADMIN_USERNAME='local-admin'
+$env:USER_SIM_ADMIN_PASSWORD=(Get-Content data/secrets/users/local-admin.password.txt -Raw).Trim()
 $env:USER_SIM_API_BASE='http://127.0.0.1:18083'
+$env:VITE_BACKEND_PROXY_TARGET=$env:USER_SIM_API_BASE
 $env:USER_SIM_FRONTEND_URL='http://127.0.0.1:4173'
-$env:USER_SIM_RUN_LLM='1'
-npm.cmd run test:e2e -- e2e/real-user-simulation.spec.ts --workers=1
+$env:USER_SIM_ENABLED='1'
+$env:USER_SIM_RUN_REVIEW='0'
+npm.cmd run test:e2e --prefix frontend -- e2e/real-user-simulation.spec.ts e2e/real-layout-audit.spec.ts --workers=1
 ```
 
-`USER_SIM_RUN_LLM=1` 会实际调用外部 LLM；只验证 maker 登记、checker 独立验证、maker 清理
-和审查视角传递时可设为 `0`。密钥变量不得写入测试报告、终端日志或 Git 跟踪文件。
+`USER_SIM_RUN_REVIEW=1` 会执行完整合同审查；未配置 DeepSeek Key 时应保持为 `0`，只验证
+maker 登记、checker 独立验证、maker 清理和审查视角传递。密码只从 gitignored 文件读取，
+不得写入测试报告、终端日志或 Git 跟踪文件。
 
 ## 7. 后续企业能力
 
