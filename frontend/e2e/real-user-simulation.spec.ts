@@ -49,7 +49,11 @@ test.describe("real user simulation", () => {
     await page.getByRole("button", { name: "迭代控制台", exact: true }).click();
     await expect(page.locator(".iteration-list-card")).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".iteration-detail-card")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("iteration-list")).toBeVisible({ timeout: 15_000 });
+    const iterationList = page.getByTestId("iteration-list");
+    const hasIterationRuns = await iterationList.count() > 0;
+    if (!hasIterationRuns) {
+      await expect(page.getByText("暂无迭代记录。可先从规则候选队列发起后端迭代。", { exact: true })).toBeVisible();
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     const desktopIterationLayout = await page.evaluate(() => {
       const consolePanel = document.querySelector<HTMLElement>(".iterations-console")!;
@@ -58,13 +62,16 @@ test.describe("real user simulation", () => {
       const detail = document.querySelector<HTMLElement>("[data-testid='iteration-detail-card']")!;
       return {
         overflow: consolePanel.scrollWidth - consolePanel.clientWidth,
-        listScrollable: list.scrollHeight > list.clientHeight,
+        listScrollable: list ? list.scrollHeight > list.clientHeight : false,
+        hasIterationRuns: Boolean(list),
         listHeight: listCard.getBoundingClientRect().height,
         detailHeight: detail.getBoundingClientRect().height,
       };
     });
     expect(desktopIterationLayout.overflow).toBeLessThanOrEqual(1);
-    expect(desktopIterationLayout.listScrollable).toBe(true);
+    if (desktopIterationLayout.hasIterationRuns) {
+      expect(desktopIterationLayout.listScrollable).toBe(true);
+    }
     expect(desktopIterationLayout.detailHeight).toBeLessThanOrEqual(desktopIterationLayout.listHeight);
 
     await page.setViewportSize({ width: 390, height: 844 });

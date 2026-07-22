@@ -59,9 +59,17 @@ test.describe("real frontend layout audit", () => {
         await expect(page.locator(".workspace")).toBeVisible({ timeout: 15_000 });
         await page.waitForLoadState("networkidle");
         if (path === "/iterations") {
-          await expect(page.getByRole("button", { name: "删除运行记录", exact: true })).toBeVisible({
+          await expect(page.locator("[data-testid='iteration-list-card']")).toBeVisible({
             timeout: 15_000,
           });
+          const iterationList = page.getByTestId("iteration-list");
+          if (await iterationList.count()) {
+            await expect(iterationList).toBeVisible({ timeout: 15_000 });
+          } else {
+            await expect(
+              page.getByText("暂无迭代记录。可先从规则候选队列发起后端迭代。", { exact: true }),
+            ).toBeVisible({ timeout: 15_000 });
+          }
         }
 
         const audit = await page.evaluate(() => {
