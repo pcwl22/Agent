@@ -26,6 +26,7 @@ export interface HealthResponse {
   auth_enabled: boolean;
   persistent_store: string;
   iteration_auto_promote_enabled: boolean;
+  max_upload_mb: number;
   rule_count: number;
   rules_ready: boolean;
 }
@@ -309,6 +310,12 @@ export interface RuleVersion {
   message: string;
   rule_count: number;
   rules_path?: string;
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  next_cursor?: string | null;
+  has_more: boolean;
 }
 
 export interface RuleVersionDiffRule {

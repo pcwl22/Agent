@@ -12,10 +12,12 @@ from app.storage import InMemoryStore
 
 def test_health_exposes_iteration_auto_promote_as_read_only_capability(monkeypatch, inmemory_store):
     monkeypatch.setattr(settings, "iteration_auto_promote_enabled", True)
+    monkeypatch.setattr(settings, "max_upload_mb", 27)
 
     response = health(store=inmemory_store, agent=ContractReviewAgent())
 
     assert response.iteration_auto_promote_enabled is True
+    assert response.max_upload_mb == 27
 
 
 def test_liveness_is_independent_from_database_and_rule_state():

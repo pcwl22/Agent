@@ -259,6 +259,15 @@
             </div>
           </article>
           <section v-if="!ruleVersions.length" class="empty-results">暂无已保存版本。</section>
+          <button
+            v-if="ruleVersionsHasMore"
+            class="ghost-button"
+            type="button"
+            :disabled="ruleVersionsRequest.loadingMore"
+            @click="loadMoreRuleVersionsFromUi"
+          >
+            加载更多版本
+          </button>
         </div>
       </div>
     </section>
@@ -278,7 +287,10 @@
       :busy-id="candidateBusyId"
       :can-write="evaluationCanWrite"
       :can-evaluate="ruleAccess.canEvaluateCandidate"
+      :has-more="ruleCandidatesHasMore"
+      :loading-more="ruleCandidatesRequest.loadingMore"
       @refresh="refreshRuleCandidatesFromUi"
+      @load-more="loadMoreRuleCandidatesFromUi"
       @open-iteration="guideCandidateToIteration"
       @reject="rejectCandidate"
     />
@@ -304,8 +316,8 @@
       </div>
       <section v-if="realSampleError" class="notice error" role="alert">{{ realSampleError }}</section>
 
-      <div class="real-sample-grid">
-        <div class="rule-test-panel">
+      <div :class="['real-sample-grid', { 'read-only': !evaluationCanWrite }]">
+        <div v-if="evaluationCanWrite" class="rule-test-panel">
           <div class="rule-editor-head">
             <div>
               <strong>{{ editingRealSampleId ? "编辑真实样本" : "登记真实样本" }}</strong>
@@ -429,9 +441,9 @@
         <div class="rule-test-panel">
           <div class="evaluation-grid compact-metrics">
             <article class="mini-metric">
-              <span>真实样本</span>
+              <span>已加载样本</span>
               <strong>{{ realSamples.length }}</strong>
-              <small>已脱敏登记</small>
+              <small>分页显示</small>
             </article>
             <article class="mini-metric">
               <span>真实样本召回</span>
@@ -513,6 +525,15 @@
               </small>
             </article>
             <section v-if="!realSamples.length" class="empty-results">暂无真实样本。</section>
+            <button
+              v-if="realSamplesHasMore"
+              class="ghost-button"
+              type="button"
+              :disabled="realSamplesRequest.loadingMore"
+              @click="loadMoreRealSamplesFromUi"
+            >
+              加载更多样本
+            </button>
           </div>
         </div>
       </div>
@@ -544,11 +565,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, watch, type ComputedRef } from "vue";
+import { computed, inject, reactive, ref, watch, type ComputedRef } from "vue";
 import type { ApiClient } from "../api";
 import { runMutationAndRefresh, runUiTask } from "../asyncTask";
 import { createOrReuseCandidateIteration } from "../candidateIteration";
 import { canVerifyRealSampleLabel, realSampleProvenancePresentation } from "../datasetPresentation";
+import {
+  beginPageRequest,
+  createPageRequestState,
+  finishPageRequest,
+  isLatestPageRequest,
+  mergeUniqueById,
+} from "../cursorPagination";
 import { riskText } from "../labels";
 import { filterRealSampleRules } from "../realSampleRulePicker";
 import { resolveRuleAccess } from "../ruleAccess";
@@ -610,8 +638,14 @@ const realSampleSummary = ref<EvaluationSummary | null>(null);
 const feedbackSummary = ref<FeedbackSummary | null>(null);
 const ruleImprovements = ref<RuleImprovementItem[]>([]);
 const ruleCandidates = ref<RuleCandidateItem[]>([]);
+const ruleCandidatesHasMore = ref(false);
+const ruleCandidatesCursor = ref<string | null>(null);
+const ruleCandidatesRequest = reactive(createPageRequestState());
 const locallyRejectedCandidateIds = new Set<string>();
 const realSamples = ref<RealSample[]>([]);
+const realSamplesHasMore = ref(false);
+const realSamplesCursor = ref<string | null>(null);
+const realSamplesRequest = reactive(createPageRequestState());
 const realSampleName = ref("");
 const realSampleText = ref("");
 const realSamplePerspective = ref<ReviewPerspective>("neutral");
@@ -648,6 +682,10 @@ const ruleVersionError = ref("");
 const pendingDeleteRuleVersionId = ref<string | null>(null);
 const breakGlassArmed = ref(false);
 const ruleVersions = ref<RuleVersion[]>([]);
+const ruleVersionsHasMore = ref(false);
+const ruleVersionsCursor = ref<string | null>(null);
+const ruleVersionsRequest = reactive(createPageRequestState());
+const LIST_PAGE_SIZE = 50;
 const latestVersionDiff = ref<RuleVersionDiff | null>(null);
 // Shared ApiClient provided by App.vue; requests use the browser session cookie.
 const rulesClient = inject("apiClient") as ComputedRef<ApiClient>;
@@ -804,10 +842,27 @@ async function saveRuleVersion() {
   }
 }
 
-async function loadRuleVersions() {
+async function loadRuleVersions(append = false) {
+  const generation = beginPageRequest(ruleVersionsRequest, append);
+  if (generation === null) return;
   ruleVersionError.value = "";
-  ruleVersions.value = await rulesClient.value.listRuleVersions();
-  latestVersionDiff.value = await rulesClient.value.latestRuleVersionDiff();
+  try {
+    const pageRequest = rulesClient.value.listRuleVersions(
+      LIST_PAGE_SIZE, append ? ruleVersionsCursor.value : null,
+    );
+    const [page, versionDiff] = append
+      ? [await pageRequest, null]
+      : await Promise.all([pageRequest, rulesClient.value.latestRuleVersionDiff()]);
+    if (!isLatestPageRequest(ruleVersionsRequest, generation)) return;
+    ruleVersions.value = append
+      ? mergeUniqueById(ruleVersions.value, page.items, (item) => item.version_id)
+      : page.items;
+    ruleVersionsCursor.value = page.next_cursor ?? null;
+    ruleVersionsHasMore.value = page.has_more;
+    if (versionDiff) latestVersionDiff.value = versionDiff;
+  } finally {
+    finishPageRequest(ruleVersionsRequest, generation, append);
+  }
 }
 
 async function rollbackRuleVersion(versionId: string) {
@@ -908,10 +963,27 @@ async function resetEvaluationDashboard() {
   }
 }
 
-async function loadRealSamples() {
+async function loadRealSamples(append = false) {
+  const generation = beginPageRequest(realSamplesRequest, append);
+  if (generation === null) return;
   realSampleError.value = "";
-  realSamples.value = await rulesClient.value.listRealSamples();
-  realSampleSummary.value = await rulesClient.value.realSamplesSummary();
+  try {
+    const pageRequest = rulesClient.value.listRealSamples(
+      LIST_PAGE_SIZE, append ? realSamplesCursor.value : null,
+    );
+    const [page, summary] = append
+      ? [await pageRequest, null]
+      : await Promise.all([pageRequest, rulesClient.value.realSamplesSummary()]);
+    if (!isLatestPageRequest(realSamplesRequest, generation)) return;
+    realSamples.value = append
+      ? mergeUniqueById(realSamples.value, page.items, (item) => item.sample_id)
+      : page.items;
+    realSamplesCursor.value = page.next_cursor ?? null;
+    realSamplesHasMore.value = page.has_more;
+    if (summary) realSampleSummary.value = summary;
+  } finally {
+    finishPageRequest(realSamplesRequest, generation, append);
+  }
 }
 
 async function saveRealSample() {
@@ -1058,13 +1130,29 @@ async function refreshCoverageMatrix() {
   }
 }
 
-async function loadRuleCandidates() {
+async function loadRuleCandidates(append = false) {
+  const generation = beginPageRequest(ruleCandidatesRequest, append);
+  if (generation === null) return;
   candidateError.value = "";
-  const candidates = await rulesClient.value.listRuleCandidates();
-  ruleCandidates.value = candidates.filter(
-    (candidate) => candidate.status === "open"
-      && !locallyRejectedCandidateIds.has(candidate.candidate_id),
-  );
+  try {
+    const page = await rulesClient.value.listRuleCandidates(
+      "open",
+      LIST_PAGE_SIZE,
+      append ? ruleCandidatesCursor.value : null,
+    );
+    if (!isLatestPageRequest(ruleCandidatesRequest, generation)) return;
+    const visible = page.items.filter(
+      (candidate) => candidate.status === "open"
+        && !locallyRejectedCandidateIds.has(candidate.candidate_id),
+    );
+    ruleCandidates.value = append
+      ? mergeUniqueById(ruleCandidates.value, visible, (item) => item.candidate_id)
+      : visible;
+    ruleCandidatesCursor.value = page.next_cursor ?? null;
+    ruleCandidatesHasMore.value = page.has_more;
+  } finally {
+    finishPageRequest(ruleCandidatesRequest, generation, append);
+  }
 }
 
 function refreshRulesFromUi() {
@@ -1083,11 +1171,27 @@ function refreshRuleVersionsFromUi() {
   );
 }
 
+function loadMoreRuleVersionsFromUi() {
+  void runUiTask(
+    () => loadRuleVersions(true),
+    (message) => { ruleVersionError.value = message; },
+    "加载更多规则版本失败",
+  );
+}
+
 function refreshRealSamplesFromUi() {
   void runUiTask(
     loadRealSamples,
     (message) => { realSampleError.value = message; },
     "加载真实样本失败",
+  );
+}
+
+function loadMoreRealSamplesFromUi() {
+  void runUiTask(
+    () => loadRealSamples(true),
+    (message) => { realSampleError.value = message; },
+    "加载更多真实样本失败",
   );
 }
 
@@ -1104,6 +1208,14 @@ function refreshRuleCandidatesFromUi() {
     loadRuleCandidates,
     (message) => { candidateError.value = message; },
     "加载规则候选失败",
+  );
+}
+
+function loadMoreRuleCandidatesFromUi() {
+  void runUiTask(
+    () => loadRuleCandidates(true),
+    (message) => { candidateError.value = message; },
+    "加载更多规则候选失败",
   );
 }
 

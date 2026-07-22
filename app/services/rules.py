@@ -11,6 +11,7 @@ from app.auth import ActorContext
 from app.config import settings
 from app.contract_taxonomy import CONTRACT_TYPE_CODES, infer_contract_type
 from app.models import Finding
+from app.pagination import paginate_items
 from app.services import dlp
 from app.rule_artifacts import (
     RuleArtifactError,
@@ -123,15 +124,54 @@ def save_rule_version(
     return version
 
 
-def list_rule_versions(agent: Any, store: Any | None = None) -> list[dict]:
+def list_rule_versions(
+    agent: Any,
+    store: Any | None = None,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict]:
     if store is not None and hasattr(store, "list_rule_version_records"):
-        return store.list_rule_version_records()
-    return agent.rule_engine.list_versions()
+        try:
+            return store.list_rule_version_records(limit=limit, offset=offset)
+        except TypeError:
+            versions = store.list_rule_version_records()
+    else:
+        versions = agent.rule_engine.list_versions()
+    if limit is None:
+        return versions
+    return versions[max(0, offset):max(0, offset) + max(1, limit)]
+
+
+def list_rule_versions_page(
+    agent: Any,
+    store: Any | None = None,
+    *,
+    limit: int,
+    cursor: str | None = None,
+) -> dict[str, Any]:
+    if store is not None and hasattr(store, "list_rule_version_records_page"):
+        return store.list_rule_version_records_page(limit=limit, cursor=cursor)
+    if store is not None and hasattr(store, "list_rule_version_records"):
+        versions = store.list_rule_version_records()
+    else:
+        versions = agent.rule_engine.list_versions()
+    return paginate_items(
+        versions,
+        limit=limit,
+        cursor=cursor,
+        id_key="version_id",
+        descending=True,
+    )
 
 
 def latest_rule_version_diff(agent: Any, store: Any | None = None) -> dict:
     if store is not None and hasattr(store, "list_rule_version_records"):
-        return _latest_shared_version_diff(store.list_rule_version_records())
+        try:
+            versions = store.list_rule_version_records(limit=2, offset=0)
+        except TypeError:
+            versions = store.list_rule_version_records()[:2]
+        return _latest_shared_version_diff(versions)
     return agent.rule_engine.latest_version_diff()
 
 

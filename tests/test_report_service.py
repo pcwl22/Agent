@@ -129,6 +129,22 @@ def test_review_contract_uses_atomic_report_create_with_audit(monkeypatch):
     assert store.audit_record["action"] == "report.create"
 
 
+def test_delete_report_cleans_returned_job_payloads_after_atomic_delete(monkeypatch):
+    cleaned: list[str] = []
+
+    class Store:
+        def delete_report_with_jobs_and_payloads(self, report_id, **_kwargs):
+            assert report_id == "rpt-cleanup"
+            return True, ["payload-a.bin", "payload-b.bin"]
+
+    monkeypatch.setattr(report_service, "delete_job_payload", cleaned.append)
+
+    result = report_service.delete_report("rpt-cleanup", Store())
+
+    assert result == {"status": "deleted", "report_id": "rpt-cleanup"}
+    assert cleaned == ["payload-a.bin", "payload-b.bin"]
+
+
 def _report(report_id: str = "rpt-service") -> ReviewReport:
     full_text = "第一条 服务内容。乙方提供系统维护。\n\n第二条 付款。甲方收到发票后90日内付款。"
     clauses = split_clauses(full_text)

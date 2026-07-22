@@ -86,7 +86,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 finally:
                     if tenant_store is not root_store and hasattr(tenant_store, "close"):
                         tenant_store.close()
-                logger.info(
+                log_method = logger.info if processed else logger.debug
+                log_method(
                     "worker 批次完成: worker=%s tenant=%s processed=%s",
                     worker_id,
                     tenant_id,

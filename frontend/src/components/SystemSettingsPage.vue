@@ -139,6 +139,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { readablePolicy, uploadLimitLabel } from "../systemSettings";
 import type { HealthResponse, SecurityPolicy } from "../types";
 
 const props = defineProps<{
@@ -177,17 +178,6 @@ function submitLogin() {
   password.value = "";
 }
 
-function readablePolicy(value: string | undefined, fallback = "待检测") {
-  if (!value) return fallback;
-  const labels: Record<string, string> = {
-    single_tenant_workspace: "单工作区",
-    report_export_and_logs_should_use_redacted_text: "导出与日志需使用脱敏文本",
-    local_reports_retained_until_operator_deletes: "本地报告保留至人工删除",
-    enabled_when_store_supports_audit_logs: "存储支持时启用",
-  };
-  return labels[value] ?? value;
-}
-
 const connectionSummary = computed(() => {
   if (!props.health) return "请检测后端连接，确认 API 地址、端口和登录状态是否正确。";
   return `${props.health.persistent_store} 存储 · 规则 ${props.health.rule_count} 条 · AI ${props.health.llm_enabled ? "已启用" : "未启用"} · 鉴权 ${
@@ -200,7 +190,7 @@ const authHint = computed(() =>
     ? "当前使用浏览器登录会话；会话由 HttpOnly Cookie 保存，前端不会读取密码或会话签名。"
     : props.connectionError
       ? "连接检查失败；如果后端启用了用户登录，请先完成登录后重新检测。"
-      : "当前为本地调试模式，API Key 可留空；若填写也只保存在当前会话。",
+      : "当前为本地调试模式，接口无需登录；仅适用于受控的本地环境。",
 );
 
 const storeHint = computed(() =>
@@ -273,12 +263,12 @@ const policyItems = computed(() => [
   },
 ]);
 
-const checklist = [
+const checklist = computed(() => [
   { label: "支持格式", value: "PDF / DOCX / TXT" },
-  { label: "上传上限", value: "10 MB" },
+  { label: "上传上限", value: uploadLimitLabel(props.health?.max_upload_mb) },
   { label: "同步审查", value: "立即返回报告" },
   { label: "后台任务", value: "自动轮询任务状态" },
   { label: "报告导出", value: "PDF 下载" },
   { label: "规则迭代", value: "真实样本、反馈、候选队列联动" },
-];
+]);
 </script>

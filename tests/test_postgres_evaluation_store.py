@@ -152,6 +152,69 @@ def test_postgres_rule_candidate_compare_and_set(store):
     assert rejected is None
 
 
+def test_postgres_rule_candidate_cursor_page_is_stable_for_equal_timestamps(store):
+    created_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    candidate_ids = ["cand-page-a", "cand-page-b"]
+    for candidate_id in candidate_ids:
+        store.delete_rule_candidate(candidate_id)
+        store.create_rule_candidate(
+            {
+                "candidate_id": candidate_id,
+                "rule_id": "R-PAGE",
+                "title": candidate_id,
+                "action": "observe",
+                "priority": "low",
+                "recommendation": "分页测试",
+                "examples": [],
+                "status": "pagination-test",
+                "created_at": created_at,
+            }
+        )
+    try:
+        first = store.list_rule_candidates_page("pagination-test", limit=1)
+        assert first["has_more"] is True
+        second = store.list_rule_candidates_page(
+            "pagination-test",
+            limit=200,
+            cursor=first["next_cursor"],
+        )
+        seen = {
+            item["candidate_id"]
+            for item in [*first["items"], *second["items"]]
+            if item["candidate_id"] in candidate_ids
+        }
+        assert seen == set(candidate_ids)
+    finally:
+        for candidate_id in candidate_ids:
+            store.delete_rule_candidate(candidate_id)
+
+
+def test_postgres_rule_candidate_create_cannot_reopen_terminal_candidate(store):
+    candidate_id = "cand-postgres-terminal-create"
+    store.delete_rule_candidate(candidate_id)
+    original = {
+        "candidate_id": candidate_id,
+        "rule_id": "R-TERMINAL",
+        "title": "原始候选",
+        "action": "promote",
+        "priority": "medium",
+        "recommendation": "保留终态",
+        "examples": [],
+        "status": "open",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    store.create_rule_candidate(original)
+    assert store.transition_rule_candidate(candidate_id, "open", "rejected") is not None
+
+    replayed = store.create_rule_candidate(
+        {**original, "title": "不应覆盖", "status": "open"}
+    )
+
+    assert replayed["status"] == "rejected"
+    assert replayed["title"] == "原始候选"
+    store.delete_rule_candidate(candidate_id)
+
+
 def test_postgres_rule_candidate_create_rolls_back_when_audit_fails(store, monkeypatch):
     from app.postgres_store import AuditWriteError
 

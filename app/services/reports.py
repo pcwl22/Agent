@@ -28,11 +28,16 @@ from app.models import (
 from app.parser import split_clauses
 from app.report_pdf import render_report_pdf
 from app.contract_export import render_modified_contract_docx
+from app.logger import get_logger
 from app.schemas import ClauseUpdate, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 from app.services import canary as canary_service
 from app.services import dlp
 from app.services import rules as rule_service
+from app.upload_utils import delete_job_payload
+
+
+logger = get_logger(__name__)
 
 
 def list_reports(store: Any, *, limit: int = 100, offset: int = 0) -> list[ReportListItem]:
@@ -136,6 +141,24 @@ def delete_report(
     actor: Any | None = None,
 ) -> dict[str, str]:
     """Delete a persisted report and any jobs that point to it."""
+    atomic_with_payloads = getattr(store, "delete_report_with_jobs_and_payloads", None)
+    if callable(atomic_with_payloads):
+        deleted, payload_paths = atomic_with_payloads(
+            report_id,
+            audit_detail=dlp.redact_data(_actor_audit_detail(actor)),
+            actor_id=getattr(actor, "actor_id", None),
+            credential_id=getattr(actor, "credential_id", None),
+        )
+        purge_cached_jobs_for_report(report_id)
+        if not deleted:
+            raise NotFoundError("报告不存在")
+        for payload_path in payload_paths:
+            try:
+                delete_job_payload(payload_path)
+            except OSError:
+                logger.exception("报告删除后的任务载荷清理失败: %s", payload_path)
+        return {"status": "deleted", "report_id": report_id}
+
     atomic = getattr(store, "delete_report_with_jobs", None)
     if callable(atomic):
         # 单事务删除 + 原子审计:破坏性动作的审计写入失败时,删除一并回滚,

@@ -171,13 +171,19 @@ def run_autonomous_cycle(
     by_fingerprint = {
         str(item.get("fingerprint")): item
         for item in candidates
-        if item.get("fingerprint")
+        if item.get("fingerprint") and str(item.get("status")) == "open"
     }
-    runs_by_candidate = {
-        str(item.get("candidate_id")): item
-        for item in store.list_iteration_runs(limit=500)
-        if item.get("candidate_id")
+    terminal_fingerprints = {
+        str(item.get("fingerprint"))
+        for item in candidates
+        if item.get("fingerprint") and str(item.get("status")) != "open"
     }
+    runs_by_candidate: dict[str, dict[str, Any]] = {}
+    for item in store.list_iteration_runs(limit=500):
+        candidate_id = str(item.get("candidate_id") or "")
+        if candidate_id:
+            # list_iteration_runs is newest-first; preserve the first run.
+            runs_by_candidate.setdefault(candidate_id, item)
     result: dict[str, Any] = {
         "mode": mode,
         "created": 0,
@@ -207,6 +213,9 @@ def run_autonomous_cycle(
             improvement.recommendation,
             protected.examples,
         )
+        if fingerprint in terminal_fingerprints:
+            result["skipped"] += 1
+            continue
         existing = by_fingerprint.get(fingerprint)
         if existing is not None:
             result["reused"] += 1

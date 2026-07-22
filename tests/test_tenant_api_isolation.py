@@ -170,8 +170,12 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
 
         report_ids_a = {item["report_id"] for item in reports_a.json()}
         report_ids_b = {item["report_id"] for item in reports_b.json()}
-        candidate_ids_a = {item["candidate_id"] for item in candidates_a.json()}
-        candidate_ids_b = {item["candidate_id"] for item in candidates_b.json()}
+        candidate_ids_a = {
+            item["candidate_id"] for item in candidates_a.json()["items"]
+        }
+        candidate_ids_b = {
+            item["candidate_id"] for item in candidates_b.json()["items"]
+        }
         iteration_ids_a = {item["iteration_id"] for item in iterations_a.json()}
         iteration_ids_b = {item["iteration_id"] for item in iterations_b.json()}
 

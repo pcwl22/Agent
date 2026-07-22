@@ -58,6 +58,9 @@
       </article>
     </div>
     <section v-else class="empty-results">暂无规则候选。请先在人工反馈沉淀中点击“转规则候选”。</section>
+    <button v-if="hasMore" class="ghost-button" type="button" :disabled="loadingMore" @click="$emit('load-more')">
+      加载更多候选
+    </button>
   </section>
 </template>
 
@@ -72,10 +75,13 @@ defineProps<{
   busyId: string | null;
   canWrite: boolean;
   canEvaluate: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
 }>();
 
 defineEmits<{
   refresh: [];
+  "load-more": [];
   "open-iteration": [candidate: RuleCandidateItem];
   reject: [candidate: RuleCandidateItem];
 }>();

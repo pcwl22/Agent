@@ -111,6 +111,105 @@ def test_autonomous_cycle_creates_one_deduplicated_shadow_run(monkeypatch):
     assert store.candidates[0]["fingerprint"]
 
 
+def test_autonomous_cycle_reuses_latest_run_for_open_candidate(monkeypatch):
+    from app.services import iterations
+
+    store = CycleStore()
+    store.candidates.append(
+        {
+            "candidate_id": "cand-existing",
+            "fingerprint": "existing-fingerprint",
+            "status": "open",
+        }
+    )
+    store.runs.extend(
+        [
+            {
+                "iteration_id": "iter-latest",
+                "candidate_id": "cand-existing",
+                "status": "evaluated",
+            },
+            {
+                "iteration_id": "iter-older",
+                "candidate_id": "cand-existing",
+                "status": "failed",
+            },
+        ]
+    )
+    monkeypatch.setattr(
+        iterations.feedback_service,
+        "rule_improvements",
+        lambda _store: [_improvement()],
+    )
+    monkeypatch.setattr(
+        iterations.feedback_service,
+        "feedback_examples_for_rule",
+        lambda *_args: ["乙方应在三日内付款。"],
+    )
+    monkeypatch.setattr(
+        iterations,
+        "_candidate_fingerprint",
+        lambda *_args: "existing-fingerprint",
+    )
+
+    result = iterations.run_autonomous_cycle(
+        mode="shadow",
+        max_candidates=5,
+        policy=None,
+        agent=object(),
+        store=store,
+    )
+
+    assert result["iterations"] == [store.runs[0]]
+
+
+def test_autonomous_cycle_does_not_reuse_terminal_candidate(monkeypatch):
+    from app.services import iterations
+
+    store = CycleStore()
+    store.candidates.append(
+        {
+            "candidate_id": "cand-rejected",
+            "fingerprint": "terminal-fingerprint",
+            "status": "rejected",
+        }
+    )
+    monkeypatch.setattr(
+        iterations.feedback_service,
+        "rule_improvements",
+        lambda _store: [_improvement()],
+    )
+    monkeypatch.setattr(
+        iterations.feedback_service,
+        "feedback_examples_for_rule",
+        lambda *_args: ["乙方应在三日内付款。"],
+    )
+    monkeypatch.setattr(
+        iterations,
+        "_candidate_fingerprint",
+        lambda *_args: "terminal-fingerprint",
+    )
+
+    monkeypatch.setattr(
+        iterations,
+        "start_iteration",
+        lambda *_args, **_kwargs: pytest.fail("terminal candidate must not start an iteration"),
+    )
+
+    result = iterations.run_autonomous_cycle(
+        mode="shadow",
+        max_candidates=5,
+        policy=None,
+        agent=object(),
+        store=store,
+    )
+
+    assert result["created"] == 0
+    assert result["reused"] == 0
+    assert result["skipped"] == 1
+    assert len(store.candidates) == 1
+
+
 def test_autonomous_cycle_skips_non_high_priority_and_missing_evidence(monkeypatch):
     from app.services import iterations
 

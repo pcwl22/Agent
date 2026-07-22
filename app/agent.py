@@ -371,7 +371,7 @@ def _attach_role_adjustments(finding: Finding, role: ReviewRoleProfile) -> None:
     score, topic, weight = role_risk_score(finding, role)
     finding.metadata.setdefault("review_role", role.role_code)
     finding.metadata.setdefault("role_label", role.label)
-    finding.metadata["base_risk_weight"] = finding.risk_level.weight
+    finding.metadata.setdefault("base_risk_weight", finding.risk_level.weight)
     finding.metadata["role_risk_score"] = score
     finding.metadata["role_risk_weight"] = weight
     if topic:

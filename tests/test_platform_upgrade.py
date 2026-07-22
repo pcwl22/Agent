@@ -576,7 +576,7 @@ def test_agent_aggregates_related_findings_and_adds_rewrite_text():
     rule = Finding(
         id="f-rule",
         finding_type=FindingType.UNFAVORABLE,
-        risk_level=RiskLevel.HIGH,
+        risk_level=RiskLevel.MEDIUM,
         title="知识产权归属不利",
         detail="知识产权归甲方所有。",
         suggestion="保留使用许可权。",
@@ -586,7 +586,7 @@ def test_agent_aggregates_related_findings_and_adds_rewrite_text():
     llm = Finding(
         id="f-llm",
         finding_type=FindingType.RISKY_CLAUSE,
-        risk_level=RiskLevel.MEDIUM,
+        risk_level=RiskLevel.HIGH,
         title="知识产权保证责任过重",
         detail="知识产权保证缺少例外。",
         suggestion="增加甲方资料导致侵权的免责。",
@@ -597,6 +597,8 @@ def test_agent_aggregates_related_findings_and_adds_rewrite_text():
     merged = ContractReviewAgent._merge_findings([rule], [], [llm])
 
     assert len(merged) == 1
+    assert merged[0].risk_level == RiskLevel.HIGH
+    assert merged[0].metadata["base_risk_weight"] == RiskLevel.MEDIUM.weight
     assert merged[0].metadata["rewrite_suggestion"]
     assert merged[0].metadata["aggregated_findings"][0]["title"] == "知识产权保证责任过重"
 
@@ -660,12 +662,18 @@ rules:
     saved = client.post("/rules/versions", json={"message": "待删除版本"})
     assert saved.status_code == 200
     version_id = saved.json()["version_id"]
-    assert any(item["version_id"] == version_id for item in client.get("/rules/versions").json())
+    assert any(
+        item["version_id"] == version_id
+        for item in client.get("/rules/versions").json()["items"]
+    )
 
     deleted = client.delete(f"/rules/versions/{version_id}")
     assert deleted.status_code == 200
     assert deleted.json() == {"status": "deleted", "version_id": version_id}
-    assert all(item["version_id"] != version_id for item in client.get("/rules/versions").json())
+    assert all(
+        item["version_id"] != version_id
+        for item in client.get("/rules/versions").json()["items"]
+    )
     assert client.delete(f"/rules/versions/{version_id}").status_code == 404
 
 
@@ -1043,7 +1051,7 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
 
     deleted = client.delete(f"/evaluation/real-samples/{created.json()['sample_id']}")
     assert deleted.status_code == 200
-    assert client.get("/evaluation/real-samples").json() == []
+    assert client.get("/evaluation/real-samples").json()["items"] == []
     missing = client.delete(f"/evaluation/real-samples/{created.json()['sample_id']}")
     assert missing.status_code == 404
 
@@ -1357,13 +1365,17 @@ def test_rule_candidates_endpoint_lists_generated_candidates(monkeypatch, tmp_pa
     resp = client.get("/feedback/rule-candidates")
 
     assert resp.status_code == 200
-    data = resp.json()
+    data = resp.json()["items"]
     assert [item["candidate_id"] for item in data] == ["cand-new", "cand-old"]
     assert data[0]["examples"] == ["样例"]
 
     history = client.get("/feedback/rule-candidates?status=all")
     assert history.status_code == 200
-    assert [item["candidate_id"] for item in history.json()] == ["cand-done", "cand-new", "cand-old"]
+    assert [item["candidate_id"] for item in history.json()["items"]] == [
+        "cand-done",
+        "cand-new",
+        "cand-old",
+    ]
 
 
 def test_rule_candidate_accept_is_blocked_without_mutating_rule_or_candidate(monkeypatch, tmp_path: Path):
@@ -1427,8 +1439,11 @@ rules:
     assert updated["none_of"] == []
     assert updated["suggestion"] == "检查交付周期"
     assert eval_module.load_rule_candidates()[0]["status"] == "open"
-    assert [item["candidate_id"] for item in client.get("/feedback/rule-candidates").json()] == ["cand-narrow"]
-    assert client.get("/feedback/rule-candidates?status=all").json()[0]["candidate_id"] == "cand-narrow"
+    assert [
+        item["candidate_id"]
+        for item in client.get("/feedback/rule-candidates").json()["items"]
+    ] == ["cand-narrow"]
+    assert client.get("/feedback/rule-candidates?status=all").json()["items"][0]["candidate_id"] == "cand-narrow"
 
 
 def test_rule_candidate_accept_is_fail_closed_for_unknown_candidate(monkeypatch, tmp_path: Path):
@@ -1482,7 +1497,7 @@ def test_rule_candidate_reject_marks_candidate(monkeypatch, tmp_path: Path):
     assert resp.status_code == 200
     assert resp.json()["candidate"]["status"] == "rejected"
     assert eval_module.load_rule_candidates()[0]["status"] == "rejected"
-    assert client.get("/feedback/rule-candidates").json() == []
+    assert client.get("/feedback/rule-candidates").json()["items"] == []
 
 
 def test_rule_engine_loads_rule_directory(tmp_path: Path):

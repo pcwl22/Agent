@@ -33,12 +33,13 @@ async function login(page: import("@playwright/test").Page, username: string, pa
 }
 
 test.describe("real user simulation", () => {
-  test.skip(
-    !makerPassword || !checkerPassword,
-    "USER_SIM_MAKER_PASSWORD and USER_SIM_CHECKER_PASSWORD are required for the real workflow",
-  );
-
   test("maker reviews a contract and checker verifies a governed sample", async ({ page, browser }) => {
+    if (!makerPassword || !checkerPassword) {
+      throw new Error(
+        "真实用户流程需要 USER_SIM_MAKER_PASSWORD 和 USER_SIM_CHECKER_PASSWORD；"
+          + "请通过 CI 任务或显式配置凭证后重试。",
+      );
+    }
     test.setTimeout(runContractReview ? 600_000 : 120_000);
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.message));

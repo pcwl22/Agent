@@ -71,11 +71,42 @@ const openCandidate = {
   created_at: "2026-07-16T00:00:00Z",
 };
 
+const adminIdentity = {
+  schema_version: 1,
+  actor_id: "navigation-test",
+  tenant_id: "test",
+  credential_id: "navigation-test",
+  auth_method: "test",
+  local_development: false,
+  roles: ["system_admin"],
+  scopes: ["*"],
+  capabilities: {
+    contract_review: true,
+    evaluation_read: true,
+    evaluation_write: true,
+    evaluation_verify: true,
+    rules_read: true,
+    rules_test: true,
+    rules_break_glass: true,
+    rules_version_write: true,
+    iteration_evaluate: true,
+    iteration_read: true,
+    iteration_deploy: true,
+    iteration_approve: true,
+    iteration_rollback: true,
+    iteration_delete: true,
+    audit_read: true,
+  },
+};
+
+const authIdentities = new WeakMap<Page, Record<string, unknown>>();
+
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   const requests: string[] = [];
   runtimeErrors.set(page, errors);
   apiRequests.set(page, requests);
+  authIdentities.set(page, adminIdentity);
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`console: ${message.text()}`);
@@ -158,33 +189,7 @@ test.beforeEach(async ({ page }) => {
         rule_count: 40,
         rules_ready: true,
       },
-      "/auth/me": {
-        schema_version: 1,
-        actor_id: "navigation-test",
-        tenant_id: "test",
-        credential_id: "navigation-test",
-        auth_method: "test",
-        local_development: false,
-        roles: ["system_admin"],
-        scopes: ["*"],
-        capabilities: {
-          contract_review: true,
-          evaluation_read: true,
-          evaluation_write: true,
-          evaluation_verify: true,
-          rules_read: true,
-          rules_test: true,
-          rules_break_glass: true,
-          rules_version_write: true,
-          iteration_evaluate: true,
-          iteration_read: true,
-          iteration_deploy: true,
-          iteration_approve: true,
-          iteration_rollback: true,
-          iteration_delete: true,
-          audit_read: true,
-        },
-      },
+      "/auth/me": authIdentities.get(page) ?? adminIdentity,
       "/security/policy": {
         auth_enabled: true,
         tenant_isolation: "test",
@@ -196,7 +201,7 @@ test.beforeEach(async ({ page }) => {
       "/reports": [],
       "/contract-types": [{ value: "all", label: "全部合同" }],
       "/rules": [],
-      "/rules/versions": [],
+      "/rules/versions": { items: [], next_cursor: null, has_more: false },
       "/rules/versions/latest-diff": {
         base_version_id: null,
         target_version_id: null,
@@ -206,13 +211,13 @@ test.beforeEach(async ({ page }) => {
         summary: { added: 0, removed: 0, modified: 0 },
       },
       "/evaluation/summary": evaluationSummary,
-      "/evaluation/real-samples": [],
+      "/evaluation/real-samples": { items: [], next_cursor: null, has_more: false },
       "/evaluation/real-samples/summary": evaluationSummary,
       "/feedback/summary": feedbackSummary,
       "/feedback/rule-improvements": [],
       // Keep returning the stale open record to verify that a successful reject
       // is removed from the local queue without waiting for a second read.
-      "/feedback/rule-candidates": [openCandidate],
+      "/feedback/rule-candidates": { items: [openCandidate], next_cursor: null, has_more: false },
       "/iterations": iterationRuns,
     };
     if (!(path in responses)) {
@@ -337,6 +342,43 @@ test("rejected rule candidates disappear from the open queue immediately", async
   await expect(card).toHaveCount(0);
   await expect(page.getByText("暂无规则候选。请先在人工反馈沉淀中点击“转规则候选”。", { exact: true }))
     .toBeVisible();
+});
+
+test("evaluation verifier sees the sample list without the registration editor", async ({ page }) => {
+  authIdentities.set(page, {
+    ...adminIdentity,
+    actor_id: "evaluation-checker-1",
+    credential_id: "credential-evaluation-checker-1",
+    roles: ["evaluation_curator", "rule_approver", "release_manager"],
+    scopes: [
+      "evaluation:read",
+      "evaluation:verify",
+      "rules:read",
+      "rules:test",
+      "iteration:read",
+      "iteration:approve",
+      "iteration:deploy",
+      "iteration:rollback",
+    ],
+    capabilities: {
+      ...adminIdentity.capabilities,
+      contract_review: false,
+      evaluation_write: false,
+      rules_break_glass: false,
+      rules_version_write: false,
+      iteration_evaluate: false,
+      iteration_delete: false,
+      audit_read: false,
+    },
+  });
+
+  await page.goto("/#/rules/real-samples");
+
+  await expect(page.getByRole("heading", { name: "真实样本验证", exact: true })).toBeVisible();
+  await expect(page.getByText("登记真实样本", { exact: true })).toHaveCount(0);
+  await expect(page.getByPlaceholder("例如：技术服务合同 / 付款条款")).toHaveCount(0);
+  await expect(page.getByText("暂无真实样本。", { exact: true })).toBeVisible();
+  await expect(page.locator(".real-sample-grid")).toHaveClass(/read-only/);
 });
 
 for (const [path, title, expectedApi] of detailRoutes) {

@@ -165,6 +165,28 @@ def test_rule_runtime_scope_is_unique_per_tenant():
                 cur.execute("DELETE FROM tenants WHERE tenant_id = ANY(%s)", (list(tenant_ids),))
 
 
+def test_rule_candidate_primary_key_is_tenant_local():
+    from alembic import command
+    from alembic.config import Config
+    import psycopg
+
+    database_url = _database_url()
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(config, "head")
+
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT a.attname FROM pg_constraint c "
+                "JOIN unnest(c.conkey) WITH ORDINALITY AS key(attnum, ord) ON true "
+                "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = key.attnum "
+                "WHERE c.conrelid = 'rule_candidates'::regclass AND c.contype = 'p' "
+                "ORDER BY key.ord"
+            )
+            assert [row[0] for row in cur.fetchall()] == ["tenant_id", "candidate_id"]
+
+
 def test_tenant_rls_migration_backfills_legacy_rows_and_secures_runtime_role():
     """The 0005 -> 0006 migration must adopt legacy data without an outage."""
     from alembic import command

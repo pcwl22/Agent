@@ -118,6 +118,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { riskLabel, sourceText, statusLabel } from "../labels";
 import { isClauseAnchoredFinding } from "../utils";
+import { splitHighlightParts } from "../textHighlight";
 import type { Finding, ReviewReport, ReviewStatus, RiskLevel } from "../types";
 
 const props = defineProps<{
@@ -204,13 +205,7 @@ function setClauseRef(clauseId: string, el: Element | { $el?: Element } | null) 
 function highlightedParts(text: string): Array<{ text: string; hit: boolean }> {
   const quote = activeFinding.value?.evidence.quote?.trim();
   if (!quote) return [{ text, hit: false }];
-  const index = text.indexOf(quote);
-  if (index < 0) return [{ text, hit: false }];
-  return [
-    { text: text.slice(0, index), hit: false },
-    { text: text.slice(index, index + quote.length), hit: true },
-    { text: text.slice(index + quote.length), hit: false },
-  ].filter((part) => part.text.length > 0);
+  return splitHighlightParts(text, quote);
 }
 
 function targetClauseId(): string | null {

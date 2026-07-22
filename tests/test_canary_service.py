@@ -18,6 +18,7 @@ from app.models import (
     SourceType,
     TraceStep,
 )
+from app.services.exceptions import ConflictError
 
 
 def test_stable_canary_routing_is_repeatable_and_honors_boundaries():
@@ -163,3 +164,100 @@ def test_non_ready_canary_blocks_full_promotion(status):
 
     with pytest.raises(CanaryError, match="Canary"):
         require_canary_promotion_ready("iter-blocked", store)
+
+
+def test_canary_store_conflict_is_exposed_as_domain_conflict():
+    from app.services.canary import CanaryError, create_canary_deployment
+
+    snapshot = ContractReviewAgent().rule_engine.snapshot()
+    import hashlib
+    import json
+
+    digest = hashlib.sha256(
+        json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    run = {
+        "status": "evaluated",
+        "result": {"quality_gate": {"passed": True}, "artifact_sha256": digest},
+        "artifacts": {"candidate_snapshot": snapshot},
+    }
+
+    class Store:
+        def get_iteration_run(self, _iteration_id):
+            return run
+
+        def list_canary_deployments(self, limit=500):
+            return []
+
+        def create_canary_deployment(self, _deployment):
+            raise ConflictError("该迭代已有活动 Canary")
+
+    with pytest.raises(CanaryError, match="已有活动 Canary"):
+        create_canary_deployment(
+            "iter-conflict",
+            traffic_percent=10,
+            min_observations=3,
+            max_regression_rate=0.1,
+            max_latency_increase_ms=100,
+            actor="release-manager",
+            store=Store(),
+        )
+
+
+def test_canary_creation_prefers_atomic_deployment_event_and_audit_write():
+    from app.services.canary import create_canary_deployment
+
+    snapshot = ContractReviewAgent().rule_engine.snapshot()
+    import hashlib
+    import json
+
+    digest = hashlib.sha256(
+        json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    run = {
+        "status": "evaluated",
+        "result": {"quality_gate": {"passed": True}, "artifact_sha256": digest},
+        "artifacts": {"candidate_snapshot": snapshot},
+    }
+
+    class Store:
+        def __init__(self):
+            self.atomic_call = None
+
+        def get_iteration_run(self, _iteration_id):
+            return run
+
+        def create_canary_deployment_with_event_and_audit(
+            self,
+            deployment,
+            event_type,
+            event_detail,
+            audit,
+        ):
+            self.atomic_call = (deployment, event_type, event_detail, audit)
+            return deployment
+
+        def create_canary_deployment(self, _deployment):
+            raise AssertionError("atomic store capability must be preferred")
+
+        def add_iteration_event(self, *_args):
+            raise AssertionError("atomic store capability must include the event")
+
+    store = Store()
+    created = create_canary_deployment(
+        "iter-atomic",
+        traffic_percent=10,
+        min_observations=3,
+        max_regression_rate=0.1,
+        max_latency_increase_ms=100,
+        actor="release-manager",
+        store=store,
+    )
+
+    assert created["iteration_id"] == "iter-atomic"
+    assert store.atomic_call is not None
+    deployment, event_type, event_detail, audit = store.atomic_call
+    assert event_type == "iteration.canary.created"
+    assert event_detail["deployment_id"] == deployment["deployment_id"]
+    assert audit["action"] == "canary.create"
+    assert audit["resource_id"] == deployment["deployment_id"]

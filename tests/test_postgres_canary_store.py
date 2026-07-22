@@ -151,6 +151,41 @@ def test_regression_threshold_recommends_rollback_and_emits_iteration_event(root
     }
 
 
+def test_canary_creation_rolls_back_deployment_and_event_when_audit_fails(
+    root_store,
+    monkeypatch,
+):
+    from app.postgres_store import AuditWriteError
+
+    suffix = uuid.uuid4().hex[:12]
+    iteration_id = f"iter-canary-atomic-{suffix}"
+    deployment_id = f"dep-canary-atomic-{suffix}"
+    root_store.create_iteration_run(_iteration(iteration_id))
+
+    def fail_audit(_cur, _audit):
+        raise AuditWriteError("forced audit failure")
+
+    monkeypatch.setattr(root_store, "_append_audit_record_with_cursor", fail_audit)
+
+    with pytest.raises(AuditWriteError, match="forced audit failure"):
+        root_store.create_canary_deployment_with_event_and_audit(
+            _deployment(deployment_id, iteration_id),
+            "iteration.canary.created",
+            {"deployment_id": deployment_id},
+            {
+                "action": "canary.create",
+                "resource_type": "deployment",
+                "resource_id": deployment_id,
+                "detail": {},
+                "actor_id": "release-manager",
+                "credential_id": "credential-release-manager",
+            },
+        )
+
+    assert root_store.get_canary_deployment(deployment_id) is None
+    assert root_store.list_iteration_events(iteration_id) == []
+
+
 def test_canary_deployments_and_observations_are_tenant_isolated(root_store):
     import psycopg
 

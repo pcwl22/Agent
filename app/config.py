@@ -5,6 +5,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -94,9 +95,16 @@ class Settings(BaseSettings):
     app_users_json: str = ""
     app_session_secret_file: str = ""
     app_session_ttl_seconds: int = 28_800
+    login_rate_limit_failures: int = 8
+    login_rate_limit_window_seconds: int = 60
+    login_rate_limit_block_seconds: int = 60
     app_environment: str = "development"
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     trusted_hosts: str = "localhost,127.0.0.1,testserver"
+    # Only these proxy peers may supply X-Forwarded-For. The Compose default
+    # covers the private Docker network; production should narrow it to the
+    # actual reverse-proxy network.
+    trusted_proxy_networks: str = "127.0.0.1/32,::1/128"
     report_store_dir: str = "data/reports"
     database_url: str = ""
     database_pool_min_size: int = 1
@@ -165,6 +173,12 @@ class Settings(BaseSettings):
             )
         if self.app_session_ttl_seconds < 300:
             raise RuntimeError("APP_SESSION_TTL_SECONDS must be >= 300")
+        if self.login_rate_limit_failures < 1:
+            raise RuntimeError("LOGIN_RATE_LIMIT_FAILURES must be >= 1")
+        if self.login_rate_limit_window_seconds < 1:
+            raise RuntimeError("LOGIN_RATE_LIMIT_WINDOW_SECONDS must be >= 1")
+        if self.login_rate_limit_block_seconds < 1:
+            raise RuntimeError("LOGIN_RATE_LIMIT_BLOCK_SECONDS must be >= 1")
         if self.is_production and users and not self.app_session_secret_file:
             raise RuntimeError("APP_SESSION_SECRET_FILE is required when users are configured in production")
         if self.is_production and users:
@@ -176,6 +190,10 @@ class Settings(BaseSettings):
                 raise RuntimeError("APP_SESSION_SECRET_FILE must contain at least 32 bytes")
         if self.is_production and "*" in self.cors_origins:
             raise RuntimeError("Wildcard CORS origins are forbidden in production")
+        try:
+            _parse_ip_networks(self.trusted_proxy_networks)
+        except ValueError as exc:
+            raise RuntimeError("TRUSTED_PROXY_NETWORKS contains an invalid network") from exc
         if self.database_pool_min_size < 0:
             raise RuntimeError("DATABASE_POOL_MIN_SIZE must be >= 0")
         if self.database_pool_max_size < max(1, self.database_pool_min_size):
@@ -225,6 +243,16 @@ def _split_csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+@lru_cache(maxsize=16)
+def _parse_ip_networks(value: str) -> tuple[Any, ...]:
+    import ipaddress
+
+    return tuple(
+        ipaddress.ip_network(item, strict=False)
+        for item in _split_csv(value)
+    )
+
+
 def _parse_llm_tenant_policies(value: str) -> dict[str, str]:
     raw_value = value.strip()
     if not raw_value:
@@ -247,6 +275,7 @@ def _parse_llm_tenant_policies(value: str) -> dict[str, str]:
     return policies
 
 
+@lru_cache(maxsize=16)
 def _parse_api_credentials(value: str) -> tuple[ApiCredential, ...]:
     raw_value = value.strip()
     if not raw_value:
@@ -313,6 +342,7 @@ def _parse_api_credentials(value: str) -> tuple[ApiCredential, ...]:
     return tuple(credentials)
 
 
+@lru_cache(maxsize=16)
 def _parse_users(value: str) -> tuple[UserAccount, ...]:
     raw_value = value.strip()
     if not raw_value:

@@ -201,6 +201,11 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `APP_API_CREDENTIALS_JSON` | 空 | 多账号凭证元数据，只允许 SHA-256 摘要，不接受明文 key |
 | `APP_USERS_JSON` | 空 | 用户登录元数据，只保存 PBKDF2 密码摘要和角色权限 |
 | `APP_SESSION_SECRET_FILE` | `data/secrets/session-secret.txt` | HttpOnly 登录会话签名密钥 |
+| `LOGIN_RATE_LIMIT_FAILURES` | `8` | 单个 IP 与用户名摘要在窗口内允许的登录失败数 |
+| `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `60` | 登录失败计数窗口 |
+| `LOGIN_RATE_LIMIT_BLOCK_SECONDS` | `60` | 达到阈值后的应用层阻断时间 |
+| `TRUSTED_PROXY_NETWORKS` | loopback | 可提供 `X-Forwarded-For` 的反向代理网段；生产应收窄到实际代理网络 |
+| `BACKEND_IMAGE` | `contract-agent-backend` | backend、worker、迁移和数据卷初始化服务共用的 Python 镜像名；发布时可替换为带版本或 digest 的镜像 |
 | `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
@@ -269,6 +274,8 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 
 `POST /review` 和 `POST /review-jobs` 使用 `multipart/form-data`，其中 `file` 为合同文件，`review_perspective` 可取 `neutral`、`party_a` 或 `party_b`。历史字段 `span_extraction` 仅用于兼容旧请求，不会启动 CUAD 或外部 Span 模型。
 
+`GET /rules/versions`、`GET /evaluation/real-samples` 和 `GET /feedback/rule-candidates` 使用游标分页，统一返回 `{items, next_cursor, has_more}`。继续加载时原样传回 `next_cursor`；游标由服务端按 `(created_at, id)` 生成，客户端不应解析或自行拼接。
+
 ## 规则迭代
 
 推荐从一份签名基线开始管理规则：
@@ -300,7 +307,17 @@ python -m scripts.repair_production_rule_baseline --help
 后端单元、集成及 PostgreSQL 测试：
 
 ```powershell
+$env:TEST_DATABASE_URL="postgresql://<user>:<password>@127.0.0.1:<port>/<isolated_test_db>"
+$env:DATABASE_URL=$env:TEST_DATABASE_URL
+python -m alembic upgrade head
 python -m pytest -q
+```
+
+默认测试命令要求显式提供隔离的 `TEST_DATABASE_URL`，避免集成测试被静默跳过。
+只运行不依赖 PostgreSQL 的单元/API 测试时，必须明确使用：
+
+```powershell
+python -m pytest -q --allow-missing-postgres
 ```
 
 前端单元测试、类型检查和构建：
@@ -327,12 +344,12 @@ python -m compileall app
 docker compose config --quiet
 ```
 
-GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及前后端镜像构建。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
+GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-本轮修复后已验证：连接隔离 PostgreSQL 测试库的 Python 全量回归 `609 passed`，前端 Vitest `74 passed`，
-Playwright 导航与交互回归 `16 passed`，前端生产构建、Python 编译和 `git diff --check`
-均通过。Docker backend、worker、frontend 已重建并运行，`GET /health/ready` 返回 `status=ok`；
-数据库迁移 head 为 `20260716_0010`；runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
+最新验证：连接隔离 PostgreSQL 测试库的 Python 全量回归 `642 passed`，前端 Vitest `88 passed`，
+Playwright 交互回归 `17 passed`；前端生产构建、Python 编译和 `git diff --check` 均通过。Docker backend、worker、frontend 已重建并运行，
+`GET /health/ready` 返回 `status=ok`；
+数据库迁移 head 为 `20260720_0012`；runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 

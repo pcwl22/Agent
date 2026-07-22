@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.models import Finding
 from app.postgres_store import AuditWriteError
-from app.schemas import RuleListItem, RuleTestRequest, RuleUpdate, RuleVersionSaveRequest
+from app.schemas import CursorPage, RuleListItem, RuleTestRequest, RuleUpdate, RuleVersionSaveRequest
 from app.services import rules as rule_service
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 
@@ -102,11 +102,17 @@ def save_rule_version(
     dependencies=[Depends(require_scopes("rules:read"))],
 )
 def list_rule_versions(
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None),
     agent: Any = Depends(get_tenant_agent),
     store: Any = Depends(get_tenant_store),
-) -> list[dict]:
+) -> CursorPage[dict]:
     """查看已保存的规则版本。"""
-    return rule_service.list_rule_versions(agent, store)
+    try:
+        page = rule_service.list_rule_versions_page(agent, store, limit=limit, cursor=cursor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CursorPage[dict](**page)
 
 
 @router.get(

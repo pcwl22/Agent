@@ -41,22 +41,13 @@ def create_canary_deployment(
             max_latency_increase_ms=body.max_latency_increase_ms,
             actor=actor_context.actor_id,
             store=store,
+            audit_actor=actor_context,
         )
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except canary_service.CanaryError as exc:
         status_code = 503 if "PostgreSQL" in str(exc) else 409
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
-    audit(
-        "canary.create",
-        "deployment",
-        deployment["deployment_id"],
-        {
-            "iteration_id": iteration_id,
-            "traffic_percent": body.traffic_percent,
-            "min_observations": body.min_observations,
-        },
-        store=store,
-        actor=actor_context,
-    )
     return canary_service.public_deployment(deployment)
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from app.auth import (
     ActorContext,
@@ -58,6 +59,22 @@ def test_settings_parse_users_without_plaintext_passwords(tmp_path: Path):
 
     assert settings.users[0].username == "alice"
     assert settings.users[0].password_hash != "correct-password"
+
+
+def test_session_secret_is_cached_until_explicit_reload(monkeypatch, tmp_path: Path):
+    from app import auth
+
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"a" * 48)
+    monkeypatch.setattr(global_settings, "app_session_secret_file", str(secret_file))
+    auth.clear_session_secret_cache()
+
+    assert auth.session_secret() == b"a" * 48
+    secret_file.write_bytes(b"b" * 48)
+    assert auth.session_secret() == b"a" * 48
+
+    auth.clear_session_secret_cache()
+    assert auth.session_secret() == b"b" * 48
 
 
 def test_disabled_user_cannot_be_authenticated():
@@ -119,3 +136,94 @@ def test_login_cookie_authenticates_auth_me_and_logout(monkeypatch, tmp_path: Pa
         assert logged_out.status_code == 200
         assert logged_out.json() == {"ok": True}
         assert client.get("/auth/me").status_code == 401
+
+
+def test_login_rate_limit_blocks_repeated_failures(monkeypatch, tmp_path: Path):
+    from app.routers import identity as identity_module
+
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"s" * 48)
+    monkeypatch.setattr(global_settings, "app_users_json", json.dumps([_user_payload()]))
+    monkeypatch.setattr(global_settings, "app_session_secret_file", str(secret_file))
+    monkeypatch.setattr(global_settings, "login_rate_limit_failures", 2, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_window_seconds", 60, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_block_seconds", 60, raising=False)
+    identity_module.login_limiter.reset()
+    app = FastAPI()
+    app.include_router(identity_router)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"username": "alice", "password": "bad"}).status_code == 401
+        assert client.post("/auth/login", json={"username": "alice", "password": "bad"}).status_code == 401
+        blocked = client.post("/auth/login", json={"username": "alice", "password": "bad"})
+
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "60"
+    identity_module.login_limiter.reset()
+
+
+def test_login_client_ip_uses_untrusted_address_from_trusted_proxy_chain(monkeypatch):
+    from app.routers import identity as identity_module
+
+    monkeypatch.setattr(
+        global_settings,
+        "trusted_proxy_networks",
+        "172.16.0.0/12,127.0.0.1/32",
+        raising=False,
+    )
+    request = Request(
+        {
+            "type": "http",
+            "client": ("172.20.0.8", 43100),
+            "headers": [
+                (b"x-forwarded-for", b"198.51.100.99, 203.0.113.41, 172.20.0.7")
+            ],
+        }
+    )
+
+    assert identity_module._login_client_ip(request) == "203.0.113.41"
+
+
+def test_login_client_ip_ignores_forwarded_header_from_untrusted_peer(monkeypatch):
+    from app.routers import identity as identity_module
+
+    monkeypatch.setattr(
+        global_settings,
+        "trusted_proxy_networks",
+        "172.16.0.0/12,127.0.0.1/32",
+        raising=False,
+    )
+    request = Request(
+        {
+            "type": "http",
+            "client": ("203.0.113.50", 43100),
+            "headers": [(b"x-forwarded-for", b"198.51.100.99")],
+        }
+    )
+
+    assert identity_module._login_client_ip(request) == "203.0.113.50"
+
+
+def test_successful_login_clears_failure_budget(monkeypatch, tmp_path: Path):
+    from app.routers import identity as identity_module
+
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"s" * 48)
+    monkeypatch.setattr(global_settings, "app_users_json", json.dumps([_user_payload()]))
+    monkeypatch.setattr(global_settings, "app_session_secret_file", str(secret_file))
+    monkeypatch.setattr(global_settings, "login_rate_limit_failures", 2, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_window_seconds", 60, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_block_seconds", 60, raising=False)
+    identity_module.login_limiter.reset()
+    app = FastAPI()
+    app.include_router(identity_router)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"username": "alice", "password": "bad"}).status_code == 401
+        assert client.post(
+            "/auth/login", json={"username": "alice", "password": "correct-password"}
+        ).status_code == 200
+        assert client.post("/auth/login", json={"username": "alice", "password": "bad"}).status_code == 401
+        assert client.post("/auth/login", json={"username": "alice", "password": "bad"}).status_code == 401
+
+    identity_module.login_limiter.reset()

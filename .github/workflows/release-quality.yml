@@ -24,7 +24,7 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements-dev.txt
       - run: python scripts/build_enterprise_eval_suite.py --check
-      - run: python -m pytest -q
+      - run: python -m pytest -q --allow-missing-postgres
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -41,7 +41,7 @@ jobs:
       - run: npm run test:e2e
         working-directory: frontend
       - run: docker compose config --quiet
-      - run: docker compose build backend frontend
+      - run: docker compose build backend worker frontend
 
   governed-release-gate:
     if: github.event_name == 'workflow_dispatch'
@@ -62,7 +62,7 @@ jobs:
           test -n "$PRIVATE_HOLDOUT_B64" || { echo "PRIVATE_HOLDOUT_B64 is required" >&2; exit 1; }
           printf '%s' "$PRIVATE_HOLDOUT_B64" | base64 --decode > "$RUNNER_TEMP/private-holdout.json"
       - run: python scripts/build_enterprise_eval_suite.py --check
-      - run: python -m pytest -q
+      - run: python -m pytest -q --allow-missing-postgres
       - name: Enforce release evaluation gate
         run: >-
           python -m eval.run_eval

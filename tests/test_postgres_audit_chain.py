@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 import os
 import uuid
 
 import pytest
+
+from app.models import JobStatus, ReviewJob
 
 
 @pytest.fixture
@@ -76,6 +79,29 @@ def test_each_tenant_has_an_independent_continuous_hash_chain(audit_tenant_store
     assert first_a.request_path == "/audit-test"
     assert tenant_a.verify_audit_chain()["valid"] is True
     assert tenant_b.verify_audit_chain()["valid"] is True
+
+
+def test_exhausted_job_sweep_appends_audit_in_same_transaction(audit_tenant_stores):
+    _database_url, tenant_a, _tenant_b = audit_tenant_stores
+    job_id = f"job-exhausted-{uuid.uuid4().hex}"
+    tenant_a.save_job(
+        ReviewJob(
+            job_id=job_id,
+            status=JobStatus.RUNNING,
+            filename="expired.txt",
+            attempts=3,
+            max_attempts=3,
+            lease_owner="worker-old",
+            lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        )
+    )
+
+    assert tenant_a.sweep_exhausted_jobs() >= 1
+    job = tenant_a.get_job(job_id)
+    assert job is not None and job.status == JobStatus.DEAD_LETTER
+    audit = next(item for item in tenant_a.list_audit_logs(100) if item.resource_id == job_id)
+    assert audit.action == "job.dead_letter"
+    assert audit.actor_id == "system:worker"
 
 
 def test_concurrent_appends_are_serialized_without_sequence_gaps(audit_tenant_stores):

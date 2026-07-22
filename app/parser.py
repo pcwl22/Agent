@@ -165,12 +165,27 @@ def _docx_text(document) -> str:
 
 
 def _decode_text(data: bytes) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return _validate_decoded_text(data.decode("utf-16"))
     for encoding in ("utf-8-sig", "gb18030"):
         try:
-            return data.decode(encoding)
+            return _validate_decoded_text(data.decode(encoding))
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace")
+    return _validate_decoded_text(data.decode("utf-8", errors="replace"))
+
+
+def _validate_decoded_text(text: str) -> str:
+    if not text:
+        return text
+    if any(
+        character in {"\ufffd", "\x00"}
+        or (ord(character) < 32 and character not in "\t\n\r")
+        or 127 <= ord(character) <= 159
+        for character in text
+    ):
+        raise ContractParseError("文本编码异常或包含二进制控制字符")
+    return text
 
 
 def _normalize(text: str) -> str:

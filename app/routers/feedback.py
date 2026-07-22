@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import evaluation
 from app.api_helpers import audit, audit_record, list_stored_reports
@@ -13,6 +13,7 @@ from app.auth import ActorContext, require_api_key, require_scopes
 from app.dependencies import get_tenant_store
 from app.routers.evaluation_support import (
     load_rule_candidates,
+    load_rule_candidates_page,
     transition_candidate_or_http,
 )
 from app.schemas import (
@@ -23,6 +24,7 @@ from app.schemas import (
     RuleCandidateDecisionResult,
     RuleCandidateItem,
     RuleImprovementItem,
+    CursorPage,
 )
 from app.services import dlp
 from app.services import feedback as feedback_service
@@ -240,23 +242,27 @@ def convert_rule_feedback_to_candidate(
 
 @router.get(
     "/feedback/rule-candidates",
-    response_model=list[RuleCandidateItem],
+    response_model=CursorPage[RuleCandidateItem],
     dependencies=[Depends(require_scopes("evaluation:read"))],
 )
 def list_rule_candidates(
     status: str = "open",
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None),
     store: Any = Depends(get_tenant_store),
-) -> list[RuleCandidateItem]:
+) -> CursorPage[RuleCandidateItem]:
     """列出由人工反馈沉淀出的规则候选；默认只返回待评审队列。"""
     if status not in {"open", "accepted", "rejected", "all"}:
         raise HTTPException(status_code=400, detail="不支持的候选状态")
-    candidates = [
-        RuleCandidateItem.model_validate(candidate)
-        for candidate in load_rule_candidates(store, status="all")
-    ]
-    if status == "all":
-        return candidates
-    return [candidate for candidate in candidates if candidate.status == status]
+    try:
+        page = load_rule_candidates_page(store, status=status, limit=limit, cursor=cursor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CursorPage[RuleCandidateItem](
+        items=[RuleCandidateItem.model_validate(candidate) for candidate in page["items"]],
+        next_cursor=page["next_cursor"],
+        has_more=page["has_more"],
+    )
 
 
 @router.post(

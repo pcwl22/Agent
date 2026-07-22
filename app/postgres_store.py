@@ -15,6 +15,7 @@ from app.config import settings
 from app.db_schema import SCHEMA_REVISION
 from app.logger import get_logger
 from app.models import AuditLogEntry, ReviewJob, ReviewReport
+from app.pagination import decode_cursor, encode_cursor
 from app.repositories.postgres_evaluation import PostgresEvaluationRepository
 from app.rule_artifacts import verify_rule_version_artifact
 from app.services.exceptions import ConflictError, TenantNotProvisionedError
@@ -513,12 +514,33 @@ class PostgresStore:
         且 report.delete 的审计走 best-effort,可静默丢失。这里三者同事务:
         审计写入失败时删除一并回滚(与规则治理的 *_with_audit 语义一致)。
         """
+        deleted, _payload_paths = self.delete_report_with_jobs_and_payloads(
+            report_id,
+            audit_detail=audit_detail,
+            actor_id=actor_id,
+            credential_id=credential_id,
+        )
+        return deleted
+
+    def delete_report_with_jobs_and_payloads(
+        self,
+        report_id: str,
+        *,
+        audit_detail: dict[str, Any] | None = None,
+        actor_id: str | None = None,
+        credential_id: str | None = None,
+    ) -> tuple[bool, list[str]]:
+        """Atomically delete database records and return payloads for post-commit cleanup."""
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM review_jobs WHERE report_id = %s", (report_id,))
+                cur.execute(
+                    "DELETE FROM review_jobs WHERE report_id = %s RETURNING payload_path",
+                    (report_id,),
+                )
+                payload_paths = [str(row[0]) for row in cur.fetchall() if row[0]]
                 cur.execute("DELETE FROM reports WHERE report_id = %s", (report_id,))
                 if not cur.rowcount:
-                    return False
+                    return False, []
                 self._append_audit_with_cursor(
                     cur,
                     "report.delete",
@@ -528,7 +550,7 @@ class PostgresStore:
                     actor_id=actor_id,
                     credential_id=credential_id,
                 )
-                return True
+                return True, payload_paths
 
     def save_job(self, job: ReviewJob) -> None:
         with self._connect() as conn:
@@ -773,10 +795,22 @@ class PostgresStore:
                     WHERE status = 'running'
                       AND attempts >= max_attempts
                       AND (lease_expires_at IS NULL OR lease_expires_at <= now())
+                    RETURNING job_id, attempts
                     """,
                     ("审查任务多次重试后仍失败",),
                 )
-                return int(cur.rowcount)
+                rows = cur.fetchall()
+                for job_id, attempts in rows:
+                    self._append_audit_with_cursor(
+                        cur,
+                        "job.dead_letter",
+                        "review_job",
+                        str(job_id),
+                        {"reason": "retry_exhausted", "attempts": int(attempts)},
+                        actor_id="system:worker",
+                        credential_id="internal",
+                    )
+                return len(rows)
 
     def create_job_with_audit(
         self,
@@ -1068,8 +1102,31 @@ class PostgresStore:
     ) -> dict[str, Any]:
         return self._evaluation_repository.create_real_sample_with_audit(sample, audit)
 
-    def list_real_samples(self) -> list[dict[str, Any]]:
-        return self._evaluation_repository.list_real_samples()
+    def list_real_samples(
+        self,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+        include_holdout: bool = True,
+    ) -> list[dict[str, Any]]:
+        return self._evaluation_repository.list_real_samples(
+            limit=limit,
+            offset=offset,
+            include_holdout=include_holdout,
+        )
+
+    def list_real_samples_page(
+        self,
+        *,
+        limit: int,
+        cursor: str | None = None,
+        include_holdout: bool = True,
+    ) -> dict[str, Any]:
+        return self._evaluation_repository.list_real_samples_page(
+            limit=limit,
+            cursor=cursor,
+            include_holdout=include_holdout,
+        )
 
     def update_real_sample(
         self,
@@ -1128,8 +1185,31 @@ class PostgresStore:
             candidate, audit
         )
 
-    def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
-        return self._evaluation_repository.list_rule_candidates(status)
+    def list_rule_candidates(
+        self,
+        status: str = "all",
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        return self._evaluation_repository.list_rule_candidates(
+            status,
+            limit=limit,
+            offset=offset,
+        )
+
+    def list_rule_candidates_page(
+        self,
+        status: str = "all",
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        return self._evaluation_repository.list_rule_candidates_page(
+            status,
+            limit=limit,
+            cursor=cursor,
+        )
 
     def transition_rule_candidate(
         self,
@@ -1377,12 +1457,22 @@ class PostgresStore:
         if existing is None or _canonical_json(_maybe_json(existing[0])) != _canonical_json(version):
             raise _RuleStateConflict()
 
-    def list_rule_version_records(self) -> list[dict[str, Any]]:
+    def list_rule_version_records(
+        self,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         active = self.get_rule_runtime_state()
         active_version_id = active.get("active_version_id") if active else None
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT payload FROM rule_versions ORDER BY created_at DESC")
+                sql = "SELECT payload FROM rule_versions ORDER BY created_at DESC"
+                params: tuple[Any, ...] = ()
+                if limit is not None:
+                    sql += " LIMIT %s OFFSET %s"
+                    params = (max(1, min(int(limit), 200)), max(0, int(offset)))
+                cur.execute(sql, params)
                 rows = cur.fetchall()
         versions = []
         for row in rows:
@@ -1390,6 +1480,41 @@ class PostgresStore:
             payload["is_active"] = payload.get("version_id") == active_version_id
             versions.append(payload)
         return versions
+
+    def list_rule_version_records_page(
+        self,
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        page_limit = max(1, min(int(limit), 200))
+        position = decode_cursor(cursor)
+        active = self.get_rule_runtime_state()
+        active_version_id = active.get("active_version_id") if active else None
+        sql = "SELECT payload, created_at, version_id FROM rule_versions"
+        params: list[Any] = []
+        if position is not None:
+            sql += " WHERE (created_at, version_id) < (%s::timestamptz, %s)"
+            params.extend(position)
+        sql += " ORDER BY created_at DESC, version_id DESC LIMIT %s"
+        params.append(page_limit + 1)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+        has_more = len(rows) > page_limit
+        visible = rows[:page_limit]
+        items: list[dict[str, Any]] = []
+        for row in visible:
+            payload = dict(_maybe_json(row[0]))
+            payload["is_active"] = payload.get("version_id") == active_version_id
+            items.append(payload)
+        next_cursor = None
+        if has_more and visible:
+            created_at = visible[-1][1]
+            created_text = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at)
+            next_cursor = encode_cursor(created_text, str(visible[-1][2]))
+        return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
 
     def save_rule_version_and_activate(
         self,
@@ -1946,39 +2071,78 @@ class PostgresStore:
     # -- observation-only canary deployments -- #
     def create_canary_deployment(self, deployment: dict[str, Any]) -> dict[str, Any]:
         payload = dict(deployment)
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO deployments (
-                        deployment_id, iteration_id, deployment_type, status,
-                        traffic_percent, min_observations, max_regression_rate,
-                        max_latency_increase_ms, observation_count,
-                        regression_count, failure_count, payload,
-                        created_at, updated_at
-                    ) VALUES (
-                        %s, %s, 'observation_canary', %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    return self._insert_canary_deployment_with_cursor(cur, payload)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) == "23505":
+                raise ConflictError("该迭代已有活动 Canary") from exc
+            raise
+
+    def create_canary_deployment_with_event_and_audit(
+        self,
+        deployment: dict[str, Any],
+        event_type: str,
+        event_detail: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Create a Canary, its timeline event, and compliance audit atomically."""
+        payload = dict(deployment)
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    created = self._insert_canary_deployment_with_cursor(cur, payload)
+                    cur.execute(
+                        """
+                        INSERT INTO iteration_events (iteration_id, event_type, detail)
+                        VALUES (%s, %s, %s::jsonb)
+                        """,
+                        (payload["iteration_id"], event_type, _json(event_detail)),
                     )
-                    RETURNING payload
-                    """,
-                    (
-                        payload["deployment_id"],
-                        payload["iteration_id"],
-                        payload["status"],
-                        payload["traffic_percent"],
-                        payload["min_observations"],
-                        payload["max_regression_rate"],
-                        payload["max_latency_increase_ms"],
-                        payload.get("observation_count", 0),
-                        payload.get("regression_count", 0),
-                        payload.get("failure_count", 0),
-                        _json(payload),
-                        payload["created_at"],
-                        payload["updated_at"],
-                    ),
-                )
-                return _maybe_json(cur.fetchone()[0])
+                    self._append_audit_record_with_cursor(cur, audit)
+                    return created
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) == "23505":
+                raise ConflictError("该迭代已有活动 Canary") from exc
+            raise
+
+    @staticmethod
+    def _insert_canary_deployment_with_cursor(
+        cur: Any,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        cur.execute(
+            """
+            INSERT INTO deployments (
+                deployment_id, iteration_id, deployment_type, status,
+                traffic_percent, min_observations, max_regression_rate,
+                max_latency_increase_ms, observation_count,
+                regression_count, failure_count, payload,
+                created_at, updated_at
+            ) VALUES (
+                %s, %s, 'observation_canary', %s,
+                %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s
+            )
+            RETURNING payload
+            """,
+            (
+                payload["deployment_id"],
+                payload["iteration_id"],
+                payload["status"],
+                payload["traffic_percent"],
+                payload["min_observations"],
+                payload["max_regression_rate"],
+                payload["max_latency_increase_ms"],
+                payload.get("observation_count", 0),
+                payload.get("regression_count", 0),
+                payload.get("failure_count", 0),
+                _json(payload),
+                payload["created_at"],
+                payload["updated_at"],
+            ),
+        )
+        return _maybe_json(cur.fetchone()[0])
 
     def get_canary_deployment(self, deployment_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:

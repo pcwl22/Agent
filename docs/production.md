@@ -11,9 +11,13 @@ DEEPSEEK_API_KEY=sk-...
 APP_ENVIRONMENT=production
 APP_USERS_JSON=[{"username":"contract-admin","actor_id":"contract-admin","tenant_id":"tenant-a","roles":["system_admin"],"scopes":["*"],"password_hash":"pbkdf2_sha256:600000:<salt>:<digest>","enabled":true}]
 APP_SESSION_SECRET_FILE=/run/secrets/contract-agent/session-secret.txt
+LOGIN_RATE_LIMIT_FAILURES=8
+LOGIN_RATE_LIMIT_WINDOW_SECONDS=60
+LOGIN_RATE_LIMIT_BLOCK_SECONDS=60
 APP_API_CREDENTIALS_JSON=[{"credential_id":"automation-prod","actor_id":"automation-1","tenant_id":"tenant-a","roles":["automation"],"scopes":["iteration:evaluate"],"key_sha256":"<64-character-sha256-hex>","expires_at":"2027-01-01T00:00:00Z","revoked":false}]
 CORS_ALLOW_ORIGINS=https://review.example.com
 TRUSTED_HOSTS=api.review.example.com
+TRUSTED_PROXY_NETWORKS=172.20.0.0/24
 MAX_UPLOAD_MB=10
 JOB_LEASE_SECONDS=300
 JOB_RUN_INLINE=false
@@ -24,6 +28,10 @@ WORKER_TENANT_IDS=tenant-a
 `APP_API_KEY` 是旧版单一管理员 Key，仅用于兼容，`APP_API_CREDENTIALS_JSON` 仅供受控自动化客户端。
 所有配置均禁止保存明文密码或 Key。认证配置都为空时仅开发环境关闭鉴权；`APP_ENVIRONMENT=production`
 必须至少配置一种认证方式，且 CORS 禁止使用通配符 `*`。配置不安全会在应用启动时直接失败。
+密码登录同时受 Nginx IP 限流和应用层 `IP + 用户名摘要` 失败预算保护。认证 JSON 与会话密钥按进程缓存；
+应用仅接受 `TRUSTED_PROXY_NETWORKS` 内直连代理提供的 `X-Forwarded-For`，并从右向左剥离可信代理后确定客户端地址。生产必须把 Compose 的私网默认值收窄到实际 Nginx/Ingress 网段；错误配置可能使用户共享限流预算或错误信任转发头。
+修改认证配置或会话密钥后应滚动重启；嵌入式运维代码需要原地重载时可显式调用缓存清理函数，
+而不是依赖每请求读盘。
 
 本机 Compose 试用可在复制 `.env.example` 后执行：
 
@@ -53,7 +61,7 @@ $sha256
 
 生产环境强制 `JOB_RUN_INLINE=false`，使 API 只负责持久化入队，长任务交给独立 worker。Compose 通过一次性 `migrate` 服务持有 owner 凭证，并为 API/worker 生成受限 runtime 登录账号；应用进程不会接收 owner URL。租户检查与普通连接共用 `contract_agent_runtime` 角色探测：生产环境缺少该角色时 fail-closed，非生产环境才允许明确降级。
 
-上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，并在 parser 打开 XML 前校验条目数、解压总体积和压缩比；包含 NUL 字节的 TXT 会作为明显二进制内容拒绝。扩展名不能替代内容校验，评估和脚本直接调用 parser 时也受同一 DOCX 安全边界保护。
+上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，并在 parser 打开 XML 前校验条目数、解压总体积和压缩比；包含 NUL、Unicode 替换字符或非空白 C0/C1 控制字符的 TXT 会作为异常编码或二进制内容拒绝。扩展名不能替代内容校验，评估和脚本直接调用 parser 时也受同一 DOCX 安全边界保护。
 
 ## 2. 启动 PostgreSQL
 
@@ -174,6 +182,9 @@ npm run dev
 如果端口 `8000/8010` 被 Windows 端口策略拒绝，使用 `18081`。
 
 Vue 前端默认运行在 `http://127.0.0.1:5173`。Streamlit 前端已移除，Vue 是唯一维护的前端。
+
+PostgreSQL 默认绑定宿主 `127.0.0.1:5432`。如果 Windows 将 5432 纳入排除端口范围，可在 `.env` 设置
+`POSTGRES_HOST_PORT=55432` 后重新创建 Compose 服务；容器内部仍使用 5432，不影响服务间连接。
 
 前端默认通过同源 `/api` 访问后端：开发服务器由 Vite 转发到 `127.0.0.1:18081`（可用 `VITE_BACKEND_PROXY_TARGET` 覆盖），Docker 前端由 Nginx 转发到 Compose 内部的 `backend:18080`。API 地址和审查视角保存在 `localStorage`，登录会话由 HttpOnly Cookie 管理，前端 JavaScript 不读取会话签名。登录有效期由 `APP_SESSION_TTL_SECONDS` 控制；退出登录会删除 Cookie。该机制不能替代 HTTPS、短期凭证和服务端权限控制。
 
@@ -386,9 +397,15 @@ holdout，并执行完整 release 门禁。缺少该 secret 时工作流 fail cl
 运行 PostgreSQL 集成测试：
 
 ```powershell
-$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent_test"
+$env:TEST_DATABASE_URL="postgresql://<user>:<password>@127.0.0.1:<port>/<isolated_test_db>"
+$env:DATABASE_URL=$env:TEST_DATABASE_URL
+python -m alembic upgrade head
 python -m pytest -q tests/test_iteration_service.py tests/test_postgres_iteration_store.py tests/test_iteration_api.py
 ```
+
+未配置 `TEST_DATABASE_URL` 时，默认 `pytest` 会直接失败并提示配置隔离数据库，
+不会再把 PostgreSQL 集成测试静默标记为 skipped。仅运行单元/API 测试可显式使用
+`python -m pytest -q --allow-missing-postgres`。
 
 当前测试覆盖：
 
@@ -469,3 +486,5 @@ npm.cmd run test:e2e -- e2e/real-user-simulation.spec.ts --workers=1
 生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。
 
 报告归档接口使用 `GET /reports?limit=50&offset=0` 分页，`limit` 范围为 1-500。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。
+
+规则版本、真实样本和规则候选接口使用 `(created_at, id)` 键集游标分页，返回 `items`、`next_cursor` 和 `has_more`。游标是服务端生成的不透明值，客户端只能原样回传；这三类治理列表不再接受 offset 分页。规则候选主键自 Alembic `20260720_0012` 起为 `(tenant_id, candidate_id)`，同一候选 ID 可在不同租户内独立存在。

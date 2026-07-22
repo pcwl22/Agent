@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const frontendUrl = process.env.USER_SIM_FRONTEND_URL ?? "http://127.0.0.1:4173";
+const apiBase = process.env.USER_SIM_API_BASE ?? "http://127.0.0.1:18081";
 const username = process.env.USER_SIM_ADMIN_USERNAME ?? "local-admin";
 const password = process.env.USER_SIM_ADMIN_PASSWORD ?? "";
 
@@ -26,6 +27,8 @@ const viewports = [
 
 async function login(page: Page) {
   await page.goto(`${frontendUrl}/#/settings`);
+  await page.getByLabel("API 地址", { exact: true }).fill(apiBase);
+  await page.getByRole("button", { name: "保存配置", exact: true }).click();
   await page.getByLabel("用户名", { exact: true }).fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   const [response] = await Promise.all([
@@ -37,9 +40,12 @@ async function login(page: Page) {
 }
 
 test.describe("real frontend layout audit", () => {
-  test.skip(!password, "USER_SIM_ADMIN_PASSWORD is required for the real layout audit");
-
   test("all navigation pages stay inside the viewport", async ({ page }) => {
+    if (!password) {
+      throw new Error(
+        "真实布局审计需要 USER_SIM_ADMIN_PASSWORD；请通过 CI 任务或显式配置凭证后重试。",
+      );
+    }
     test.setTimeout(180_000);
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.message));

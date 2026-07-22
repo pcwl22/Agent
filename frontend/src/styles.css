@@ -1971,6 +1971,10 @@ dd {
   gap: 14px;
 }
 
+.real-sample-grid.read-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .rule-pick-panel {
   border: 1px solid #e7e7e7;
   border-radius: 5px;

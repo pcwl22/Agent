@@ -7,6 +7,7 @@ import { authHeaders } from "./utils";
 import type {
   AuthMeResponse,
   ContractTypeOption,
+  CursorPage,
   EvaluationSummary,
   FeedbackSummary,
   Finding,
@@ -342,8 +343,9 @@ export class ApiClient {
     });
   }
 
-  listRuleVersions(): Promise<RuleVersion[]> {
-    return this.request("/rules/versions");
+  listRuleVersions(limit = 50, cursor?: string | null): Promise<CursorPage<RuleVersion>> {
+    const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    return this.request(`/rules/versions?limit=${limit}${suffix}`);
   }
 
   latestRuleVersionDiff(): Promise<RuleVersionDiff> {
@@ -412,8 +414,9 @@ export class ApiClient {
     return this.request(`/evaluation/real-samples/${sampleId}`, { method: "DELETE", responseType: "void" });
   }
 
-  listRealSamples(): Promise<RealSample[]> {
-    return this.request("/evaluation/real-samples");
+  listRealSamples(limit = 50, cursor?: string | null): Promise<CursorPage<RealSample>> {
+    const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    return this.request(`/evaluation/real-samples?limit=${limit}${suffix}`);
   }
 
   verifyRealSample(
@@ -461,8 +464,15 @@ export class ApiClient {
     });
   }
 
-  listRuleCandidates(status: RuleCandidateItem["status"] | "all" = "open"): Promise<RuleCandidateItem[]> {
-    return this.request(`/feedback/rule-candidates?status=${encodeURIComponent(status)}`);
+  listRuleCandidates(
+    status: RuleCandidateItem["status"] | "all" = "open",
+    limit = 50,
+    cursor?: string | null,
+  ): Promise<CursorPage<RuleCandidateItem>> {
+    const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+    return this.request(
+      `/feedback/rule-candidates?status=${encodeURIComponent(status)}&limit=${limit}${suffix}`,
+    );
   }
 
   rejectRuleCandidate(candidateId: string): Promise<RuleCandidateDecisionResult> {

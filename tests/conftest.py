@@ -49,6 +49,26 @@ from app.config import settings
 from app.storage import InMemoryStore
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--allow-missing-postgres",
+        action="store_true",
+        help=(
+            "允许仅运行单元/API 测试并跳过 PostgreSQL 集成测试；"
+            "默认 pytest 要求显式提供隔离的 TEST_DATABASE_URL"
+        ),
+    )
+
+
+def pytest_configure(config):
+    if _TEST_DATABASE_URL or config.getoption("--allow-missing-postgres"):
+        return
+    raise pytest.UsageError(
+        "TEST_DATABASE_URL 未配置。完整测试必须使用隔离 PostgreSQL；"
+        "仅运行单元/API 测试请显式添加 --allow-missing-postgres。"
+    )
+
+
 @pytest.fixture(autouse=True)
 def inmemory_store(monkeypatch):
     # 单元/API 回归测试默认禁止访问真实 LLM。需要真实模型的测试必须显式

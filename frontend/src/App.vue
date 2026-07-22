@@ -143,6 +143,7 @@ import type {
   RiskLevel,
   SidebarMenuKey,
 } from "./types";
+import { normalizeReviewPerspective } from "./reviewPerspective";
 
 const apiBase = ref(
   localStorage.getItem("contract-agent-api-base") || import.meta.env.VITE_API_BASE || "/api",
@@ -185,7 +186,7 @@ const findingFocusToken = ref(0);
 const feedbackRefreshToken = ref(0);
 const preferredIterationId = ref<string | null>(null);
 const reviewPerspective = ref<ReviewPerspective>(
-  (localStorage.getItem("contract-agent-review-perspective") as ReviewPerspective | null) || "neutral",
+  normalizeReviewPerspective(localStorage.getItem("contract-agent-review-perspective")),
 );
 let jobPollTimer: ReturnType<typeof setTimeout> | null = null;
 let jobPollAbort: AbortController | null = null;

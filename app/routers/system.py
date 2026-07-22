@@ -1,4 +1,5 @@
 """System health, security, and audit routes."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -84,9 +85,12 @@ def readiness(
                 for tenant_id in tenant_ids
             )
         ),
-        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(
+            settings.users or settings.app_api_key or settings.api_credentials
+        ),
         persistent_store=store_name(root_store),
         iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        max_upload_mb=settings.max_upload_mb,
         rule_count=min(rule_counts, default=0),
         rules_ready=rules_ready,
         checked_tenants=len(tenant_ids),
@@ -120,9 +124,12 @@ def health(
             bool(settings.deepseek_api_key)
             and settings.llm_policy_for_tenant("default") == "allow_raw"
         ),
-        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(
+            settings.users or settings.app_api_key or settings.api_credentials
+        ),
         persistent_store=store_name(store),
         iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        max_upload_mb=settings.max_upload_mb,
         rule_count=rule_count,
         rules_ready=rules_ready,
     )
@@ -150,9 +157,12 @@ def tenant_status(
             bool(settings.deepseek_api_key)
             and settings.llm_policy_for_tenant(actor.tenant_id) == "allow_raw"
         ),
-        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(
+            settings.users or settings.app_api_key or settings.api_credentials
+        ),
         persistent_store=store_name(store),
         iteration_auto_promote_enabled=settings.iteration_auto_promote_enabled,
+        max_upload_mb=settings.max_upload_mb,
         rule_count=rule_count,
         rules_ready=rules_ready,
     )
@@ -165,7 +175,9 @@ def tenant_status(
 )
 def list_contract_types() -> list[ContractTypeOption]:
     """返回后端合同类型 taxonomy,供前端筛选和规则测试复用。"""
-    return [ContractTypeOption(**item) for item in contract_type_options(include_all=True)]
+    return [
+        ContractTypeOption(**item) for item in contract_type_options(include_all=True)
+    ]
 
 
 @router.get("/security/policy", response_model=SecurityPolicyResponse)
@@ -174,7 +186,9 @@ def security_policy(
 ) -> SecurityPolicyResponse:
     """返回当前企业试点安全策略状态。"""
     return SecurityPolicyResponse(
-        auth_enabled=bool(settings.users or settings.app_api_key or settings.api_credentials),
+        auth_enabled=bool(
+            settings.users or settings.app_api_key or settings.api_credentials
+        ),
         tenant_isolation=(
             "postgresql_rls_from_actor_context"
             if settings.database_url

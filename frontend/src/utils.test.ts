@@ -255,18 +255,26 @@ describe("ApiClient", () => {
   it("lists generated rule candidates", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      json: async () => [{ candidate_id: "cand-1" }],
+      json: async () => ({
+        items: [{ candidate_id: "cand-1" }],
+        next_cursor: "next/page",
+        has_more: true,
+      }),
     }));
     vi.stubGlobal("fetch", fetchMock);
 
     const client = new ApiClient("http://api/", "secret");
     const candidates = await client.listRuleCandidates();
 
-    expect(candidates).toEqual([{ candidate_id: "cand-1" }]);
-    expect(fetchMock).toHaveBeenCalledWith("http://api/feedback/rule-candidates?status=open", {
+    expect(candidates.items).toEqual([{ candidate_id: "cand-1" }]);
+    expect(candidates.next_cursor).toBe("next/page");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://api/feedback/rule-candidates?status=open&limit=50",
+      {
       headers: { "X-API-Key": "secret" },
       signal: expect.any(AbortSignal),
-    });
+      },
+    );
     vi.unstubAllGlobals();
   });
 

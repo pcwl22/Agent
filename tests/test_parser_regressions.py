@@ -24,6 +24,35 @@ def test_txt_decodes_utf8_bom_and_gb18030():
     assert extract_text_from_bytes(gb_text.encode("gb18030"), "b.txt") == gb_text
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])
+def test_txt_decodes_utf16_bom(encoding):
+    text = "第一条 UTF-16 合同内容。"
+    payload = text.encode(encoding)
+    if encoding == "utf-16-be":
+        payload = b"\xfe\xff" + payload
+
+    assert extract_text_from_bytes(payload, "utf16.txt") == text
+
+
+def test_parser_rejects_control_character_heavy_text_without_upload_layer():
+    with pytest.raises(Exception, match="文本|编码|二进制"):
+        extract_text_from_bytes(b"contract\x01\x02\x03\x04\x05text", "control.txt")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"contract\x00text",
+        b"contract\x01text",
+        "contract\ufffdtext".encode("utf-8"),
+        "contract\u0085text".encode("utf-8"),
+    ],
+)
+def test_parser_rejects_even_one_binary_or_replacement_character(payload):
+    with pytest.raises(Exception, match="文本|编码|二进制"):
+        extract_text_from_bytes(payload, "single-control.txt")
+
+
 def test_split_clauses_recognizes_number_without_following_space():
     text = "1.付款方式\n收到发票后30日内付款。\n2.交付方式\n线上交付。"
 

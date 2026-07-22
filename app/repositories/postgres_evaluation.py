@@ -5,6 +5,8 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from app.pagination import decode_cursor, encode_cursor
+
 
 class PostgresEvaluationRepository:
     def __init__(
@@ -68,12 +70,53 @@ class PostgresEvaluationRepository:
                 self._audit(cur, audit)
                 return persisted
 
-    def list_real_samples(self) -> list[dict[str, Any]]:
+    def list_real_samples(
+        self,
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+        include_holdout: bool = True,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT payload FROM real_eval_samples"
+        params: list[Any] = []
+        if not include_holdout:
+            sql += " WHERE COALESCE(payload->>'split', 'quarantine') <> 'holdout'"
+        sql += " ORDER BY created_at ASC"
+        if limit is not None:
+            sql += " LIMIT %s OFFSET %s"
+            params.extend((max(1, min(int(limit), 200)), max(0, int(offset))))
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT payload FROM real_eval_samples ORDER BY created_at ASC")
+                cur.execute(sql, tuple(params))
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
+
+    def list_real_samples_page(
+        self,
+        *,
+        limit: int,
+        cursor: str | None = None,
+        include_holdout: bool = True,
+    ) -> dict[str, Any]:
+        page_limit = max(1, min(int(limit), 200))
+        position = decode_cursor(cursor)
+        predicates: list[str] = []
+        params: list[Any] = []
+        if not include_holdout:
+            predicates.append("COALESCE(payload->>'split', 'quarantine') <> 'holdout'")
+        if position is not None:
+            predicates.append("(created_at, sample_id) > (%s::timestamptz, %s)")
+            params.extend(position)
+        sql = "SELECT payload, created_at, sample_id FROM real_eval_samples"
+        if predicates:
+            sql += " WHERE " + " AND ".join(predicates)
+        sql += " ORDER BY created_at ASC, sample_id ASC LIMIT %s"
+        params.append(page_limit + 1)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+        return _page_from_rows(rows, page_limit)
 
     def update_real_sample(
         self, sample_id: str, updates: dict[str, Any]
@@ -202,27 +245,8 @@ class PostgresEvaluationRepository:
         payload = dict(candidate)
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO rule_candidates (
-                        candidate_id, status, created_by, payload, created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
-                    ON CONFLICT (candidate_id) DO UPDATE SET
-                        status = EXCLUDED.status,
-                        created_by = COALESCE(EXCLUDED.created_by, rule_candidates.created_by),
-                        payload = EXCLUDED.payload,
-                        updated_at = now()
-                    RETURNING payload
-                    """,
-                    (
-                        payload["candidate_id"],
-                        payload.get("status", "open"),
-                        payload.get("created_by"),
-                        _json(payload),
-                        payload["created_at"],
-                    ),
-                )
-                return _maybe_json(cur.fetchone()[0])
+                persisted, _inserted = self._insert_rule_candidate(cur, payload)
+                return persisted
 
     def create_rule_candidate_with_audit(
         self,
@@ -232,42 +256,88 @@ class PostgresEvaluationRepository:
         payload = dict(candidate)
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO rule_candidates (
-                        candidate_id, status, created_by, payload, created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
-                    ON CONFLICT (candidate_id) DO UPDATE SET
-                        status = EXCLUDED.status,
-                        created_by = COALESCE(EXCLUDED.created_by, rule_candidates.created_by),
-                        payload = EXCLUDED.payload,
-                        updated_at = now()
-                    RETURNING payload
-                    """,
-                    (
-                        payload["candidate_id"],
-                        payload.get("status", "open"),
-                        payload.get("created_by"),
-                        _json(payload),
-                        payload["created_at"],
-                    ),
-                )
-                persisted = _maybe_json(cur.fetchone()[0])
-                self._audit(cur, audit)
+                persisted, inserted = self._insert_rule_candidate(cur, payload)
+                if inserted:
+                    self._audit(cur, audit)
                 return persisted
 
-    def list_rule_candidates(self, status: str = "all") -> list[dict[str, Any]]:
+    @staticmethod
+    def _insert_rule_candidate(cur: Any, payload: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        cur.execute(
+            """
+            INSERT INTO rule_candidates (
+                candidate_id, status, created_by, payload, created_at, updated_at
+            ) VALUES (%s, %s, %s, %s::jsonb, %s, now())
+            ON CONFLICT (tenant_id, candidate_id) DO NOTHING
+            RETURNING payload
+            """,
+            (
+                payload["candidate_id"],
+                payload.get("status", "open"),
+                payload.get("created_by"),
+                _json(payload),
+                payload["created_at"],
+            ),
+        )
+        row = cur.fetchone()
+        inserted = row is not None
+        if row is None:
+            cur.execute(
+                "SELECT payload FROM rule_candidates WHERE candidate_id = %s",
+                (payload["candidate_id"],),
+            )
+            row = cur.fetchone()
+        return _maybe_json(row[0]), inserted
+
+    def list_rule_candidates(
+        self,
+        status: str = "all",
+        *,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         sql = "SELECT payload FROM rule_candidates"
         params: tuple[Any, ...] = ()
         if status != "all":
             sql += " WHERE status = %s"
             params = (status,)
         sql += " ORDER BY created_at DESC"
+        if limit is not None:
+            sql += " LIMIT %s OFFSET %s"
+            params += (max(1, min(int(limit), 200)), max(0, int(offset)))
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
+
+    def list_rule_candidates_page(
+        self,
+        status: str = "all",
+        *,
+        limit: int,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        page_limit = max(1, min(int(limit), 200))
+        position = decode_cursor(cursor)
+        predicates: list[str] = []
+        params: list[Any] = []
+        if status != "all":
+            predicates.append("status = %s")
+            params.append(status)
+        if position is not None:
+            predicates.append("(created_at, candidate_id) < (%s::timestamptz, %s)")
+            params.extend(position)
+        sql = "SELECT payload, created_at, candidate_id FROM rule_candidates"
+        if predicates:
+            sql += " WHERE " + " AND ".join(predicates)
+        sql += " ORDER BY created_at DESC, candidate_id DESC LIMIT %s"
+        params.append(page_limit + 1)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+        return _page_from_rows(rows, page_limit)
 
     def transition_rule_candidate(
         self, candidate_id: str, expected_status: str, new_status: str
@@ -377,3 +447,18 @@ def _json(value: Any) -> str:
 
 def _maybe_json(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
+
+
+def _page_from_rows(rows: list[tuple[Any, ...]], limit: int) -> dict[str, Any]:
+    has_more = len(rows) > limit
+    visible = rows[:limit]
+    next_cursor = None
+    if has_more and visible:
+        created_at = visible[-1][1]
+        created_text = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at)
+        next_cursor = encode_cursor(created_text, str(visible[-1][2]))
+    return {
+        "items": [_maybe_json(row[0]) for row in visible],
+        "next_cursor": next_cursor,
+        "has_more": has_more,
+    }

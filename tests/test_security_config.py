@@ -19,7 +19,7 @@ def test_compose_requires_database_password_and_binds_services_to_loopback():
     env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
 
     assert "POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?" in compose
-    assert '${POSTGRES_HOST_BIND:-127.0.0.1}:5432:5432' in compose
+    assert '${POSTGRES_HOST_BIND:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432' in compose
     assert (
         '${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_HOST_PORT:-18081}:18080'
         in compose
@@ -27,6 +27,7 @@ def test_compose_requires_database_password_and_binds_services_to_loopback():
     assert '${FRONTEND_HOST_BIND:-127.0.0.1}:5173:8080' in compose
     assert "BACKEND_HOST_PORT=18081" in env_example
     assert "FRONTEND_HOST_BIND=127.0.0.1" in env_example
+    assert "POSTGRES_HOST_PORT=5432" in env_example
     assert "postgresql://contract_agent:contract_agent@postgres" not in compose
 
 
@@ -39,6 +40,17 @@ def test_backend_and_frontend_images_run_as_non_root_users():
     assert "USER nginx" in frontend_dockerfile
     assert "EXPOSE 8080" in frontend_dockerfile
     assert "listen 8080;" in nginx_config
+
+
+def test_nginx_applies_login_throttling_and_security_headers():
+    nginx_config = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+
+    assert "limit_req_zone" in nginx_config
+    assert "location = /api/auth/login" in nginx_config
+    assert "X-Content-Type-Options" in nginx_config
+    assert "X-Frame-Options" in nginx_config
+    assert "Referrer-Policy" in nginx_config
+    assert "Content-Security-Policy-Report-Only" in nginx_config
 
 
 def test_compose_defaults_to_durable_worker_and_forwards_runtime_tuning():
@@ -87,16 +99,60 @@ def test_production_rejects_inline_job_execution():
         config.validate_security()
 
 
-def test_ci_runs_rule_only_real_user_workflow_with_two_generated_credentials():
+def test_ci_runs_password_authenticated_real_user_and_layout_workflows():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    playwright = (ROOT / "frontend" / "playwright.config.ts").read_text(encoding="utf-8")
+    real_user = (ROOT / "frontend" / "e2e" / "real-user-simulation.spec.ts").read_text(
+        encoding="utf-8"
+    )
+    real_layout = (ROOT / "frontend" / "e2e" / "real-layout-audit.spec.ts").read_text(
+        encoding="utf-8"
+    )
     parsed = yaml.safe_load(workflow)
 
     assert "real-user-workflow" in parsed["jobs"]
     assert "real-user-workflow:" in workflow
-    assert "USER_SIM_API_KEY" in workflow
-    assert "USER_SIM_CHECKER_API_KEY" in workflow
+    assert "APP_USERS_JSON" in workflow
+    assert "APP_SESSION_SECRET_FILE" in workflow
+    assert "USER_SIM_MAKER_PASSWORD" in workflow
+    assert "USER_SIM_CHECKER_PASSWORD" in workflow
+    assert "USER_SIM_ADMIN_PASSWORD" in workflow
+    assert "USER_SIM_API_KEY" not in workflow
+    assert "USER_SIM_CHECKER_API_KEY" not in workflow
     assert 'USER_SIM_RUN_REVIEW: "1"' in workflow
+    assert 'USER_SIM_ENABLED: "1"' in workflow
     assert "real-user-simulation.spec.ts" in workflow
+    assert "real-layout-audit.spec.ts" in workflow
+    assert "USER_SIM_ENABLED" in playwright
+    assert "realUserSpecRequested" in playwright
+    assert "test.skip" not in real_user
+    assert "test.skip" not in real_layout
+
+
+def test_worker_empty_batches_use_debug_logging():
+    worker = (ROOT / "app" / "worker.py").read_text(encoding="utf-8")
+    assert "log_method = logger.info if processed else logger.debug" in worker
+
+
+def test_development_test_dependencies_include_starlette_testclient_backend():
+    requirements = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+    assert "httpx2==2.7.0" in requirements
+
+
+def test_frontend_runtime_upload_limit_and_rule_page_errors_are_wired():
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    rules_page = (ROOT / "frontend" / "src" / "components" / "RulesModelPage.vue").read_text(
+        encoding="utf-8"
+    )
+
+    assert "MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}" in compose
+    assert "/etc/nginx/templates/default.conf.template" in dockerfile
+    assert "client_max_body_size ${MAX_UPLOAD_MB}m;" in nginx
+    assert '@click="loadMoreRuleVersionsFromUi"' in rules_page
+    assert '@load-more="loadMoreRuleCandidatesFromUi"' in rules_page
+    assert '@click="loadMoreRealSamplesFromUi"' in rules_page
 
 
 def test_production_requires_user_or_api_credential():

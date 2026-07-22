@@ -477,7 +477,7 @@ def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
     try:
         regular = client.get("/evaluation/real-samples")
         assert regular.status_code == 200, regular.text
-        assert [item["sample_id"] for item in regular.json()] == ["validation"]
+        assert [item["sample_id"] for item in regular.json()["items"]] == ["validation"]
 
         _use_actor(
             _actor(
@@ -487,7 +487,7 @@ def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
             )
         )
         curator = client.get("/evaluation/real-samples")
-        assert {item["sample_id"] for item in curator.json()} == {
+        assert {item["sample_id"] for item in curator.json()["items"]} == {
             "validation",
             "holdout",
         }
@@ -500,7 +500,7 @@ def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
             )
         )
         admin = client.get("/evaluation/real-samples")
-        assert {item["sample_id"] for item in admin.json()} == {
+        assert {item["sample_id"] for item in admin.json()["items"]} == {
             "validation",
             "holdout",
         }

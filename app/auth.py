@@ -14,6 +14,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -132,13 +133,23 @@ def actor_from_session(
 def session_secret() -> bytes:
     if not settings.app_session_secret_file:
         raise RuntimeError("APP_SESSION_SECRET_FILE is not configured")
+    return _read_session_secret(settings.app_session_secret_file)
+
+
+@lru_cache(maxsize=4)
+def _read_session_secret(secret_file: str) -> bytes:
     try:
-        value = Path(settings.app_session_secret_file).read_bytes().strip()
+        value = Path(secret_file).read_bytes().strip()
     except OSError as exc:
         raise RuntimeError("APP_SESSION_SECRET_FILE is not readable") from exc
     if len(value) < 32:
         raise RuntimeError("APP_SESSION_SECRET_FILE must contain at least 32 bytes")
     return value
+
+
+def clear_session_secret_cache() -> None:
+    """Apply an operator-controlled secret rotation without restarting the process."""
+    _read_session_secret.cache_clear()
 
 
 def _b64(value: bytes) -> str:

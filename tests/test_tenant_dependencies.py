@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -117,6 +119,33 @@ def test_tenant_agent_first_access_is_concurrency_safe() -> None:
         )
 
     assert len({id(agent) for agent in agents}) == 1
+
+
+def test_store_first_access_is_concurrency_safe(monkeypatch) -> None:
+    built: list[object] = []
+    build_lock = threading.Lock()
+
+    class Store:
+        def close(self) -> None:
+            pass
+
+    def build_store() -> Store:
+        time.sleep(0.02)
+        store = Store()
+        with build_lock:
+            built.append(store)
+        return store
+
+    dependencies.set_store_override(None)
+    dependencies.close_store()
+    monkeypatch.setattr(dependencies, "_build_store", build_store)
+
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        stores = list(executor.map(lambda _index: dependencies.get_store(), range(24)))
+
+    assert len(built) == 1
+    assert len({id(store) for store in stores}) == 1
+    dependencies.close_store()
 
 
 def test_tenant_agent_rule_revision_and_snapshot_do_not_leak() -> None:

@@ -70,6 +70,9 @@ def test_exhausted_expired_job_is_moved_to_dead_letter():
     assert exhausted is not None
     assert exhausted.status == JobStatus.DEAD_LETTER
     assert exhausted.dead_lettered_at is not None
+    audit = store.list_audit_logs(limit=10)
+    assert audit[0].action == "job.dead_letter"
+    assert audit[0].resource_id == job.job_id
 
 
 def test_inmemory_idempotent_job_creation_replays_and_rejects_conflict():

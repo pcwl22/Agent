@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -47,6 +47,7 @@ class HealthResponse(BaseModel):
     auth_enabled: bool
     persistent_store: str
     iteration_auto_promote_enabled: bool
+    max_upload_mb: int
     rule_count: int
     rules_ready: bool
 
@@ -477,6 +478,15 @@ class RuleCandidateItem(BaseModel):
     def redact_candidate_source_refs(cls, value: Any) -> list[str]:
         refs = value if isinstance(value, list) else []
         return [dlp.redact_text(str(item)) for item in refs if str(item).strip()]
+
+
+PageItem = TypeVar("PageItem")
+
+
+class CursorPage(BaseModel, Generic[PageItem]):
+    items: list[PageItem]
+    next_cursor: str | None = None
+    has_more: bool = False
 
 
 class RuleCandidateDecisionResult(BaseModel):

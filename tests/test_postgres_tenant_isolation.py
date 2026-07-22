@@ -180,6 +180,33 @@ def test_tenants_cannot_observe_each_others_reports_candidates_iterations_or_aud
     assert audit_a not in audits_seen_by_b
 
 
+def test_rule_candidate_ids_are_tenant_local(tenant_stores):
+    tenant_a, tenant_b = tenant_stores
+    candidate_id = f"cand-shared-{uuid.uuid4().hex[:12]}"
+
+    try:
+        created_a = tenant_a.create_rule_candidate(_candidate(candidate_id, "tenant-a"))
+        created_b = tenant_b.create_rule_candidate(_candidate(candidate_id, "tenant-b"))
+
+        assert created_a["candidate_id"] == candidate_id
+        assert created_a["rule_id"] == "R-tenant-a"
+        assert created_b["candidate_id"] == candidate_id
+        assert created_b["rule_id"] == "R-tenant-b"
+        assert {
+            item["rule_id"]
+            for item in tenant_a.list_rule_candidates("all")
+            if item["candidate_id"] == candidate_id
+        } == {"R-tenant-a"}
+        assert {
+            item["rule_id"]
+            for item in tenant_b.list_rule_candidates("all")
+            if item["candidate_id"] == candidate_id
+        } == {"R-tenant-b"}
+    finally:
+        tenant_a.delete_rule_candidate(candidate_id)
+        tenant_b.delete_rule_candidate(candidate_id)
+
+
 def test_reused_connection_rebinds_transaction_local_tenant_context(tenant_stores):
     tenant_a, tenant_b = tenant_stores
 

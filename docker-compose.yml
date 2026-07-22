@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: contract_agent
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      - "${POSTGRES_HOST_BIND:-127.0.0.1}:5432:5432"
+      - "${POSTGRES_HOST_BIND:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - contract_agent_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,6 +18,7 @@ services:
       retries: 10
 
   backend:
+    image: ${BACKEND_IMAGE:-contract-agent-backend}
     build:
       context: .
       dockerfile: Dockerfile
@@ -36,6 +37,9 @@ services:
       APP_USERS_JSON: ${APP_USERS_JSON:-[]}
       APP_SESSION_SECRET_FILE: ${COMPOSE_APP_SESSION_SECRET_FILE:-/run/secrets/contract-agent/session-secret.txt}
       APP_SESSION_TTL_SECONDS: ${APP_SESSION_TTL_SECONDS:-28800}
+      LOGIN_RATE_LIMIT_FAILURES: ${LOGIN_RATE_LIMIT_FAILURES:-8}
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:-60}
+      LOGIN_RATE_LIMIT_BLOCK_SECONDS: ${LOGIN_RATE_LIMIT_BLOCK_SECONDS:-60}
       POSTGRES_DB: contract_agent
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
@@ -46,6 +50,7 @@ services:
       DATABASE_POOL_TIMEOUT: ${DATABASE_POOL_TIMEOUT:-10}
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,testserver}
+      TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12,127.0.0.1/32,::1/128}
       REPORT_STORE_DIR: /app/data/reports
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
@@ -92,6 +97,7 @@ services:
       retries: 12
 
   migrate:
+    image: ${BACKEND_IMAGE:-contract-agent-backend}
     build:
       context: .
       dockerfile: Dockerfile
@@ -113,6 +119,7 @@ services:
       - python -m alembic upgrade head && python -m scripts.runtime_database provision
 
   volume-init:
+    image: ${BACKEND_IMAGE:-contract-agent-backend}
     build:
       context: .
       dockerfile: Dockerfile
@@ -124,6 +131,7 @@ services:
 
   worker:
     restart: unless-stopped
+    image: ${BACKEND_IMAGE:-contract-agent-backend}
     build:
       context: .
       dockerfile: Dockerfile
@@ -141,6 +149,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     restart: unless-stopped
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
     ports:
       - "${FRONTEND_HOST_BIND:-127.0.0.1}:5173:8080"
     depends_on:

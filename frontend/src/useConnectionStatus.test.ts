@@ -20,6 +20,7 @@ const healthy = (store: string): HealthResponse => ({
   auth_enabled: false,
   persistent_store: store,
   iteration_auto_promote_enabled: false,
+  max_upload_mb: 10,
   rule_count: 40,
   rules_ready: true,
 });

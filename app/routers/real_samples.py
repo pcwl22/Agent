@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import evaluation
 from app.api_helpers import audit, audit_record
@@ -16,9 +16,11 @@ from app.routers.evaluation_support import (
     apply_real_sample_update,
     eligible_verified_real_samples,
     load_real_samples,
+    load_real_samples_page,
     manual_sample_provenance,
 )
 from app.schemas import (
+    CursorPage,
     EvaluationSummary,
     RealSampleCreate,
     RealSampleItem,
@@ -358,18 +360,31 @@ def delete_real_sample(
 
 @router.get(
     "/evaluation/real-samples",
-    response_model=list[RealSampleItem],
+    response_model=CursorPage[RealSampleItem],
     dependencies=[Depends(require_scopes("evaluation:read"))],
 )
 def list_real_samples(
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None),
     actor_context: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
-) -> list[RealSampleItem]:
+) -> CursorPage[RealSampleItem]:
     """列出已登记的真实合同脱敏样本。"""
-    items = [RealSampleItem.model_validate(item) for item in load_real_samples(store)]
-    if actor_context.roles.isdisjoint({"evaluation_curator", "system_admin"}):
-        items = [item for item in items if item.split != "holdout"]
-    return items
+    include_holdout = not actor_context.roles.isdisjoint({"evaluation_curator", "system_admin"})
+    try:
+        page = load_real_samples_page(
+            store,
+            limit=limit,
+            cursor=cursor,
+            include_holdout=include_holdout,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CursorPage[RealSampleItem](
+        items=[RealSampleItem.model_validate(item) for item in page["items"]],
+        next_cursor=page["next_cursor"],
+        has_more=page["has_more"],
+    )
 
 
 @router.get(

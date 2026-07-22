@@ -27,6 +27,7 @@ from app.services.exceptions import TenantNotProvisionedError
 _store_singleton = None
 _agent_singleton: Optional[ContractReviewAgent] = None
 _tenant_agent_singletons: OrderedDict[str, ContractReviewAgent] = OrderedDict()
+_store_lock = RLock()
 _agent_cache_lock = RLock()
 
 # 测试覆盖(非 None 时优先返回,覆盖生产单例)
@@ -53,12 +54,13 @@ def _build_store():
 
 
 def get_store():
-    if _store_override is not None:
-        return _store_override
     global _store_singleton
-    if _store_singleton is None:
-        _store_singleton = _build_store()
-    return _store_singleton
+    with _store_lock:
+        if _store_override is not None:
+            return _store_override
+        if _store_singleton is None:
+            _store_singleton = _build_store()
+        return _store_singleton
 
 
 def get_tenant_store(
@@ -85,8 +87,9 @@ def get_tenant_store(
 
 def close_store() -> None:
     global _store_singleton
-    store = _store_singleton
-    _store_singleton = None
+    with _store_lock:
+        store = _store_singleton
+        _store_singleton = None
     try:
         if store is not None and hasattr(store, "close"):
             store.close()
@@ -161,7 +164,8 @@ def _clear_agent_cache() -> None:
 # --------------------------------------------------------------------------- #
 def set_store_override(store) -> None:
     global _store_override
-    _store_override = store
+    with _store_lock:
+        _store_override = store
 
 
 def set_agent_override(agent: Optional[ContractReviewAgent]) -> None:
@@ -173,7 +177,8 @@ def set_agent_override(agent: Optional[ContractReviewAgent]) -> None:
 
 def reset_overrides() -> None:
     global _store_override, _agent_override
-    _store_override = None
+    with _store_lock:
+        _store_override = None
     with _agent_cache_lock:
         _agent_override = None
         _clear_agent_cache()

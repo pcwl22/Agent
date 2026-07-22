@@ -8,10 +8,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from app.api_helpers import audit, audit_record
 from app.contract_taxonomy import infer_contract_type
 from app.logger import get_logger
 from app.models import Finding, PipelineStatus, ReviewReport, RiskLevel, SourceType
 from app.rule_engine import RuleEngine
+from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
 
@@ -46,6 +48,7 @@ def create_canary_deployment(
     max_latency_increase_ms: float,
     actor: str,
     store: Any,
+    audit_actor: Any | None = None,
 ) -> dict[str, Any]:
     _require_store(store, "create_canary_deployment")
     run = store.get_iteration_run(iteration_id)
@@ -68,13 +71,6 @@ def create_canary_deployment(
         raise CanaryError("Canary 回归率阈值必须在 0 到 1 之间")
     if float(max_latency_increase_ms) < 0:
         raise CanaryError("Canary latency 阈值不能为负数")
-    for existing in store.list_canary_deployments(limit=500):
-        if (
-            str(existing.get("iteration_id")) == iteration_id
-            and str(existing.get("status")) in {"observing", "ready"}
-        ):
-            raise CanaryError("该迭代已有活动 Canary")
-
     now = datetime.now(timezone.utc).isoformat()
     deployment = {
         "deployment_id": f"dep-canary-{uuid.uuid4().hex[:12]}",
@@ -95,16 +91,40 @@ def create_canary_deployment(
         "created_at": now,
         "updated_at": now,
     }
-    created = store.create_canary_deployment(deployment)
-    store.add_iteration_event(
-        iteration_id,
-        "iteration.canary.created",
+    event_type = "iteration.canary.created"
+    event_detail = {
+        "deployment_id": deployment["deployment_id"],
+        "traffic_percent": deployment["traffic_percent"],
+        "created_by": actor,
+    }
+    audit_entry = audit_record(
+        "canary.create",
+        "deployment",
+        deployment["deployment_id"],
         {
-            "deployment_id": created["deployment_id"],
-            "traffic_percent": created["traffic_percent"],
-            "created_by": actor,
+            "iteration_id": iteration_id,
+            "traffic_percent": deployment["traffic_percent"],
+            "min_observations": deployment["min_observations"],
         },
+        actor=audit_actor,
     )
+    atomic_create = getattr(store, "create_canary_deployment_with_event_and_audit", None)
+    try:
+        if callable(atomic_create):
+            created = atomic_create(deployment, event_type, event_detail, audit_entry)
+        else:
+            created = store.create_canary_deployment(deployment)
+    except ConflictError as exc:
+        raise CanaryError(str(exc)) from exc
+    if not callable(atomic_create):
+        store.add_iteration_event(iteration_id, event_type, event_detail)
+        audit(
+            audit_entry["action"],
+            audit_entry["resource_type"],
+            audit_entry["resource_id"],
+            audit_entry["detail"],
+            store=store,
+        )
     return created
 
 

@@ -211,6 +211,12 @@ class JsonReportStore:
                 ):
                     _mark_job_dead_letter(job, now)
                     self.save_job(job)
+                    self.add_audit(
+                        "job.dead_letter",
+                        "review_job",
+                        job.job_id,
+                        {"reason": "retry_exhausted", "attempts": job.attempts},
+                    )
                     changed += 1
             return changed
 
@@ -435,6 +441,12 @@ class InMemoryStore:
                     item = stored.model_copy(deep=True)
                     _mark_job_dead_letter(item, now)
                     self._jobs[job_id] = item
+                    self.add_audit(
+                        "job.dead_letter",
+                        "review_job",
+                        item.job_id,
+                        {"reason": "retry_exhausted", "attempts": item.attempts},
+                    )
                     changed += 1
             return changed
 
