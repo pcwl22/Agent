@@ -98,6 +98,7 @@ jobs:
       DEEPSEEK_API_KEY: ""
       USER_SIM_API_BASE: http://127.0.0.1:18083
       USER_SIM_FRONTEND_URL: http://127.0.0.1:4173
+      VITE_BACKEND_PROXY_TARGET: http://127.0.0.1:18083
       USER_SIM_ENABLED: "1"
       USER_SIM_RUN_REVIEW: "1"
     steps:
