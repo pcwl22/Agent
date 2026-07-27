@@ -45,6 +45,55 @@ def test_readiness_checks_union_of_authenticated_and_worker_tenants(monkeypatch)
     assert _readiness_tenant_ids() == ["default", "tenant-a", "tenant-worker"]
 
 
+def test_readiness_cache_avoids_rechecking_within_ttl(monkeypatch, inmemory_store):
+    from app.routers import system
+
+    monkeypatch.setattr(settings, "readiness_cache_seconds", 60)
+    system._readiness_cache.clear()
+    calls = {"count": 0}
+
+    def build(root_store, tenant_ids):
+        calls["count"] += 1
+        return system.ReadinessResponse(
+            status="ok",
+            llm_enabled=False,
+            auth_enabled=False,
+            persistent_store="memory",
+            iteration_auto_promote_enabled=False,
+            max_upload_mb=10,
+            rule_count=1,
+            rules_ready=True,
+            checked_tenants=len(tenant_ids),
+            ready_tenants=len(tenant_ids),
+        )
+
+    monkeypatch.setattr(system, "_build_readiness", build)
+    assert system._cached_readiness(inmemory_store).status == "ok"
+    assert system._cached_readiness(inmemory_store).status == "ok"
+    assert calls["count"] == 1
+
+
+def test_readiness_exposes_dependency_checks_and_rejects_critical_disk(monkeypatch, inmemory_store):
+    from collections import namedtuple
+    import shutil
+
+    from app.routers import system
+
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(shutil, "disk_usage", lambda _path: usage(10**9, 9 * 10**8, 50 * 1024**2))
+    monkeypatch.setattr(settings, "database_url", "")
+    monkeypatch.setattr(settings, "deepseek_api_key", "")
+
+    result = system._build_readiness(inmemory_store, ("default",))
+
+    assert result.status == "degraded"
+    assert result.checks == {
+        "database": "local_json_mode",
+        "llm_provider": "disabled",
+        "disk_space": "critical",
+    }
+
+
 def test_health_and_security_report_hashed_multi_credential_auth(monkeypatch, inmemory_store):
     from app.routers.system import security_policy
 

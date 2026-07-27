@@ -59,6 +59,7 @@ class LivenessResponse(BaseModel):
 class ReadinessResponse(HealthResponse):
     checked_tenants: int
     ready_tenants: int
+    checks: dict[str, str] = Field(default_factory=dict)
 
 
 class ReportListItem(BaseModel):

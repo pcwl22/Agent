@@ -154,6 +154,8 @@ PostgreSQL 中用户触发的任务创建、死信重试和死信删除必须与
 
 ## S7 生产边界与长期运行加固
 
+- PostgreSQL 部署的登录失败预算必须存储在全局 `login_rate_limits` 表中，并通过行锁保证跨实例累加原子性；达到阈值后所有 API 副本必须观察到同一阻断状态，成功认证后清除该键预算。
+
 状态：已完成。
 
 新增不变量：
@@ -187,7 +189,7 @@ Nginx 增加基础安全头；`20260717_0011` 在数据库函数内部增加终�
 1. PostgreSQL 中报告创建、异步任务完成、反馈转真实样本、候选创建和候选驳回必须与审计事件共用一个事务；审计失败时业务写入回滚。
 2. 所有结构切分策略最终生成的单个 `Clause` 不得超过 1500 字；无标点单句同样执行硬切分，字符偏移仍须映射到原文。
 3. `/health/ready` 检查认证凭证租户与 `WORKER_TENANT_IDS` 的并集。
-4. 归档和控制平面列表参数必须有上下界；报告归档通过 `limit/offset` 分页，前端显式加载更多。
+4. 归档和控制平面列表参数必须有上下界；报告归档通过 `(created_at, report_id)` 不透明游标分页，前端显式加载更多。
 5. 前端规则板块只有加载成功后才能写入已加载集合；失败后再次进入必须重试，并发进入复用同一个 Promise。
 6. 第三方 PDF/DOCX 解析异常统一包装为 `ContractParseError`，同步接口返回 HTTP 400，异步任务视为不可重试输入。
 7. `JsonReportStore` 仅限开发和测试；生产配置缺少 `DATABASE_URL` 时拒绝启动。
@@ -197,7 +199,7 @@ Nginx 增加基础安全头；`20260717_0011` 在数据库函数内部增加终�
 ## 最终交付验证结果
 
 ```powershell
-$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:5432/contract_agent"
+$env:TEST_DATABASE_URL="postgresql://contract_agent:contract_agent@127.0.0.1:55432/contract_agent_test"
 python -m pytest -q
 python -m compileall app eval
 npm.cmd run test --prefix frontend -- --run
@@ -223,3 +225,18 @@ git diff --check
 实现结果：Alembic `20260720_0012` 将 `rule_candidates` 主键改为 `(tenant_id, candidate_id)`；自治循环过滤终态候选并保留 newest-first 查询的第一条运行；三个治理列表完成后端键集查询与前端稳定 ID 去重；解析器拒绝任何二进制控制字符。
 
 回归证据：隔离 PostgreSQL 全量 `633 passed`；前端 Vitest `86 passed`；TypeScript/Vite 生产构建通过；CI Ruff 规则通过；`git diff --check` 通过。
+
+## S9 可观测性、恢复与供应链闭环
+
+实现状态：已完成代码与公开质量门禁；私有完整标签 holdout 仍由发布环境提供。
+
+新增不变量：
+
+1. `/metrics` 不得使用开发匿名身份；调用者必须具有 `metrics:read` scope，前端代理不得转发该路径。
+2. Worker Metrics 只监听 Compose 私网端口，不映射宿主；每轮刷新 queued/running/dead-letter 深度，并记录任务耗时与重试。
+3. PostgreSQL 指标区分事务上下文耗时和连接池 active/idle/timeout，不能把事务耗时命名为单条 query 耗时。
+4. 恢复演练必须验证备份 SHA-256 和 Alembic schema revision；任一不一致都不得输出成功。
+5. runtime、开发/CI 和性能依赖必须分别使用带 SHA-256 hashes 的锁文件；Docker 和 CI 使用 `--require-hashes`，pip 版本固定。
+6. release/production 继续要求私有 complete holdout 并 fail closed；公开 synthetic、partial 和 unlabeled smoke 不得替代人工完整标注。
+
+TDD 证据：Metrics 安全测试先复现匿名 200 和 Nginx 未隔离，修复后 3 项通过；恢复测试先因缺少 revision 比较失败，修复后供应链 6 项通过；运行时指标测试初始 6 项失败，接线后全部通过。最终隔离 PostgreSQL 全量 `681 passed`，前端 Vitest `91 passed`，Playwright `17 passed`，离线评估 `70/70`、smoke `250/250`，backend/worker/frontend 镜像构建及 Compose 健康检查通过。

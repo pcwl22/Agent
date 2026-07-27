@@ -116,6 +116,13 @@ class JsonReportStore:
     def _jobs_dir(self) -> Path:
         return self.root / "jobs"
 
+    def _payload_cleanup_dir(self) -> Path:
+        return self.root / "job_payload_cleanups"
+
+    def _payload_cleanup_path(self, cleanup_id: str) -> Path:
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", cleanup_id).strip("._") or "cleanup"
+        return self._payload_cleanup_dir() / f"{safe}.json"
+
     def _job_path(self, job_id: str) -> Path:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", job_id).strip("._") or "job"
         return self._jobs_dir() / f"{safe}.json"
@@ -148,6 +155,8 @@ class JsonReportStore:
             job = self.get_job(job_id)
             if job is None or job.status != JobStatus.DEAD_LETTER:
                 return False
+            if job.payload_path:
+                self.enqueue_job_payload_cleanup(job_id, job.payload_path, job.report_id)
             self._job_path(job_id).unlink(missing_ok=True)
             return True
 
@@ -159,6 +168,10 @@ class JsonReportStore:
                 if (job.dead_lettered_at or job.updated_at) < before
             ]
             for job in expired:
+                if job.payload_path:
+                    self.enqueue_job_payload_cleanup(
+                        job.job_id, job.payload_path, job.report_id
+                    )
                 self._job_path(job.job_id).unlink(missing_ok=True)
             return [(job.job_id, job.payload_path) for job in expired]
 
@@ -176,6 +189,120 @@ class JsonReportStore:
                 if status is None or job.status.value == status:
                     jobs.append(job)
             return sorted(jobs, key=lambda item: item.created_at)
+
+    def count_jobs_by_status(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for job in self.list_jobs():
+            counts[job.status.value] = counts.get(job.status.value, 0) + 1
+        return counts
+
+    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+        """Return completed job payloads that still need filesystem cleanup."""
+        with self._job_lock:
+            return [
+                (job.job_id, job.payload_path)
+                for job in self.list_jobs()
+                if job.status in {JobStatus.SUCCEEDED, JobStatus.FAILED}
+                and job.payload_path
+            ][: max(0, int(limit))]
+
+    def mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
+        with self._job_lock:
+            job = self.get_job(job_id)
+            if (
+                job is None
+                or job.status not in {JobStatus.SUCCEEDED, JobStatus.FAILED}
+                or job.payload_path != payload_path
+            ):
+                return False
+            job.payload_path = None
+            self.save_job(job)
+            return True
+
+    def enqueue_job_payload_cleanup(
+        self,
+        cleanup_id: str,
+        payload_path: str,
+        report_id: str | None = None,
+    ) -> None:
+        with self._job_lock:
+            directory = self._payload_cleanup_dir()
+            directory.mkdir(parents=True, exist_ok=True)
+            _write_json_atomic(
+                self._payload_cleanup_path(cleanup_id),
+                {
+                    "cleanup_id": cleanup_id,
+                    "payload_path": payload_path,
+                    "report_id": report_id,
+                    "attempts": 0,
+                    "next_attempt_at": datetime.now(timezone.utc).isoformat(),
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+
+    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+        now = datetime.now(timezone.utc)
+        with self._job_lock:
+            directory = self._payload_cleanup_dir()
+            if not directory.exists():
+                return []
+            records: list[dict] = []
+            for path in directory.glob("*.json"):
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                    due = datetime.fromisoformat(record["next_attempt_at"])
+                    if due <= now:
+                        records.append(record)
+                except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+                    logger.exception("跳过损坏载荷清理记录: %s", path)
+            records.sort(key=lambda item: (item.get("next_attempt_at", ""), item.get("created_at", "")))
+            return [
+                (str(item["cleanup_id"]), str(item["payload_path"]))
+                for item in records[: max(0, int(limit))]
+            ]
+
+    def complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
+        with self._job_lock:
+            path = self._payload_cleanup_path(cleanup_id)
+            existed = path.exists()
+            path.unlink(missing_ok=True)
+            return existed
+
+    def complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
+        removed = 0
+        with self._job_lock:
+            directory = self._payload_cleanup_dir()
+            if not directory.exists():
+                return 0
+            for path in directory.glob("*.json"):
+                try:
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if str(record.get("payload_path") or "") == payload_path:
+                    path.unlink(missing_ok=True)
+                    removed += 1
+        return removed
+
+    def fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
+        with self._job_lock:
+            path = self._payload_cleanup_path(cleanup_id)
+            if not path.exists():
+                return False
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                logger.exception("载荷清理记录读取失败: %s", path)
+                return False
+            attempts = int(record.get("attempts", 0)) + 1
+            delay = min(3600, 5 * (2 ** min(attempts - 1, 9)))
+            record["attempts"] = attempts
+            record["last_error"] = str(error)[:500]
+            record["next_attempt_at"] = (
+                datetime.now(timezone.utc) + timedelta(seconds=delay)
+            ).isoformat()
+            _write_json_atomic(path, record)
+            return True
 
     def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
         with self._job_lock:
@@ -288,6 +415,10 @@ class JsonReportStore:
             except Exception:  # noqa: BLE001
                 continue
             if job.report_id == report_id:
+                if job.payload_path:
+                    self.enqueue_job_payload_cleanup(
+                        job.job_id, job.payload_path, report_id
+                    )
                 path.unlink(missing_ok=True)
                 removed += 1
         return removed
@@ -309,6 +440,9 @@ class JsonReportStore:
                 resource_type=resource_type,
                 resource_id=resource_id,
                 detail=detail or {},
+                request_id=(detail or {}).get("request_id"),
+                request_method=(detail or {}).get("request_method"),
+                request_path=(detail or {}).get("request_path"),
                 created_at=created_at,
             )
             with path.open("a", encoding="utf-8") as f:
@@ -344,6 +478,7 @@ class InMemoryStore:
     def __init__(self) -> None:
         self._reports: dict[str, ReviewReport] = {}
         self._jobs: dict[str, ReviewJob] = {}
+        self._payload_cleanups: dict[str, dict[str, object]] = {}
         self._audit: list[AuditLogEntry] = []
         self._audit_seq = 0
         self._job_idempotency: dict[str, tuple[str, str]] = {}
@@ -388,6 +523,14 @@ class InMemoryStore:
             job = self._jobs.get(job_id)
             if job is None or job.status != JobStatus.DEAD_LETTER:
                 return False
+            if job.payload_path:
+                self._payload_cleanups[job_id] = {
+                    "cleanup_id": job_id,
+                    "payload_path": job.payload_path,
+                    "report_id": job.report_id,
+                    "attempts": 0,
+                    "next_attempt_at": datetime.now(timezone.utc),
+                }
             del self._jobs[job_id]
             return True
 
@@ -400,6 +543,14 @@ class InMemoryStore:
                 and (job.dead_lettered_at or job.updated_at) < before
             ]
             for job in expired:
+                if job.payload_path:
+                    self._payload_cleanups[job.job_id] = {
+                        "cleanup_id": job.job_id,
+                        "payload_path": job.payload_path,
+                        "report_id": job.report_id,
+                        "attempts": 0,
+                        "next_attempt_at": datetime.now(timezone.utc),
+                    }
                 self._jobs.pop(job.job_id, None)
             return [(job.job_id, job.payload_path) for job in expired]
 
@@ -514,10 +665,104 @@ class InMemoryStore:
             jobs = [job for job in jobs if job.status.value == status]
         return sorted(jobs, key=lambda item: item.created_at)
 
+    def count_jobs_by_status(self) -> dict[str, int]:
+        with self._lock:
+            counts: dict[str, int] = {}
+            for job in self._jobs.values():
+                counts[job.status.value] = counts.get(job.status.value, 0) + 1
+            return counts
+
+    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+        with self._lock:
+            return [
+                (job.job_id, job.payload_path)
+                for job in self._jobs.values()
+                if job.status in {JobStatus.SUCCEEDED, JobStatus.FAILED}
+                and job.payload_path
+            ][: max(0, int(limit))]
+
+    def mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if (
+                job is None
+                or job.status not in {JobStatus.SUCCEEDED, JobStatus.FAILED}
+                or job.payload_path != payload_path
+            ):
+                return False
+            job.payload_path = None
+            return True
+
+    def enqueue_job_payload_cleanup(
+        self,
+        cleanup_id: str,
+        payload_path: str,
+        report_id: str | None = None,
+    ) -> None:
+        with self._lock:
+            self._payload_cleanups[cleanup_id] = {
+                "cleanup_id": cleanup_id,
+                "payload_path": payload_path,
+                "report_id": report_id,
+                "attempts": 0,
+                "next_attempt_at": datetime.now(timezone.utc),
+            }
+
+    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+        now = datetime.now(timezone.utc)
+        with self._lock:
+            records = [
+                item
+                for item in self._payload_cleanups.values()
+                if item["next_attempt_at"] <= now
+            ]
+            records.sort(key=lambda item: item["next_attempt_at"])
+            return [
+                (str(item["cleanup_id"]), str(item["payload_path"]))
+                for item in records[: max(0, int(limit))]
+            ]
+
+    def complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
+        with self._lock:
+            return self._payload_cleanups.pop(cleanup_id, None) is not None
+
+    def complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
+        with self._lock:
+            ids = [
+                cleanup_id
+                for cleanup_id, item in self._payload_cleanups.items()
+                if item["payload_path"] == payload_path
+            ]
+            for cleanup_id in ids:
+                self._payload_cleanups.pop(cleanup_id, None)
+            return len(ids)
+
+    def fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
+        with self._lock:
+            item = self._payload_cleanups.get(cleanup_id)
+            if item is None:
+                return False
+            attempts = int(item["attempts"]) + 1
+            item["attempts"] = attempts
+            item["last_error"] = str(error)[:500]
+            item["next_attempt_at"] = datetime.now(timezone.utc) + timedelta(
+                seconds=min(3600, 5 * (2 ** min(attempts - 1, 9)))
+            )
+            return True
+
     def delete_jobs_for_report(self, report_id: str) -> int:
         with self._lock:
             ids = [jid for jid, job in self._jobs.items() if job.report_id == report_id]
             for jid in ids:
+                job = self._jobs[jid]
+                if job.payload_path:
+                    self._payload_cleanups[jid] = {
+                        "cleanup_id": jid,
+                        "payload_path": job.payload_path,
+                        "report_id": report_id,
+                        "attempts": 0,
+                        "next_attempt_at": datetime.now(timezone.utc),
+                    }
                 self._jobs.pop(jid, None)
             return len(ids)
 
@@ -533,6 +778,9 @@ class InMemoryStore:
                 resource_type=resource_type,
                 resource_id=resource_id,
                 detail=detail or {},
+                request_id=(detail or {}).get("request_id"),
+                request_method=(detail or {}).get("request_method"),
+                request_path=(detail or {}).get("request_path"),
                 created_at=datetime.now(timezone.utc),
             )
             self._audit.append(entry)

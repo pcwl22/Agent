@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 import hashlib
 from pathlib import Path
@@ -25,6 +26,7 @@ from app.auth import ActorContext, require_api_key, require_scopes
 from app.config import settings
 from app.dependencies import get_agent, get_store, get_tenant_agent, get_tenant_store
 from app.logger import get_logger
+from app.metrics import job_processing_duration_seconds, job_queue_size, job_retries_total
 from app.models import JobStatus, ReviewJob, ReviewPerspective
 from app.postgres_store import AuditWriteError
 from app.upload_utils import delete_job_payload, read_contract_upload, read_job_payload, save_job_payload
@@ -264,7 +266,11 @@ def delete_dead_letter_review_job(
     if not deleted:
         raise HTTPException(status_code=409, detail="任务状态已被其他操作更新")
     api_state.JOBS.pop(job_id, None)
-    _delete_job_payload_safely(job.payload_path)
+    _delete_job_payload_safely(
+        job.payload_path,
+        store=store,
+        cleanup_id=job.job_id,
+    )
     if not callable(atomic_delete):
         audit(
             "job.deleted",
@@ -356,6 +362,8 @@ def run_review_job(
     if job is None:
         logger.info("异步审查任务不存在或已被其他 worker 领取: %s", job_id)
         return
+    started_at = time.perf_counter()
+    tenant_id = getattr(store, "tenant_id", "default")
     worker_id = job.lease_owner or _WORKER_ID
     _cache_job(job)
     job.status = JobStatus.RUNNING
@@ -454,7 +462,11 @@ def run_review_job(
         if not lease_guarded:
             save_job(job, store=store)
         _cache_job(job)
-        _delete_job_payload_safely(job.payload_path)
+        _delete_job_payload_safely(
+            job.payload_path,
+            store=store,
+            job_id=job.job_id,
+        )
         if not callable(atomic_completion):
             audit(
                 "job.succeeded",
@@ -501,50 +513,95 @@ def run_review_job(
         job.lease_expires_at = None
         job.heartbeat_at = now
         job.updated_at = now
+        action = {
+            JobStatus.QUEUED: "job.retry_scheduled",
+            JobStatus.DEAD_LETTER: "job.dead_letter",
+            JobStatus.FAILED: "job.failed",
+        }[job.status]
+        audit_detail = {
+            "error": job.error,
+            "error_code": job.last_error_code,
+            "attempts": job.attempts,
+            "max_attempts": job.max_attempts,
+            "next_run_at": job.next_run_at.isoformat() if job.next_run_at else None,
+        }
+        audit_committed = False
         try:
-            updated = store.update_job_if_owner(job, worker_id) if lease_guarded else True
+            atomic_update = getattr(store, "update_job_if_owner_with_audit", None)
+            if lease_guarded and callable(atomic_update):
+                updated = atomic_update(
+                    job,
+                    worker_id,
+                    audit_record(action, "job", job.job_id, audit_detail),
+                )
+                audit_committed = bool(updated)
+            else:
+                updated = store.update_job_if_owner(job, worker_id) if lease_guarded else True
         except Exception:  # noqa: BLE001
             logger.exception("任务失败状态写入失败: %s", job_id)
             updated = False
         if updated:
+            if job.status == JobStatus.QUEUED:
+                job_retries_total.labels(tenant_id=tenant_id).inc()
             if not lease_guarded:
                 save_job(job, store=store)
             _cache_job(job)
             if job.status == JobStatus.FAILED:
-                _delete_job_payload_safely(job.payload_path)
+                _delete_job_payload_safely(
+                    job.payload_path,
+                    store=store,
+                    job_id=job.job_id,
+                )
             if job.status == JobStatus.QUEUED and settings.job_run_inline:
                 _schedule_inline_retry(job, store, agent)
-            action = {
-                JobStatus.QUEUED: "job.retry_scheduled",
-                JobStatus.DEAD_LETTER: "job.dead_letter",
-                JobStatus.FAILED: "job.failed",
-            }[job.status]
-            audit(
-                action,
-                "job",
-                job.job_id,
-                {
-                    "error": job.error,
-                    "error_code": job.last_error_code,
-                    "attempts": job.attempts,
-                    "max_attempts": job.max_attempts,
-                    "next_run_at": job.next_run_at.isoformat() if job.next_run_at else None,
-                },
-                store=store,
-            )
+            if not audit_committed:
+                audit(action, "job", job.job_id, audit_detail, store=store)
         else:
             logger.warning("任务所有权已转移，拒绝旧 worker 失败写入: %s", job_id)
             api_state.JOBS.pop(job_id, None)
     finally:
         if heartbeat is not None:
             heartbeat.stop()
+        job_processing_duration_seconds.labels(
+            tenant_id=tenant_id,
+            status=job.status.value,
+        ).observe(time.perf_counter() - started_at)
 
 
-def _delete_job_payload_safely(path: str | None) -> None:
+def _delete_job_payload_safely(
+    path: str | None,
+    *,
+    store: Any | None = None,
+    job_id: str | None = None,
+    cleanup_id: str | None = None,
+) -> bool:
     try:
         delete_job_payload(path)
     except Exception:  # noqa: BLE001
         logger.exception("任务载荷清理失败: %s", path)
+        if store is not None and cleanup_id:
+            fail = getattr(store, "fail_job_payload_cleanup", None)
+            if callable(fail):
+                try:
+                    fail(cleanup_id, "filesystem unlink failed")
+                except Exception:  # noqa: BLE001
+                    logger.exception("任务载荷清理失败状态写入失败: %s", cleanup_id)
+        return False
+    if store is not None and path and job_id:
+        mark_cleaned = getattr(store, "mark_terminal_job_payload_cleaned", None)
+        if callable(mark_cleaned):
+            try:
+                mark_cleaned(job_id, path)
+            except Exception:  # noqa: BLE001
+                logger.exception("任务载荷清理标记失败: job=%s path=%s", job_id, path)
+    if store is not None and cleanup_id:
+        complete = getattr(store, "complete_job_payload_cleanup", None)
+        if callable(complete):
+            try:
+                complete(cleanup_id)
+            except Exception:  # noqa: BLE001
+                logger.exception("任务载荷清理队列确认失败: %s", cleanup_id)
+    return True
 
 
 def _schedule_inline_retry(job: ReviewJob, store: Any, agent: Any) -> None:
@@ -611,6 +668,7 @@ def run_queued_jobs_once(
     store = store or get_store()
     agent = agent or get_agent()
     limit = max(0, limit)
+    _reconcile_terminal_job_payloads(store)
     _purge_expired_dead_letters(store)
     if hasattr(store, "sweep_exhausted_jobs"):
         store.sweep_exhausted_jobs()
@@ -632,6 +690,7 @@ def run_queued_jobs_once(
                 job,
             )
             processed += 1
+        _refresh_job_queue_metrics(store)
         return processed
     else:
         candidates = list_jobs(status=JobStatus.QUEUED.value, store=store)[:limit]
@@ -646,7 +705,64 @@ def run_queued_jobs_once(
             agent,
             job if hasattr(store, "claim_jobs") else None,
         )
+    _refresh_job_queue_metrics(store)
     return len(candidates)
+
+
+def _refresh_job_queue_metrics(store: Any) -> None:
+    counter = getattr(store, "count_jobs_by_status", None)
+    if callable(counter):
+        counts = counter()
+    else:
+        counts: dict[str, int] = {}
+        for job in list_jobs(store=store):
+            counts[job.status.value] = counts.get(job.status.value, 0) + 1
+    tenant_id = getattr(store, "tenant_id", "default")
+    for status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.DEAD_LETTER):
+        job_queue_size.labels(tenant_id=tenant_id, status=status.value).set(
+            counts.get(status.value, 0)
+        )
+
+
+def _reconcile_terminal_job_payloads(store: Any, *, limit: int = 100) -> int:
+    """Retry cleanup for terminal job payloads left by a prior filesystem error."""
+    cleaned = 0
+    list_cleanups = getattr(store, "list_job_payload_cleanups", None)
+    if callable(list_cleanups):
+        try:
+            queued_rows = list_cleanups(limit)
+        except Exception:  # noqa: BLE001
+            logger.exception("任务载荷清理队列扫描失败")
+            queued_rows = []
+        for cleanup_id, payload_path in queued_rows:
+            if _delete_job_payload_safely(
+                payload_path,
+                store=store,
+                cleanup_id=cleanup_id,
+            ):
+                cleaned += 1
+
+    remaining = max(0, int(limit) - len(queued_rows) if callable(list_cleanups) else int(limit))
+    if remaining == 0:
+        return cleaned
+    list_payloads = getattr(store, "list_terminal_job_payloads", None)
+    if not callable(list_payloads):
+        return cleaned
+    try:
+        rows = list_payloads(remaining)
+    except Exception:  # noqa: BLE001
+        logger.exception("任务载荷残留扫描失败")
+        return cleaned
+    for job_id, payload_path in rows:
+        if _delete_job_payload_safely(
+            payload_path,
+            store=store,
+            job_id=job_id,
+        ):
+            cleaned += 1
+    if cleaned:
+        logger.info("任务载荷残留清理完成: cleaned=%d", cleaned)
+    return cleaned
 
 
 def _purge_expired_dead_letters(store: Any) -> None:
@@ -669,7 +785,11 @@ def _purge_expired_dead_letters(store: Any) -> None:
         rows = purge(before)
     for job_id, payload_path in rows:
         api_state.JOBS.pop(job_id, None)
-        _delete_job_payload_safely(payload_path)
+        _delete_job_payload_safely(
+            payload_path,
+            store=store,
+            cleanup_id=job_id,
+        )
         if callable(atomic_purge):
             continue
         audit(

@@ -26,10 +26,11 @@ from app.models import (
     SourceType,
 )
 from app.parser import split_clauses
+from app.pagination import paginate_items
 from app.report_pdf import render_report_pdf
 from app.contract_export import render_modified_contract_docx
 from app.logger import get_logger
-from app.schemas import ClauseUpdate, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
+from app.schemas import ClauseUpdate, CursorPage, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 from app.services import canary as canary_service
 from app.services import dlp
@@ -40,13 +41,19 @@ from app.upload_utils import delete_job_payload
 logger = get_logger(__name__)
 
 
-def list_reports(store: Any, *, limit: int = 100, offset: int = 0) -> list[ReportListItem]:
+def list_reports(
+    store: Any,
+    *,
+    limit: int = 100,
+    cursor: str | None = None,
+) -> CursorPage[ReportListItem]:
     """Return persisted reports as archive list items."""
     summaries = getattr(store, "list_report_summaries", None)
     if callable(summaries):
         # 列表页只需汇总字段;summary 投影避免整份 payload(全文+条款+trace)反序列化
         items: list[ReportListItem] = []
-        for row in summaries(limit=limit, offset=offset):
+        page = summaries(limit=limit, cursor=cursor)
+        for row in page["items"]:
             summary = row.get("summary") or {}
             created = row.get("created_at")
             items.append(
@@ -64,23 +71,39 @@ def list_reports(store: Any, *, limit: int = 100, offset: int = 0) -> list[Repor
                     info=int(summary.get("info", 0)),
                 )
             )
-        return items
+        return CursorPage(
+            items=items,
+            next_cursor=page.get("next_cursor"),
+            has_more=bool(page.get("has_more")),
+        )
     reports = {report.report_id: report for report in list_stored_reports(store=store)}
     ordered = sorted(reports.values(), key=lambda item: item.created_at, reverse=True)
-    return [
-        ReportListItem(
-            report_id=report.report_id,
-            contract_name=report.contract_name,
-            contract_type=report.contract_type,
-            created_at=report.created_at.isoformat(),
-            total_findings=report.summary.total,
-            high=report.summary.high,
-            medium=report.summary.medium,
-            low=report.summary.low,
-            info=report.summary.info,
-        )
-        for report in ordered[offset : offset + limit]
+    raw_items = [
+        {
+            "report_id": report.report_id,
+            "contract_name": report.contract_name,
+            "contract_type": report.contract_type,
+            "created_at": report.created_at.isoformat(),
+            "total_findings": report.summary.total,
+            "high": report.summary.high,
+            "medium": report.summary.medium,
+            "low": report.summary.low,
+            "info": report.summary.info,
+        }
+        for report in ordered
     ]
+    page = paginate_items(
+        raw_items,
+        limit=limit,
+        cursor=cursor,
+        id_key="report_id",
+        descending=True,
+    )
+    return CursorPage(
+        items=[ReportListItem(**item) for item in page["items"]],
+        next_cursor=page["next_cursor"],
+        has_more=page["has_more"],
+    )
 
 
 def review_contract(
@@ -157,6 +180,17 @@ def delete_report(
                 delete_job_payload(payload_path)
             except OSError:
                 logger.exception("报告删除后的任务载荷清理失败: %s", payload_path)
+            else:
+                complete_cleanup = getattr(
+                    store, "complete_job_payload_cleanup_by_path", None
+                )
+                if callable(complete_cleanup):
+                    try:
+                        complete_cleanup(payload_path)
+                    except Exception:  # noqa: BLE001
+                        logger.exception(
+                            "报告删除后的载荷清理队列确认失败: %s", payload_path
+                        )
         return {"status": "deleted", "report_id": report_id}
 
     atomic = getattr(store, "delete_report_with_jobs", None)

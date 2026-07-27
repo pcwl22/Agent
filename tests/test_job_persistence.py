@@ -695,6 +695,83 @@ def test_payload_cleanup_failure_does_not_change_successful_job(monkeypatch, tmp
     assert any(entry.action == "job.succeeded" for entry in store.list_audit_logs())
 
 
+def test_worker_reconciles_terminal_payloads_after_cleanup_failure(tmp_path):
+    from app.routers.jobs import _reconcile_terminal_job_payloads
+
+    payload = save_job_payload("job-reconcile", "contract.txt", b"contract")
+
+    class Store:
+        def list_terminal_job_payloads(self, limit):
+            assert limit == 100
+            return [("job-reconcile", str(payload))]
+
+    assert payload.exists()
+    assert _reconcile_terminal_job_payloads(Store()) == 1
+    assert not payload.exists()
+
+
+def test_worker_reconciliation_advances_past_old_missing_payloads(tmp_path):
+    from app.routers.jobs import _reconcile_terminal_job_payloads
+
+    store = InMemoryStore()
+    now = datetime.now(timezone.utc)
+    for index in range(101):
+        payload = tmp_path / f"payload-{index}.txt"
+        if index == 100:
+            payload.write_text("contract", encoding="utf-8")
+        store.save_job(
+            ReviewJob(
+                job_id=f"job-cleanup-{index}",
+                status=JobStatus.SUCCEEDED,
+                filename="contract.txt",
+                payload_path=str(payload),
+                created_at=now + timedelta(seconds=index),
+                updated_at=now + timedelta(seconds=index),
+            )
+        )
+
+    assert _reconcile_terminal_job_payloads(store, limit=100) == 100
+    assert tmp_path.joinpath("payload-100.txt").exists()
+    assert _reconcile_terminal_job_payloads(store, limit=100) == 1
+    assert not tmp_path.joinpath("payload-100.txt").exists()
+    assert all(job.payload_path is None for job in store.list_jobs())
+
+
+def test_report_delete_enqueues_payload_cleanup_for_file_retry(tmp_path):
+    from app.models import ReviewReport
+    from app.services import reports as report_service
+
+    store = InMemoryStore()
+    report = ReviewReport(
+        report_id="rpt-cleanup-queue",
+        contract_name="contract.txt",
+        contract_type="general_commercial",
+        full_text="合同正文",
+        clauses=[],
+        findings=[],
+        risk_summary=RiskSummary(),
+    )
+    payload = tmp_path / "queued-payload.txt"
+    payload.write_text("contract", encoding="utf-8")
+    store.save_report(report)
+    store.save_job(
+        ReviewJob(
+            job_id="job-report-cleanup",
+            status=JobStatus.SUCCEEDED,
+            filename="contract.txt",
+            payload_path=str(payload),
+            report_id=report.report_id,
+        )
+    )
+
+    result = report_service.delete_report(report.report_id, store)
+
+    assert result["status"] == "deleted"
+    assert store.list_job_payload_cleanups() == [
+        ("job-report-cleanup", str(payload))
+    ]
+
+
 def test_worker_cli_once_honors_limit_and_poll_seconds(monkeypatch):
     from app import worker
 

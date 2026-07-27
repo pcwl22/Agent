@@ -5,6 +5,8 @@ const realUserSpecRequested = process.argv.some((argument) => (
   || argument.includes("real-layout-audit.spec.ts")
 ));
 const runRealUserWorkflow = process.env.USER_SIM_ENABLED === "1" || realUserSpecRequested;
+const testPort = Number(process.env.PLAYWRIGHT_PORT || "4173");
+const testBaseUrl = `http://127.0.0.1:${testPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -15,7 +17,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: testBaseUrl,
     trace: "retain-on-failure",
   },
   projects: [
@@ -25,8 +27,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 4173",
-    url: "http://127.0.0.1:4173",
+    command: `npm run dev -- --host 127.0.0.1 --port ${testPort}`,
+    url: testBaseUrl,
     reuseExistingServer: !process.env.CI,
   },
 });

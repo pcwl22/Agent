@@ -7,17 +7,24 @@ on:
 permissions:
   contents: read
 
+env:
+  PIP_VERSION: "25.1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-unit-and-evaluation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install "pip==$PIP_VERSION"
+      - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
       - run: ruff check app eval scripts tests --select E4,E7,E9,F --ignore E402
       - run: python -m pytest -q --allow-missing-postgres
       - run: python scripts/build_enterprise_eval_suite.py --check
@@ -28,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
         env:
           POSTGRES_DB: contract_agent_test
           POSTGRES_USER: postgres
@@ -46,15 +53,43 @@ jobs:
       APP_ENVIRONMENT: development
       DEEPSEEK_API_KEY: ""
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install "pip==$PIP_VERSION"
+      - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
       - run: python -m alembic upgrade head
       - run: python -m pytest -q
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: python -m pip install "pip==$PIP_VERSION"
+      - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
+      - run: mkdir -p artifacts
+      - run: pip-audit -r requirements.lock.txt --format cyclonedx-json --output artifacts/python-sbom.cdx.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm sbom --sbom-format cyclonedx > ../artifacts/frontend-sbom.cdx.json
+        working-directory: frontend
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: software-bill-of-materials
+          path: artifacts/*.cdx.json
 
   frontend:
     runs-on: ubuntu-latest
@@ -62,8 +97,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -78,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
         env:
           POSTGRES_DB: contract_agent_user_sim
           POSTGRES_USER: postgres
@@ -102,13 +137,13 @@ jobs:
       USER_SIM_ENABLED: "1"
       USER_SIM_RUN_REVIEW: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install "pip==$PIP_VERSION"
+      - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
       - name: Generate isolated login users and session secret
         shell: bash
         run: |
@@ -166,6 +201,15 @@ jobs:
           ]
           secret_file = Path(os.environ["RUNNER_TEMP"]) / "contract-agent-session-secret"
           secret_file.write_bytes(secrets.token_bytes(48))
+          # GITHUB_ENV values can be echoed by the Actions runner's environment
+          # diagnostics. Mask every generated credential before exporting it.
+          for secret in (
+              maker_password,
+              checker_password,
+              admin_password,
+              json.dumps(users, separators=(",", ":")),
+          ):
+              print(f"::add-mask::{secret}")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"USER_SIM_MAKER_PASSWORD={maker_password}\n")
               env.write(f"USER_SIM_CHECKER_PASSWORD={checker_password}\n")
@@ -187,7 +231,7 @@ jobs:
           done
           cat "$RUNNER_TEMP/backend.log"
           exit 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm

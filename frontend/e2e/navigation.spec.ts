@@ -198,7 +198,7 @@ test.beforeEach(async ({ page }) => {
         audit_logging: "test",
         external_llm_processing: "deny",
       },
-      "/reports": [],
+      "/reports": { items: [], next_cursor: null, has_more: false },
       "/contract-types": [{ value: "all", label: "全部合同" }],
       "/rules": [],
       "/rules/versions": { items: [], next_cursor: null, has_more: false },

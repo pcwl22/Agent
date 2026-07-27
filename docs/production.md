@@ -12,6 +12,7 @@ APP_ENVIRONMENT=production
 APP_USERS_JSON=[{"username":"contract-admin","actor_id":"contract-admin","tenant_id":"tenant-a","roles":["system_admin"],"scopes":["*"],"password_hash":"pbkdf2_sha256:600000:<salt>:<digest>","enabled":true}]
 APP_SESSION_SECRET_FILE=/run/secrets/contract-agent/session-secret.txt
 LOGIN_RATE_LIMIT_FAILURES=8
+LOGIN_RATE_LIMIT_IP_FAILURES=32
 LOGIN_RATE_LIMIT_WINDOW_SECONDS=60
 LOGIN_RATE_LIMIT_BLOCK_SECONDS=60
 APP_API_CREDENTIALS_JSON=[{"credential_id":"automation-prod","actor_id":"automation-1","tenant_id":"tenant-a","roles":["automation"],"scopes":["iteration:evaluate"],"key_sha256":"<64-character-sha256-hex>","expires_at":"2027-01-01T00:00:00Z","revoked":false}]
@@ -28,7 +29,7 @@ WORKER_TENANT_IDS=tenant-a
 `APP_API_KEY` 是旧版单一管理员 Key，仅用于兼容，`APP_API_CREDENTIALS_JSON` 仅供受控自动化客户端。
 所有配置均禁止保存明文密码或 Key。认证配置都为空时仅开发环境关闭鉴权；`APP_ENVIRONMENT=production`
 必须至少配置一种认证方式，且 CORS 禁止使用通配符 `*`。配置不安全会在应用启动时直接失败。
-密码登录同时受 Nginx IP 限流和应用层 `IP + 用户名摘要` 失败预算保护。认证 JSON 与会话密钥按进程缓存；
+密码登录同时受 Nginx IP 限流、应用层 IP 总失败预算和 `IP + 用户名摘要` 账户预算保护。PostgreSQL 部署将失败预算写入共享 `login_rate_limits` 表，多个 backend 副本共同使用同一预算；JSON Store 仅适合开发环境，不能提供跨副本限流。认证 JSON 与会话密钥按进程缓存；
 应用仅接受 `TRUSTED_PROXY_NETWORKS` 内直连代理提供的 `X-Forwarded-For`，并从右向左剥离可信代理后确定客户端地址。生产必须把 Compose 的私网默认值收窄到实际 Nginx/Ingress 网段；错误配置可能使用户共享限流预算或错误信任转发头。
 修改认证配置或会话密钥后应滚动重启；嵌入式运维代码需要原地重载时可显式调用缓存清理函数，
 而不是依赖每请求读盘。
@@ -165,6 +166,12 @@ worker 默认每 5 秒轮询一次，且只轮询 `WORKER_TENANT_IDS` 中显式�
 python -m app.worker --once --limit 10
 python -m app.worker --poll-seconds 2
 ```
+
+Compose worker 在私有网络监听 `WORKER_METRICS_PORT=9101`，该端口只使用 `expose`，不得映射到
+宿主或公网。它导出队列深度、任务耗时、重试和进程内业务指标。backend 的 `/metrics` 必须
+使用具备 `metrics:read` scope 的 API 凭证；Nginx 对 `/api/metrics` 固定返回 404，因此 Prometheus
+应从受控监控网络直连 backend 内部端口并携带 `X-API-Key`。开发模式的匿名通配身份也不能读取
+Metrics。数据库耗时指标 `db_transaction_duration_seconds` 表示完整连接事务上下文，不代表单条 SQL。
 
 非 Compose 部署中，API 和 worker 必须使用相同的受限 `DATABASE_URL`，并能访问相同的
 `REPORT_STORE_DIR/job_payloads/<tenant_id>`。新任务载荷按租户分目录存放，worker 仍可读取
@@ -339,7 +346,7 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 确定性规则护栏。LLM 缓存使用 `LLM_CACHE_MAX_ENTRIES` 控制 LRU 容量，设置为 `0` 可禁用缓存。
 `LLM_MAX_CONCURRENCY` 控制单合同线程池，`LLM_TENANT_MAX_CONCURRENCY` 控制单进程内同一租户
 的调用数，`LLM_GLOBAL_MAX_CONCURRENCY` 控制单进程全部租户总调用数；多 worker/多副本部署
-仍应在 API 网关或共享限流服务中设置跨进程配额。
+仍应在 API 网关或共享限流服务中设置跨进程配额；当前版本不把进程内计数宣称为全局限流。
 租户 Agent 单例缓存由 `AGENT_CACHE_MAX_TENANTS` 限制，超过上限按最近最少使用顺序回收，
 避免长期 worker 随租户数量无界增长。
 
@@ -491,8 +498,15 @@ maker 登记、checker 独立验证、maker 清理和审查视角传递。密码
 
 ## 8. 数据库前置权限
 
-生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。
+生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20260724_0015`，包含共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列，以及租户优先的报告键集分页索引。`0015` 使用 Alembic autocommit block 执行 `CREATE INDEX CONCURRENTLY`，避免在迁移事务中失败。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
 
-报告归档接口使用 `GET /reports?limit=50&offset=0` 分页，`limit` 范围为 1-500。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。
+备份、隔离恢复和 RPO/RTO 约束见 `docs/backup_restore.md`。
+
+生产镜像固定基础镜像 digest 和 `pip==25.1`，并用 `--require-hashes` 安装
+`requirements.lock.txt`。CI 使用 `requirements-dev.lock.txt`，压测使用
+`requirements-performance.lock.txt`。修改任一输入清单后必须用 `pip-compile --generate-hashes`
+重新生成对应锁文件，并在 Python 3.12 Linux 镜像中验证安装。
+
+报告归档接口使用 `GET /reports?limit=50&cursor=<opaque>` 键集分页，返回 `items`、`next_cursor` 和 `has_more`，`limit` 范围为 1-200。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。
 
 规则版本、真实样本和规则候选接口使用 `(created_at, id)` 键集游标分页，返回 `items`、`next_cursor` 和 `has_more`。游标是服务端生成的不透明值，客户端只能原样回传；这三类治理列表不再接受 offset 分页。规则候选主键自 Alembic `20260720_0012` 起为 `(tenant_id, candidate_id)`，同一候选 ID 可在不同租户内独立存在。

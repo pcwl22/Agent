@@ -18,9 +18,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
-from fastapi import Cookie, Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 
 from app.config import UserAccount, settings
+from app.metrics import auth_attempts_total
 
 _PASSWORD_ITERATIONS = 600_000
 _SESSION_COOKIE = "contract_agent_session"
@@ -161,6 +162,7 @@ def _unb64(value: str) -> bytes:
 
 
 def get_actor_context(
+    request: Request = None,
     session_cookie: str | None = Cookie(default=None, alias=_SESSION_COOKIE),
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     authorization: str | None = Header(default=None),
@@ -174,7 +176,8 @@ def get_actor_context(
     session_token = session_cookie if isinstance(session_cookie, str) else None
     if session_token and settings.users:
         try:
-            return actor_from_session(session_token, settings.users, session_secret())
+            actor = actor_from_session(session_token, settings.users, session_secret())
+            return _authenticated_actor(actor, request)
         except (RuntimeError, ValueError):
             pass
 
@@ -186,14 +189,14 @@ def get_actor_context(
     if not expected and not credentials and not settings.users:
         if settings.is_production:
             raise HTTPException(status_code=503, detail="服务认证配置不完整")
-        return ActorContext(
+        return _authenticated_actor(ActorContext(
             actor_id="local-development",
             roles=frozenset({"system_admin"}),
             scopes=frozenset({"*"}),
             auth_method="development_auth_disabled",
             tenant_id="default",
             credential_id="development-auth-disabled",
-        )
+        ), request)
 
     bearer = None
     if authorization and authorization.lower().startswith("bearer "):
@@ -214,28 +217,39 @@ def get_actor_context(
             and matched_credential.expires_at <= datetime.now(UTC)
         )
         if not matched_credential.revoked and not is_expired:
-            return ActorContext(
+            return _authenticated_actor(ActorContext(
                 actor_id=matched_credential.actor_id,
                 roles=matched_credential.roles,
                 scopes=matched_credential.scopes,
                 auth_method="hashed_api_key",
                 tenant_id=matched_credential.tenant_id,
                 credential_id=matched_credential.credential_id,
-            )
+            ), request)
     if legacy_matches:
-        return ActorContext(
+        return _authenticated_actor(ActorContext(
             actor_id="legacy-api-key",
             roles=frozenset({"system_admin"}),
             scopes=frozenset({"*"}),
             auth_method="api_key",
             tenant_id="default",
             credential_id="legacy-api-key",
-        )
+        ), request)
     if provided:
+        auth_attempts_total.labels(method="api_key", status="failure").inc()
         raise HTTPException(status_code=401, detail="未授权:缺少或无效的 API key")
     if settings.users:
+        auth_attempts_total.labels(method="session", status="failure").inc()
         raise HTTPException(status_code=401, detail="未登录或登录已过期")
+    auth_attempts_total.labels(method="api_key", status="failure").inc()
     raise HTTPException(status_code=401, detail="未授权:缺少或无效的 API key")
+
+
+def _authenticated_actor(actor: ActorContext, request: Request | None) -> ActorContext:
+    if request is not None:
+        request.state.tenant_id = actor.tenant_id
+    method = "session" if actor.auth_method == "session" else "api_key"
+    auth_attempts_total.labels(method=method, status="success").inc()
+    return actor
 
 
 def require_api_key(

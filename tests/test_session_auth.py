@@ -149,6 +149,7 @@ def test_login_rate_limit_blocks_repeated_failures(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(global_settings, "login_rate_limit_window_seconds", 60, raising=False)
     monkeypatch.setattr(global_settings, "login_rate_limit_block_seconds", 60, raising=False)
     identity_module.login_limiter.reset()
+
     app = FastAPI()
     app.include_router(identity_router)
 
@@ -159,6 +160,36 @@ def test_login_rate_limit_blocks_repeated_failures(monkeypatch, tmp_path: Path):
 
     assert blocked.status_code == 429
     assert blocked.headers["retry-after"] == "60"
+    identity_module.login_limiter.reset()
+
+
+def test_login_ip_budget_blocks_rotating_unknown_usernames(monkeypatch, tmp_path: Path):
+    from app.routers import identity as identity_module
+
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"s" * 48)
+    monkeypatch.setattr(global_settings, "app_users_json", json.dumps([_user_payload()]))
+    monkeypatch.setattr(global_settings, "app_session_secret_file", str(secret_file))
+    monkeypatch.setattr(global_settings, "login_rate_limit_failures", 8, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_ip_failures", 2, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_window_seconds", 60, raising=False)
+    monkeypatch.setattr(global_settings, "login_rate_limit_block_seconds", 60, raising=False)
+    identity_module.login_limiter.reset()
+    app = FastAPI()
+    app.include_router(identity_router)
+
+    with TestClient(app) as client:
+        assert client.post(
+            "/auth/login", json={"username": "missing-a", "password": "bad"}
+        ).status_code == 401
+        assert client.post(
+            "/auth/login", json={"username": "missing-b", "password": "bad"}
+        ).status_code == 401
+        blocked = client.post(
+            "/auth/login", json={"username": "missing-c", "password": "bad"}
+        )
+
+    assert blocked.status_code == 429
     identity_module.login_limiter.reset()
 
 

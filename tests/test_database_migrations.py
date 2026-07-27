@@ -99,6 +99,58 @@ def test_alembic_upgrade_records_current_revision():
             assert cur.fetchone()[0] == SCHEMA_REVISION
 
 
+def test_reports_cursor_index_matches_tenant_scoped_query():
+    from alembic import command
+    from alembic.config import Config
+    import psycopg
+
+    database_url = _database_url()
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(config, "head")
+
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT indexdef FROM pg_indexes "
+                "WHERE schemaname = current_schema() AND indexname = %s",
+                ("ix_reports_tenant_created_id",),
+            )
+            row = cur.fetchone()
+
+    assert row is not None
+    normalized = " ".join(str(row[0]).lower().split())
+    assert "(tenant_id, created_at desc, report_id desc)" in normalized
+
+
+def test_payload_cleanup_queue_is_tenant_isolated_and_runtime_writable():
+    from alembic import command
+    from alembic.config import Config
+    import psycopg
+
+    database_url = _database_url()
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", database_url)
+    command.upgrade(config, "head")
+
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT relrowsecurity, relforcerowsecurity "
+                "FROM pg_class WHERE relname = 'job_payload_cleanups'"
+            )
+            assert cur.fetchone() == (True, True)
+            cur.execute(
+                "SELECT has_table_privilege("
+                "'contract_agent_runtime', 'job_payload_cleanups', 'SELECT'), "
+                "has_table_privilege("
+                "'contract_agent_runtime', 'job_payload_cleanups', 'INSERT'), "
+                "has_table_privilege("
+                "'contract_agent_runtime', 'job_payload_cleanups', 'DELETE')"
+            )
+            assert cur.fetchone() == (True, True, True)
+
+
 def test_runtime_role_uses_controlled_function_for_terminal_canary_cleanup():
     from alembic import command
     from alembic.config import Config
@@ -702,8 +754,9 @@ def test_tenant_store_sets_role_and_transaction_local_tenant_context():
         ),
         (
             "SELECT set_config('role', 'contract_agent_runtime', true), "
-            "set_config('app.tenant_id', %s, true)",
-            ("tenant-b",),
+            "set_config('app.tenant_id', %s, true), "
+            "set_config('statement_timeout', %s, true)",
+            ("tenant-b", "30000"),
         ),
     ]
 
@@ -714,8 +767,9 @@ def test_tenant_store_sets_role_and_transaction_local_tenant_context():
     assert calls[2:] == [
         (
             "SELECT set_config('role', 'contract_agent_runtime', true), "
-            "set_config('app.tenant_id', %s, true)",
-            ("tenant-b",),
+            "set_config('app.tenant_id', %s, true), "
+            "set_config('statement_timeout', %s, true)",
+            ("tenant-b", "30000"),
         ),
     ]
 

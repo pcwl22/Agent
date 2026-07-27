@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
     container_name: contract-agent-postgres
     restart: unless-stopped
     environment:
@@ -25,7 +25,9 @@ services:
     restart: unless-stopped
     environment: &backend-environment
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+      APP_VERSION: ${APP_VERSION:-0.1.1}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
       MAX_PDF_PAGES: ${MAX_PDF_PAGES:-300}
       MAX_EXTRACTED_CHARS: ${MAX_EXTRACTED_CHARS:-1000000}
@@ -38,6 +40,7 @@ services:
       APP_SESSION_SECRET_FILE: ${COMPOSE_APP_SESSION_SECRET_FILE:-/run/secrets/contract-agent/session-secret.txt}
       APP_SESSION_TTL_SECONDS: ${APP_SESSION_TTL_SECONDS:-28800}
       LOGIN_RATE_LIMIT_FAILURES: ${LOGIN_RATE_LIMIT_FAILURES:-8}
+      LOGIN_RATE_LIMIT_IP_FAILURES: ${LOGIN_RATE_LIMIT_IP_FAILURES:-32}
       LOGIN_RATE_LIMIT_WINDOW_SECONDS: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:-60}
       LOGIN_RATE_LIMIT_BLOCK_SECONDS: ${LOGIN_RATE_LIMIT_BLOCK_SECONDS:-60}
       POSTGRES_DB: contract_agent
@@ -51,6 +54,7 @@ services:
       CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,testserver}
       TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12,127.0.0.1/32,::1/128}
+      READINESS_CACHE_SECONDS: ${READINESS_CACHE_SECONDS:-10}
       REPORT_STORE_DIR: /app/data/reports
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
@@ -135,7 +139,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    environment: *backend-environment
+    environment:
+      <<: *backend-environment
+      WORKER_METRICS_PORT: ${WORKER_METRICS_PORT:-9101}
+      WORKER_METRICS_BIND: 0.0.0.0
+    expose:
+      - "9101"
     volumes:
       - contract_agent_data:/app/data
       - ./data/secrets:/run/secrets/contract-agent:ro

@@ -419,14 +419,14 @@ def validate_evaluation_mode(
         raise SuiteValidationError(
             f"{normalized} mode requires at least one private holdout suite"
         )
-    labeled_cases = sum(
-        case.label_policy != "unlabeled"
+    complete_cases = sum(
+        case.label_policy == "complete"
         for suite in private_suites
         for case in suite.cases
     )
-    if labeled_cases == 0:
+    if complete_cases == 0:
         raise SuiteValidationError(
-            f"{normalized} mode requires at least one labeled private holdout case"
+            f"{normalized} mode requires at least one complete-label private holdout case"
         )
     return normalized
 

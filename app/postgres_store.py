@@ -7,16 +7,25 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from psycopg_pool import PoolTimeout
 
 from app.config import settings
 from app.db_schema import SCHEMA_REVISION
 from app.logger import get_logger
+from app.metrics import (
+    db_pool_connections_total,
+    db_pool_timeouts_total,
+    db_transaction_duration_seconds,
+)
 from app.models import AuditLogEntry, ReviewJob, ReviewReport
 from app.pagination import decode_cursor, encode_cursor
 from app.repositories.postgres_evaluation import PostgresEvaluationRepository
+from app.repositories.postgres_payload_cleanup import PostgresPayloadCleanupRepository
 from app.rule_artifacts import verify_rule_version_artifact
 from app.services.exceptions import ConflictError, TenantNotProvisionedError
 
@@ -67,6 +76,7 @@ class PostgresStore:
             self._connect,
             self._append_audit_with_cursor,
         )
+        self._payload_cleanup_repository = PostgresPayloadCleanupRepository(self._connect)
         if validate_schema:
             try:
                 self._validate_schema()
@@ -168,23 +178,51 @@ class PostgresStore:
     def _connect(self):
         if self._pool is None:
             raise RuntimeError("PostgresStore is closed")
+        started_at = time.perf_counter()
         owner = self._pool_owner or self
-        with self._pool.connection() as conn:
-            with conn.cursor() as cur:
-                role_exists = self._runtime_role_available(cur, owner)
-                if role_exists:
-                    # set_config('role', ...) 等价 SET LOCAL ROLE;与租户上下文合并为单次往返
-                    cur.execute(
-                        "SELECT set_config('role', 'contract_agent_runtime', true), "
-                        "set_config('app.tenant_id', %s, true)",
-                        (self.tenant_id,),
-                    )
-                else:
-                    cur.execute(
-                        "SELECT set_config('app.tenant_id', %s, true)",
-                        (self.tenant_id,),
-                    )
-            yield conn
+        try:
+            with self._pool.connection() as conn:
+                with conn.cursor() as cur:
+                    role_exists = self._runtime_role_available(cur, owner)
+                    # 设置查询超时保护,防止慢查询占用连接
+                    timeout_ms = settings.database_query_timeout_seconds * 1000
+                    if role_exists:
+                        # set_config('role', ...) 等价 SET LOCAL ROLE;与租户上下文合并为单次往返
+                        cur.execute(
+                            "SELECT set_config('role', 'contract_agent_runtime', true), "
+                            "set_config('app.tenant_id', %s, true), "
+                            "set_config('statement_timeout', %s, true)",
+                            (self.tenant_id, str(timeout_ms)),
+                        )
+                    else:
+                        cur.execute(
+                            "SELECT set_config('app.tenant_id', %s, true), "
+                            "set_config('statement_timeout', %s, true)",
+                            (self.tenant_id, str(timeout_ms)),
+                        )
+                yield conn
+        except PoolTimeout:
+            db_pool_timeouts_total.inc()
+            raise
+        finally:
+            self._record_pool_metrics()
+            db_transaction_duration_seconds.labels(
+                operation="transaction",
+                tenant_id=self.tenant_id,
+            ).observe(time.perf_counter() - started_at)
+
+    def _record_pool_metrics(self) -> None:
+        pool = self._pool
+        if pool is None:
+            return
+        try:
+            stats = pool.get_stats()
+            size = max(0, int(stats.get("pool_size", 0)))
+            idle = max(0, int(stats.get("pool_available", 0)))
+            db_pool_connections_total.labels(state="idle").set(idle)
+            db_pool_connections_total.labels(state="active").set(max(0, size - idle))
+        except Exception:  # noqa: BLE001
+            logger.debug("读取数据库连接池指标失败", exc_info=True)
 
     def close(self) -> None:
         pool = self._pool
@@ -192,6 +230,95 @@ class PostgresStore:
         self._pool_owner = None
         if pool is not None and self._owns_pool:
             pool.close()
+
+    def login_rate_limit_retry_after(
+        self,
+        key: str,
+        *,
+        window_seconds: int,
+    ) -> int | None:
+        """Read a process-independent pre-authentication failure budget."""
+        now = datetime.now(timezone.utc)
+        window = timedelta(seconds=max(1, int(window_seconds)))
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT blocked_until, window_started_at "
+                    "FROM login_rate_limits WHERE limiter_key = %s",
+                    (key,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                blocked_until, window_started_at = row
+                if blocked_until is not None and blocked_until > now:
+                    return max(1, int((blocked_until - now).total_seconds() + 0.999))
+                if window_started_at <= now - window:
+                    cur.execute(
+                        "DELETE FROM login_rate_limits WHERE limiter_key = %s",
+                        (key,),
+                    )
+                return None
+
+    def login_rate_limit_record_failure(
+        self,
+        key: str,
+        *,
+        max_failures: int,
+        window_seconds: int,
+        block_seconds: int,
+    ) -> None:
+        """Atomically increment a shared login failure budget."""
+        now = datetime.now(timezone.utc)
+        window = timedelta(seconds=max(1, int(window_seconds)))
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO login_rate_limits (limiter_key, failure_count) "
+                    "VALUES (%s, 0) ON CONFLICT (limiter_key) DO NOTHING",
+                    (key,),
+                )
+                cur.execute(
+                    "SELECT failure_count, window_started_at, blocked_until "
+                    "FROM login_rate_limits WHERE limiter_key = %s FOR UPDATE",
+                    (key,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise RuntimeError("login rate limit row was not created")
+                failure_count, window_started_at, blocked_until = row
+                if window_started_at <= now - window:
+                    failure_count = 0
+                    window_started_at = now
+                failure_count = int(failure_count) + 1
+                if failure_count >= max(1, int(max_failures)):
+                    blocked_until = now + timedelta(seconds=max(1, int(block_seconds)))
+                cur.execute(
+                    """
+                    UPDATE login_rate_limits
+                    SET failure_count = %s,
+                        window_started_at = %s,
+                        blocked_until = %s,
+                        last_seen_at = %s
+                    WHERE limiter_key = %s
+                    """,
+                    (failure_count, window_started_at, blocked_until, now, key),
+                )
+                retention = max(3600, int(window_seconds) + int(block_seconds)) * 2
+                cur.execute(
+                    "DELETE FROM login_rate_limits "
+                    "WHERE limiter_key <> %s "
+                    "AND last_seen_at < now() - make_interval(secs => %s)",
+                    (key, retention),
+                )
+
+    def login_rate_limit_record_success(self, key: str) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM login_rate_limits WHERE limiter_key = %s",
+                    (key,),
+                )
 
     def __del__(self) -> None:  # pragma: no cover - defensive interpreter cleanup
         try:
@@ -457,27 +584,29 @@ class PostgresStore:
     def list_report_summaries(
         self,
         limit: int = 100,
-        offset: int = 0,
-    ) -> list[dict[str, Any]]:
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
         """归档列表专用投影:只读 summary 列,不反序列化整份报告 payload。
 
         列表页只需要 9 个汇总字段;全量 payload(合同全文+条款+trace)的读放大
         随报告数量线性恶化,summary 列本来就是为此写入的。
         """
-        query = (
-            "SELECT report_id, contract_name, contract_type, created_at, summary "
-            "FROM reports ORDER BY created_at DESC"
-        )
-        query += " LIMIT %s OFFSET %s"
-        params: tuple[Any, ...] = (
-            max(1, min(int(limit), 500)),
-            max(0, int(offset)),
-        )
+        page_limit = max(1, min(int(limit), 200))
+        position = decode_cursor(cursor)
+        query = "SELECT report_id, contract_name, contract_type, created_at, summary FROM reports"
+        params: list[Any] = []
+        if position is not None:
+            query += " WHERE (created_at, report_id) < (%s::timestamptz, %s)"
+            params.extend(position)
+        query += " ORDER BY created_at DESC, report_id DESC LIMIT %s"
+        params.append(page_limit + 1)
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(query, params)
+                cur.execute(query, tuple(params))
                 rows = cur.fetchall()
-        return [
+        has_more = len(rows) > page_limit
+        visible = rows[:page_limit]
+        items = [
             {
                 "report_id": row[0],
                 "contract_name": row[1],
@@ -485,8 +614,14 @@ class PostgresStore:
                 "created_at": row[3],
                 "summary": dict(_maybe_json(row[4]) or {}),
             }
-            for row in rows
+            for row in visible
         ]
+        next_cursor = None
+        if has_more and visible:
+            created_at = visible[-1][3]
+            created_text = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at)
+            next_cursor = encode_cursor(created_text, str(visible[-1][0]))
+        return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
 
     def delete_report(self, report_id: str) -> bool:
         with self._connect() as conn:
@@ -533,6 +668,9 @@ class PostgresStore:
         """Atomically delete database records and return payloads for post-commit cleanup."""
         with self._connect() as conn:
             with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_report_payloads_with_cursor(
+                    cur, report_id
+                )
                 cur.execute(
                     "DELETE FROM review_jobs WHERE report_id = %s RETURNING payload_path",
                     (report_id,),
@@ -628,6 +766,9 @@ class PostgresStore:
     def delete_dead_letter_job(self, job_id: str) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_dead_letter_with_cursor(
+                    cur, job_id
+                )
                 cur.execute(
                     "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
                     (job_id,),
@@ -641,6 +782,9 @@ class PostgresStore:
     ) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_dead_letter_with_cursor(
+                    cur, job_id
+                )
                 cur.execute(
                     "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
                     (job_id,),
@@ -656,6 +800,9 @@ class PostgresStore:
     ) -> list[tuple[str, str | None]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_expired_dead_letters_with_cursor(
+                    cur, before
+                )
                 cur.execute(
                     """
                     DELETE FROM review_jobs
@@ -675,6 +822,9 @@ class PostgresStore:
         """Delete expired dead letters and append each audit in one transaction."""
         with self._connect() as conn:
             with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_expired_dead_letters_with_cursor(
+                    cur, before
+                )
                 cur.execute(
                     """
                     DELETE FROM review_jobs
@@ -709,6 +859,37 @@ class PostgresStore:
                 cur.execute(sql, params)
                 rows = cur.fetchall()
         return [_job_from_row(row) for row in rows]
+
+    def count_jobs_by_status(self) -> dict[str, int]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT status, COUNT(*) FROM review_jobs GROUP BY status")
+                rows = cur.fetchall()
+        return {str(status): int(count) for status, count in rows}
+
+    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+        """Return terminal job payload paths visible to the current tenant."""
+        return self._payload_cleanup_repository.list_terminal_job_payloads(limit)
+
+    def mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
+        """Clear a terminal job's payload reference after unlink or confirmed absence."""
+        return self._payload_cleanup_repository.mark_terminal_job_payload_cleaned(
+            job_id, payload_path
+        )
+
+    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+        """Return durable payload cleanup work that is due for this tenant."""
+        return self._payload_cleanup_repository.list_cleanups(limit)
+
+    def complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
+        return self._payload_cleanup_repository.complete_cleanup(cleanup_id)
+
+    def complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
+        return self._payload_cleanup_repository.complete_cleanup_by_path(payload_path)
+
+    def fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
+        """Record a bounded diagnostic and exponentially defer the next retry."""
+        return self._payload_cleanup_repository.fail_cleanup(cleanup_id, error)
 
     def claim_job(self, job_id: str, worker_id: str, lease_seconds: int = 300) -> ReviewJob | None:
         with self._connect() as conn:
@@ -1041,55 +1222,73 @@ class PostgresStore:
         """Persist a worker result only if the current running lease is still owned."""
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    UPDATE review_jobs
-                    SET status = %s,
-                        filename = %s,
-                        payload_path = %s,
-                        use_span_extraction = %s,
-                        review_perspective = %s,
-                        report_id = %s,
-                        error = %s,
-                        attempts = %s,
-                        max_attempts = %s,
-                        next_run_at = %s,
-                        last_error_code = %s,
-                        last_error_at = %s,
-                        dead_lettered_at = %s,
-                        lease_owner = %s,
-                        lease_expires_at = %s,
-                        heartbeat_at = %s,
-                        updated_at = %s
-                    WHERE job_id = %s
-                      AND status = %s
-                      AND lease_owner = %s
-                      AND lease_expires_at > now()
-                    """,
-                    (
-                        job.status.value,
-                        job.filename,
-                        job.payload_path,
-                        job.use_span_extraction,
-                        job.review_perspective.value,
-                        job.report_id,
-                        job.error,
-                        job.attempts,
-                        job.max_attempts,
-                        job.next_run_at,
-                        job.last_error_code,
-                        job.last_error_at,
-                        job.dead_lettered_at,
-                        job.lease_owner,
-                        job.lease_expires_at,
-                        job.heartbeat_at,
-                        job.updated_at,
-                        job.job_id,
-                        "running",
-                        worker_id,
-                    ),
-                )
-                return bool(cur.rowcount)
+                return self._update_job_if_owner_with_cursor(cur, job, worker_id)
+
+    def update_job_if_owner_with_audit(
+        self,
+        job: ReviewJob,
+        worker_id: str,
+        audit: dict[str, Any],
+    ) -> bool:
+        """Persist a leased worker transition and its audit in one transaction."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                if not self._update_job_if_owner_with_cursor(cur, job, worker_id):
+                    return False
+                self._append_audit_record_with_cursor(cur, audit)
+                return True
+
+    @staticmethod
+    def _update_job_if_owner_with_cursor(cur: Any, job: ReviewJob, worker_id: str) -> bool:
+        cur.execute(
+            """
+            UPDATE review_jobs
+            SET status = %s,
+                filename = %s,
+                payload_path = %s,
+                use_span_extraction = %s,
+                review_perspective = %s,
+                report_id = %s,
+                error = %s,
+                attempts = %s,
+                max_attempts = %s,
+                next_run_at = %s,
+                last_error_code = %s,
+                last_error_at = %s,
+                dead_lettered_at = %s,
+                lease_owner = %s,
+                lease_expires_at = %s,
+                heartbeat_at = %s,
+                updated_at = %s
+            WHERE job_id = %s
+              AND status = %s
+              AND lease_owner = %s
+              AND lease_expires_at > now()
+            """,
+            (
+                job.status.value,
+                job.filename,
+                job.payload_path,
+                job.use_span_extraction,
+                job.review_perspective.value,
+                job.report_id,
+                job.error,
+                job.attempts,
+                job.max_attempts,
+                job.next_run_at,
+                job.last_error_code,
+                job.last_error_at,
+                job.dead_lettered_at,
+                job.lease_owner,
+                job.lease_expires_at,
+                job.heartbeat_at,
+                job.updated_at,
+                job.job_id,
+                "running",
+                worker_id,
+            ),
+        )
+        return bool(cur.rowcount)
 
     # -- evaluation samples, candidates, and runs -- #
     def create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
@@ -2883,6 +3082,9 @@ class PostgresStore:
             audit.get("detail") or {},
             actor_id=audit.get("actor_id"),
             credential_id=audit.get("credential_id"),
+            request_id=audit.get("request_id"),
+            request_method=audit.get("request_method"),
+            request_path=audit.get("request_path"),
         )
 
     @staticmethod

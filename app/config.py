@@ -74,6 +74,7 @@ class Settings(BaseSettings):
 
     # App
     log_level: str = "INFO"
+    log_format: str = "text"
     max_upload_mb: int = 10
     max_pdf_pages: int = 300
     max_extracted_chars: int = 1_000_000
@@ -96,6 +97,7 @@ class Settings(BaseSettings):
     app_session_secret_file: str = ""
     app_session_ttl_seconds: int = 28_800
     login_rate_limit_failures: int = 8
+    login_rate_limit_ip_failures: int = 32
     login_rate_limit_window_seconds: int = 60
     login_rate_limit_block_seconds: int = 60
     app_environment: str = "development"
@@ -105,14 +107,18 @@ class Settings(BaseSettings):
     # covers the private Docker network; production should narrow it to the
     # actual reverse-proxy network.
     trusted_proxy_networks: str = "127.0.0.1/32,::1/128"
+    readiness_cache_seconds: int = 10
     report_store_dir: str = "data/reports"
     database_url: str = ""
     database_pool_min_size: int = 1
     database_pool_max_size: int = 10
     database_pool_timeout: float = 10.0
+    database_query_timeout_seconds: int = 30  # 单次查询超时保护
     job_lease_seconds: int = 300
     job_run_inline: bool = True
     worker_tenant_ids: str = "default"
+    worker_metrics_port: int = 0
+    worker_metrics_bind: str = "127.0.0.1"
     job_max_attempts: int = 3
     job_retry_base_seconds: float = 5.0
     job_retry_max_seconds: float = 300.0
@@ -167,6 +173,8 @@ class Settings(BaseSettings):
     def validate_security(self) -> None:
         credentials = self.api_credentials
         users = self.users
+        if self.log_format.strip().lower() not in {"text", "json"}:
+            raise RuntimeError("LOG_FORMAT must be text or json")
         if self.is_production and not users and not self.app_api_key and not credentials:
             raise RuntimeError(
                 "APP_USERS_JSON, APP_API_KEY, or APP_API_CREDENTIALS_JSON is required in production"
@@ -175,6 +183,8 @@ class Settings(BaseSettings):
             raise RuntimeError("APP_SESSION_TTL_SECONDS must be >= 300")
         if self.login_rate_limit_failures < 1:
             raise RuntimeError("LOGIN_RATE_LIMIT_FAILURES must be >= 1")
+        if self.login_rate_limit_ip_failures < 1:
+            raise RuntimeError("LOGIN_RATE_LIMIT_IP_FAILURES must be >= 1")
         if self.login_rate_limit_window_seconds < 1:
             raise RuntimeError("LOGIN_RATE_LIMIT_WINDOW_SECONDS must be >= 1")
         if self.login_rate_limit_block_seconds < 1:
@@ -198,8 +208,14 @@ class Settings(BaseSettings):
             raise RuntimeError("DATABASE_POOL_MIN_SIZE must be >= 0")
         if self.database_pool_max_size < max(1, self.database_pool_min_size):
             raise RuntimeError("DATABASE_POOL_MAX_SIZE must be >= DATABASE_POOL_MIN_SIZE")
+        if self.database_query_timeout_seconds < 1:
+            raise RuntimeError("DATABASE_QUERY_TIMEOUT_SECONDS must be >= 1")
+        if self.readiness_cache_seconds < 0:
+            raise RuntimeError("READINESS_CACHE_SECONDS must be >= 0")
         if self.job_max_attempts < 1:
             raise RuntimeError("JOB_MAX_ATTEMPTS must be >= 1")
+        if not 0 <= self.worker_metrics_port <= 65_535:
+            raise RuntimeError("WORKER_METRICS_PORT must be between 0 and 65535")
         if self.job_dead_letter_retention_days < 1:
             raise RuntimeError("JOB_DEAD_LETTER_RETENTION_DAYS must be >= 1")
         if self.llm_cache_max_entries < 0:

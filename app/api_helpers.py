@@ -11,6 +11,7 @@ from app.dependencies import get_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewReport
 from app.postgres_store import PostgresStore
+from app.request_context import get_request_context
 from app.services import dlp
 
 logger = get_logger("api")
@@ -62,6 +63,11 @@ def audit_record(
 ) -> dict[str, Any]:
     """Build one redacted audit record for transactional store operations."""
     payload = dict(detail or {})
+    request_context = get_request_context()
+    if request_context is not None:
+        payload.setdefault("request_id", request_context.request_id)
+        payload.setdefault("request_method", request_context.method)
+        payload.setdefault("request_path", request_context.path)
     if actor is not None:
         payload.update(
             {
@@ -85,6 +91,9 @@ def audit_record(
         "detail": payload,
         "actor_id": payload.get("actor_id"),
         "credential_id": payload.get("credential_id"),
+        "request_id": payload.get("request_id"),
+        "request_method": payload.get("request_method"),
+        "request_path": payload.get("request_path"),
     }
 
 

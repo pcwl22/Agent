@@ -9,6 +9,8 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
+from prometheus_client import start_http_server
+
 from app.config import settings
 from app.logger import get_logger
 from app.dependencies import close_store, get_agent_for_tenant, get_store
@@ -64,12 +66,19 @@ def _store_for_tenant(root_store: Any, tenant_id: str) -> Any:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings.validate_security()
+    if settings.worker_metrics_port:
+        start_http_server(
+            settings.worker_metrics_port,
+            addr=settings.worker_metrics_bind,
+        )
     base_worker_id = f"worker-{uuid.uuid4().hex[:12]}"
     root_store = get_store()
     logger.info(
-        "任务 worker 已启动: %s tenants=%s",
+        "任务 worker 已启动: %s tenants=%s metrics=%s:%s",
         base_worker_id,
         ",".join(settings.worker_tenants),
+        settings.worker_metrics_bind,
+        settings.worker_metrics_port or "disabled",
     )
     try:
         while True:

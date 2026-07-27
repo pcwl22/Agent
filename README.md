@@ -14,6 +14,8 @@
 [`v0.1.0`](https://github.com/pcwl22/Agent/releases/tag/v0.1.0)。`main` 分支的 CI、Release Quality、
 PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号流程均已通过。
 
+版本号统一由根目录 `VERSION` 提供，API 和 Docker 构建读取同一来源；前端 package 元数据与稳定发布同步。
+
 ## 核心能力
 
 - **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 条目数、解压体积、压缩比和上传大小；解析层与 API 上传层共用安全边界。
@@ -46,7 +48,7 @@ flowchart LR
     K --> L["双人审批、签名、灰度与回滚"]
 ```
 
-报告流水线状态分为 `complete`、`degraded`、`failed` 和 `legacy_unknown`。规则或 LLM 单步异常不会被悄悄忽略，报告会记录降级步骤和执行完整性。
+报告流水线状态分为 `complete`、`degraded`、`failed` 和 `legacy_unknown`。规则或 LLM 单步异常不会被悄悄忽略，报告会记录降级步骤和执行完整性。HTTP 响应、日志和审计记录共享 `X-Request-ID` 关联值。
 
 ## 前端功能
 
@@ -120,8 +122,9 @@ Windows 命令示例默认使用 PowerShell 7（`pwsh`）。
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
-npm.cmd install --prefix frontend
+python -m pip install "pip==25.1"
+python -m pip install --require-hashes -r requirements-dev.lock.txt
+npm.cmd ci --prefix frontend
 Copy-Item .env.example .env
 python -m scripts.bootstrap_local_users
 ```
@@ -212,8 +215,11 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `APP_USERS_JSON` | 空 | 用户登录元数据，只保存 PBKDF2 密码摘要和角色权限 |
 | `APP_SESSION_SECRET_FILE` | `data/secrets/session-secret.txt` | HttpOnly 登录会话签名密钥 |
 | `LOGIN_RATE_LIMIT_FAILURES` | `8` | 单个 IP 与用户名摘要在窗口内允许的登录失败数 |
+| `LOGIN_RATE_LIMIT_IP_FAILURES` | `32` | 单个 IP 在窗口内允许的总登录失败数，防止轮换用户名绕过账户级预算 |
 | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `60` | 登录失败计数窗口 |
 | `LOGIN_RATE_LIMIT_BLOCK_SECONDS` | `60` | 达到阈值后的应用层阻断时间 |
+| `LOG_FORMAT` | `json`（Compose） | `json` 输出结构化日志；本地源码运行默认 `text` |
+| `READINESS_CACHE_SECONDS` | `10` | 多租户规则就绪检查缓存时间；设为 `0` 可关闭缓存 |
 | `TRUSTED_PROXY_NETWORKS` | loopback | 可提供 `X-Forwarded-For` 的反向代理网段；生产应收窄到实际代理网络 |
 | `BACKEND_IMAGE` | `contract-agent-backend` | backend、worker、迁移和数据卷初始化服务共用的 Python 镜像名；发布时可替换为带版本或 digest 的镜像 |
 | `POSTGRES_HOST_PORT` | `5432` | PostgreSQL 宿主机映射端口；Windows 端口冲突时可改为 `55432`，容器内部仍为 `5432` |
@@ -228,6 +234,7 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
 | `JOB_RUN_INLINE` | `false` | `false` 时由独立 worker 消费任务；生产禁止设为 `true` |
 | `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
+| `WORKER_METRICS_PORT` | `9101`（Compose） | Worker Prometheus 私网端口；不映射宿主，源码运行默认关闭 |
 | `ITERATION_AUTO_PROMOTE_ENABLED` | `false` | 是否允许满足条件的 auto 流程；生产默认关闭 |
 | `RULE_ARTIFACT_SIGNING_*` | 空 | Ed25519 规则制品签名与验签配置 |
 
@@ -346,6 +353,13 @@ npx.cmd playwright install chromium
 npm.cmd run test:e2e --prefix frontend
 ```
 
+Locust 压测使用独立依赖，压测工具不会安装进生产镜像：
+
+```powershell
+python -m pip install --require-hashes -r requirements-performance.lock.txt
+locust -f tests/performance/locustfile.py --host=http://127.0.0.1:18081
+```
+
 评估与静态发布检查：
 
 ```powershell
@@ -358,15 +372,23 @@ docker compose config --quiet
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
-最新验证：连接隔离 PostgreSQL 测试库的 Python 全量回归 `642 passed`，前端 Vitest `88 passed`，
-Playwright 交互回归 `17 passed`，真实双账号 E2E `2 passed`；前端生产构建、Python 编译和 `git diff --check` 均通过。Docker backend、worker、frontend 已重建并运行，
-`GET /health/ready` 返回 `status=ok`；
-数据库迁移 head 为 `20260720_0012`；runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
+每次提交的实际通过数量、镜像构建结果和浏览器报告以 GitHub Actions 对应运行产物为准，
+README 不维护容易失真的固定计数。数据库迁移 head 为 `20260724_0015`；该版本使用
+Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
+runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
+- 数据库迁移当前位于 Alembic `20260724_0015`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引和向 `contract_agent_runtime` 授权的权限。
+- 登录失败预算在 PostgreSQL 部署中写入共享 `login_rate_limits` 表，多个 backend/worker 副本共同使用同一预算；JSON Store 仅作为开发回退，不能提供跨副本限流。
+- 任务载荷删除采用租户隔离的持久化清理队列；报告/死信删除先入队，文件删除成功后确认，失败会按退避策略重试。
+- PostgreSQL 备份和隔离恢复演练见 `docs/backup_restore.md`；生产备份必须进入加密对象存储，禁止把密钥或未加密 dump 放入仓库。
+- backend `/metrics` 必须使用具有 `metrics:read` scope 的显式凭证直连内部端口；Docker 前端固定对 `/api/metrics` 返回 404。Worker 指标仅在 Compose 私网 `9101` 暴露。
+- runtime、开发/CI 和压测分别使用 `requirements.lock.txt`、`requirements-dev.lock.txt`、`requirements-performance.lock.txt`；三者均带 SHA-256 hashes，禁止发布流程从范围版本直接安装。
 - 上传采用 1 MiB 分块限流；PDF/DOCX 校验实际格式，DOCX parser 在 XML 解压前执行 ZIP 条目、解压体积和压缩比校验，明显二进制 TXT 会被拒绝。
+- 后台 worker 每轮补偿扫描已终态任务的残留载荷；文件系统瞬态清理失败会在后续批次重试，死信仍遵循独立保留期。
+- `/health/ready` 对多租户规则检查使用短 TTL 缓存，并在 `checks` 中返回数据库、LLM 配置和磁盘状态；临界磁盘或检查异常返回 503。
 - 第三方解析失败统一返回可识别的客户端错误；所有条款执行 1500 字硬上限切分，避免超长 Prompt。
 - 报告 schema 当前为 `1.3`，包含不可变内容哈希、规则 snapshot/revision/artifact 身份和流水线完整性；旧 `1.1/1.2` 报告以兼容模式读取。
 - 后台任务使用 worker 所有权和租约；可重试异常指数退避，超过上限进入 dead letter。
@@ -375,7 +397,7 @@ Playwright 交互回归 `17 passed`，真实双账号 E2E `2 passed`；前端生
 - PostgreSQL schema 由 Alembic 管理；应用拒绝使用未迁移的 schema。
 - 规则制品使用 Ed25519 签名，运行时验签失败不会静默加载。
 - 审计日志采用追加式哈希链，规则变更、样本治理和迭代决策可追溯。
-- 报告创建、任务完成、反馈样本和规则候选的 PostgreSQL 写入与审计事件原子提交。
+- 报告创建、任务完成、任务失败/重试、反馈样本和规则候选的 PostgreSQL 写入与审计事件原子提交。
 - 过期死信的批量删除与 `job.retention_purged` 审计事件共用事务；规则晋级和回滚的版本 ID 冲突会校验完整 payload，不会静默接受不同内容。
 - 规则测试接口失败时前端显示明确错误；退出登录会清理当前任务并停止轮询，避免失效会话持续请求。
 - 生产环境强制 PostgreSQL；JSON Store 仅用于单进程开发和测试。

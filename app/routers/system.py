@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from threading import RLock
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -29,6 +31,8 @@ from app.services import rules as rule_service
 from app.services.exceptions import ConflictError
 
 router = APIRouter()
+_readiness_cache_lock = RLock()
+_readiness_cache: dict[tuple[int, tuple[str, ...]], tuple[float, ReadinessResponse]] = {}
 
 
 @router.get("/health/live", response_model=LivenessResponse)
@@ -45,14 +49,80 @@ def _readiness_tenant_ids() -> list[str]:
 
 
 @router.get("/health/ready", response_model=ReadinessResponse)
-def readiness(
-    response: Response,
-    root_store: Any = Depends(get_store),
-) -> ReadinessResponse:
+def readiness(response: Response, root_store: Any = Depends(get_store)) -> ReadinessResponse:
+    snapshot = _cached_readiness(root_store)
+    if snapshot.status != "ok":
+        response.status_code = 503
+    return snapshot
+
+
+def _cached_readiness(root_store: Any) -> ReadinessResponse:
+    tenant_ids = tuple(_readiness_tenant_ids())
+    cache_key = (id(root_store), tenant_ids)
+    now = time.monotonic()
+    ttl = max(0, int(settings.readiness_cache_seconds))
+    if ttl:
+        with _readiness_cache_lock:
+            cached = _readiness_cache.get(cache_key)
+            if cached is not None and cached[0] > now:
+                return cached[1]
+    snapshot = _build_readiness(root_store, tenant_ids)
+    if ttl:
+        with _readiness_cache_lock:
+            _readiness_cache[cache_key] = (now + ttl, snapshot)
+            if len(_readiness_cache) > 16:
+                oldest = min(_readiness_cache, key=lambda key: _readiness_cache[key][0])
+                _readiness_cache.pop(oldest, None)
+    return snapshot
+
+
+def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessResponse:
     """Check rule readiness for configured authenticated tenants without writes."""
-    tenant_ids = _readiness_tenant_ids()
     ready = 0
     rule_counts: list[int] = []
+    checks = {
+        "database": "ok",
+        "llm_provider": "disabled",
+        "disk_space": "ok",
+    }
+
+    # 数据库连接检查
+    if settings.database_url:
+        try:
+            # 轻量探测:只验证连接池可用性,不执行业务查询
+            if hasattr(root_store, "_pool") and root_store._pool is not None:
+                checks["database"] = "ok"
+            else:
+                checks["database"] = "unavailable"
+        except Exception:  # noqa: BLE001
+            checks["database"] = "error"
+    else:
+        checks["database"] = "local_json_mode"
+
+    # LLM 可达性检查
+    if settings.deepseek_api_key:
+        try:
+            # 只检查配置有效性,不实际调用 API (避免探活时产生费用)
+            if settings.deepseek_base_url and settings.deepseek_model:
+                checks["llm_provider"] = "configured"
+            else:
+                checks["llm_provider"] = "misconfigured"
+        except Exception:  # noqa: BLE001
+            checks["llm_provider"] = "error"
+
+    # 磁盘空间检查
+    try:
+        import shutil
+        stat = shutil.disk_usage(settings.report_store_dir)
+        free_gb = stat.free / (1024 ** 3)
+        if free_gb < 0.1:  # 少于 100MB 严重
+            checks["disk_space"] = "critical"
+        elif free_gb < 1.0:  # 少于 1GB 告警
+            checks["disk_space"] = f"low_{free_gb:.1f}gb"
+    except Exception:  # noqa: BLE001
+        checks["disk_space"] = "unknown"
+
+    # 租户规则就绪检查
     for tenant_id in tenant_ids:
         for_tenant = getattr(root_store, "for_tenant", None)
         if tenant_id != "default" and not callable(for_tenant):
@@ -73,11 +143,17 @@ def readiness(
         rule_counts.append(len(rules))
         if any(rule.get("enabled", True) for rule in rules):
             ready += 1
+
     rules_ready = ready == len(tenant_ids)
-    if not rules_ready:
-        response.status_code = 503
+    overall_ok = (
+        rules_ready
+        and checks["database"] in ("ok", "local_json_mode")
+        and checks["disk_space"] not in ("critical", "unknown")
+        and checks["llm_provider"] not in ("misconfigured", "error")
+    )
+
     return ReadinessResponse(
-        status="ok" if rules_ready else "degraded",
+        status="ok" if overall_ok else "degraded",
         llm_enabled=(
             bool(settings.deepseek_api_key)
             and any(
@@ -95,6 +171,7 @@ def readiness(
         rules_ready=rules_ready,
         checked_tenants=len(tenant_ids),
         ready_tenants=ready,
+        checks=checks,
     )
 
 

@@ -1,0 +1,4 @@
+-r requirements-dev.txt
+
+# Load testing is intentionally excluded from the production image.
+locust==2.46.2

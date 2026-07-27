@@ -168,8 +168,8 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
         ):
             assert response.status_code == 200, response.text
 
-        report_ids_a = {item["report_id"] for item in reports_a.json()}
-        report_ids_b = {item["report_id"] for item in reports_b.json()}
+        report_ids_a = {item["report_id"] for item in reports_a.json()["items"]}
+        report_ids_b = {item["report_id"] for item in reports_b.json()["items"]}
         candidate_ids_a = {
             item["candidate_id"] for item in candidates_a.json()["items"]
         }

@@ -444,7 +444,7 @@ def test_module_entrypoint_propagates_release_configuration_exit_code():
     assert "requires at least one private holdout" in result.stderr
 
 
-def test_release_mode_rejects_private_holdout_without_labeled_cases(
+def test_release_mode_rejects_private_holdout_without_complete_labels(
     tmp_path,
     capsys,
 ):
@@ -484,7 +484,41 @@ def test_release_mode_rejects_private_holdout_without_labeled_cases(
             "release",
         ]
     ) == 2
-    assert "requires at least one labeled private holdout case" in capsys.readouterr().err
+    assert "requires at least one complete-label private holdout case" in capsys.readouterr().err
+
+
+def test_release_mode_rejects_partial_only_private_holdout(tmp_path, capsys):
+    public_path = _write_suite(
+        tmp_path / "public.json",
+        [{"id": "public-case", "text": "public", "expected_rule_ids": [], "must_not_hit": []}],
+    )
+    private_path = _write_suite(
+        tmp_path / "private.json",
+        [
+            {
+                "id": "private-partial",
+                "text": "secret partial text",
+                "expected_rule_ids": ["R-EXPECTED"],
+                "must_not_hit": [],
+                "label_policy": "partial",
+                "split": "holdout",
+            }
+        ],
+        suite_id="secret-private-suite-id",
+        label_policy="partial",
+    )
+
+    assert main(
+        [
+            "--suite",
+            str(public_path),
+            "--private-suite",
+            str(private_path),
+            "--mode",
+            "release",
+        ]
+    ) == 2
+    assert "requires at least one complete-label private holdout case" in capsys.readouterr().err
 
 
 def test_enterprise_manifest_loads_regression_and_unlabeled_smoke_artifacts():

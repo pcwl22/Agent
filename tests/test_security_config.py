@@ -50,7 +50,10 @@ def test_nginx_applies_login_throttling_and_security_headers():
     assert "X-Content-Type-Options" in nginx_config
     assert "X-Frame-Options" in nginx_config
     assert "Referrer-Policy" in nginx_config
-    assert "Content-Security-Policy-Report-Only" in nginx_config
+    assert "Content-Security-Policy \"" in nginx_config
+    assert "Content-Security-Policy-Report-Only" not in nginx_config
+    assert "location = /api/metrics" in nginx_config
+    assert "return 404;" in nginx_config
 
 
 def test_compose_defaults_to_durable_worker_and_forwards_runtime_tuning():
@@ -124,9 +127,26 @@ def test_ci_runs_password_authenticated_real_user_and_layout_workflows():
     assert "real-user-simulation.spec.ts" in workflow
     assert "real-layout-audit.spec.ts" in workflow
     assert "USER_SIM_ENABLED" in playwright
+    mask_block = workflow[workflow.index("for secret in ("):workflow.index("with open(os.environ[\"GITHUB_ENV\"]", workflow.index("for secret in ("))]
+    assert "::add-mask::" in mask_block
+    assert "maker_password" in mask_block
+    assert "checker_password" in mask_block
+    assert "admin_password" in mask_block
+    assert "json.dumps(users" in mask_block
     assert "realUserSpecRequested" in playwright
     assert "test.skip" not in real_user
     assert "test.skip" not in real_layout
+
+
+def test_log_format_rejects_unknown_values():
+    with pytest.raises(RuntimeError, match="LOG_FORMAT"):
+        Settings(log_format="xml").validate_security()
+
+
+@pytest.mark.parametrize("timeout", [0, -1])
+def test_database_query_timeout_must_be_positive(timeout):
+    with pytest.raises(RuntimeError, match="DATABASE_QUERY_TIMEOUT_SECONDS"):
+        Settings(database_query_timeout_seconds=timeout).validate_security()
 
 
 def test_worker_empty_batches_use_debug_logging():

@@ -160,6 +160,7 @@ const {
 );
 const reports = ref<ReportListItem[]>([]);
 const reportsHasMore = ref(false);
+const reportsNextCursor = ref<string | null>(null);
 const REPORT_PAGE_SIZE = 50;
 const report = ref<ReviewReport | null>(null);
 const job = ref<ReviewJob | null>(null);
@@ -292,6 +293,7 @@ async function logout() {
     selectedFile.value = null;
     reviewJobIdempotencyKey = null;
     reports.value = [];
+    reportsNextCursor.value = null;
     error.value = "";
     await router.replace(routeForMenu("settings"));
   }
@@ -367,9 +369,10 @@ function selectFinding(findingId: string) {
 
 async function refreshReports(scopeToken = navigationScope.current()) {
   try {
-    const page = await client.value.listReports(REPORT_PAGE_SIZE, 0);
-    reports.value = page;
-    reportsHasMore.value = page.length === REPORT_PAGE_SIZE;
+    const page = await client.value.listReports(REPORT_PAGE_SIZE);
+    reports.value = page.items;
+    reportsHasMore.value = page.has_more;
+    reportsNextCursor.value = page.next_cursor ?? null;
   } catch (err) {
     showGlobalError(
       scopeToken,
@@ -381,10 +384,11 @@ async function refreshReports(scopeToken = navigationScope.current()) {
 async function loadMoreReports() {
   const scopeToken = navigationScope.current();
   try {
-    const page = await client.value.listReports(REPORT_PAGE_SIZE, reports.value.length);
+    const page = await client.value.listReports(REPORT_PAGE_SIZE, reportsNextCursor.value);
     const existing = new Set(reports.value.map((item) => item.report_id));
-    reports.value.push(...page.filter((item) => !existing.has(item.report_id)));
-    reportsHasMore.value = page.length === REPORT_PAGE_SIZE;
+    reports.value.push(...page.items.filter((item) => !existing.has(item.report_id)));
+    reportsHasMore.value = page.has_more;
+    reportsNextCursor.value = page.next_cursor ?? null;
   } catch (err) {
     showGlobalError(
       scopeToken,
@@ -695,4 +699,3 @@ function navigateRulesSection(section: "candidates" | "feedback") {
 
 onBeforeUnmount(stopJobPolling);
 </script>
-

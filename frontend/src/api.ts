@@ -190,10 +190,10 @@ export class ApiClient {
     return this.request("/auth/logout", { method: "POST" });
   }
 
-  listReports(limit?: number, offset?: number): Promise<ReportListItem[]> {
+  listReports(limit?: number, cursor?: string | null): Promise<CursorPage<ReportListItem>> {
     const query = limit === undefined
       ? ""
-      : `?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset ?? 0)}`;
+      : `?limit=${encodeURIComponent(limit)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
     return this.request(`/reports${query}`);
   }
 
@@ -298,12 +298,19 @@ export class ApiClient {
         timeoutMs: DOWNLOAD_TIMEOUT_MS,
       });
     } catch (error) {
+      // 仅浏览器级 fetch 网络错误使用 Base64 回退。HTTP 错误和超时
+      // 已包含服务端诊断或明确的取消语义,不能被第二次请求掩盖。
       if (!(error instanceof TypeError)) throw error;
-      const payload = await this.request<PdfDownloadData>(`/report/${reportId}/pdf-data`, {
-        signal,
-        timeoutMs: DOWNLOAD_TIMEOUT_MS,
-      });
-      return pdfDataBlob(payload);
+      try {
+        const payload = await this.request<PdfDownloadData>(`/report/${reportId}/pdf-data`, {
+          signal,
+          timeoutMs: DOWNLOAD_TIMEOUT_MS,
+        });
+        return pdfDataBlob(payload);
+      } catch {
+        // 回退也失败，抛出原始错误（更有诊断价值）
+        throw error;
+      }
     }
   }
 

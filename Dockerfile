@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+FROM python@sha256:c3d81d25b3154142b0b42eb1e61300024426268edeb5b5a26dd7ddf64d9daf28
+
+ARG PIP_VERSION=25.1
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -6,8 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt requirements.lock.txt ./
-RUN python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir -r requirements.lock.txt
+COPY VERSION ./VERSION
+RUN python -m pip install --no-cache-dir "pip==$PIP_VERSION" \
+    && python -m pip install --no-cache-dir --require-hashes -r requirements.lock.txt
 
 COPY alembic.ini ./
 COPY migrations ./migrations

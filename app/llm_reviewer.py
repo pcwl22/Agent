@@ -30,6 +30,13 @@ from pydantic import ValidationError
 
 from .config import settings
 from .logger import get_logger
+from .metrics import (
+    llm_cache_hits_total,
+    llm_cache_misses_total,
+    llm_call_duration_seconds,
+    llm_calls_total,
+    llm_tokens_total,
+)
 from .models import (
     Clause,
     Evidence,
@@ -76,15 +83,19 @@ class _LLMConcurrencyLimiter:
             )
         # Acquire tenant capacity first so a busy tenant cannot occupy global
         # slots while it waits for its own quota.
-        tenant.acquire()
+        tenant_acquired = False
+        global_acquired = False
         try:
+            tenant.acquire()
+            tenant_acquired = True
             self._global.acquire()
-            try:
-                yield
-            finally:
-                self._global.release()
+            global_acquired = True
+            yield
         finally:
-            tenant.release()
+            if global_acquired:
+                self._global.release()
+            if tenant_acquired:
+                tenant.release()
 
 
 _PROCESS_LLM_CONCURRENCY_LIMITER = _LLMConcurrencyLimiter(
@@ -276,19 +287,49 @@ class LLMReviewer:
                 self._cache.move_to_end(cache_key)
         if cached is not None:
             stats["cached"] = True
+            llm_cache_hits_total.labels(tenant_id=self._tenant_id).inc()
             return self._assemble_findings(clause, cached, role.role_code, role.label), stats
+        llm_cache_misses_total.labels(tenant_id=self._tenant_id).inc()
 
         output: Optional[LLMReviewOutput] = None
         for attempt in range(settings.llm_max_retries + 1):
+            call_started = time.perf_counter()
+            call_status = "error"
+            prompt_before = stats["prompt_tokens"]
+            completion_before = stats["completion_tokens"]
             try:
                 with self._concurrency_limiter.slot(self._tenant_id):
                     output, error = self._call_and_parse(messages)
+                call_status = "success" if output is not None else "invalid"
             except Exception as e:  # 网络/超时/鉴权等(SDK 层瞬态重试已耗尽)
                 logger.error("LLM 调用失败 (条款 %s): %s", clause.id, e)
                 stats["degraded"] = True
                 return [], stats  # 降级:该条款跳过 LLM 审查
             finally:
                 self._collect_usage(stats)
+                llm_calls_total.labels(
+                    tenant_id=self._tenant_id,
+                    model=settings.deepseek_model,
+                    status=call_status,
+                ).inc()
+                llm_call_duration_seconds.labels(
+                    tenant_id=self._tenant_id,
+                    model=settings.deepseek_model,
+                ).observe(time.perf_counter() - call_started)
+                prompt_delta = stats["prompt_tokens"] - prompt_before
+                completion_delta = stats["completion_tokens"] - completion_before
+                if prompt_delta:
+                    llm_tokens_total.labels(
+                        tenant_id=self._tenant_id,
+                        model=settings.deepseek_model,
+                        token_type="prompt",
+                    ).inc(prompt_delta)
+                if completion_delta:
+                    llm_tokens_total.labels(
+                        tenant_id=self._tenant_id,
+                        model=settings.deepseek_model,
+                        token_type="completion",
+                    ).inc(completion_delta)
 
             if output is not None:
                 break

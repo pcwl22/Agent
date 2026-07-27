@@ -292,7 +292,10 @@ def test_api_ignores_process_cache_without_store_record(monkeypatch):
     resp = client.delete("/report/rpt-cache-delete")
 
     assert resp.status_code == 404
-    assert all(item["report_id"] != "rpt-cache-delete" for item in client.get("/reports").json())
+    assert all(
+        item["report_id"] != "rpt-cache-delete"
+        for item in client.get("/reports").json()["items"]
+    )
 
 
 def test_api_updates_clause_text_and_marks_finding_resolved(monkeypatch):

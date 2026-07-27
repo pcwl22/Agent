@@ -26,6 +26,7 @@ data/rule_versions/
 data/secrets/
 *.log
 logs/
+backups/
 
 # Scratch probes
 /tmp_*.json

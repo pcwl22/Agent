@@ -16,6 +16,7 @@ from app.models import ReviewPerspective, ReviewReport
 from app.parser import ContractLimitError
 from app.schemas import (
     ClauseUpdate,
+    CursorPage,
     ManualFindingCreate,
     PdfDownloadData,
     ReportListItem,
@@ -35,14 +36,17 @@ router = APIRouter(
 )
 
 
-@router.get("/reports", response_model=list[ReportListItem])
+@router.get("/reports", response_model=CursorPage[ReportListItem])
 def list_reports(
-    limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: str | None = Query(default=None, max_length=4096),
     store: Any = Depends(get_tenant_store),
-) -> list[ReportListItem]:
+) -> CursorPage[ReportListItem]:
     """列出已持久化的审查报告。"""
-    return report_service.list_reports(store, limit=limit, offset=offset)
+    try:
+        return report_service.list_reports(store, limit=limit, cursor=cursor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/review", response_model=ReviewReport)

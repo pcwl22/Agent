@@ -117,8 +117,9 @@ python -m eval.run_eval --suite public.json --private-suite private.json --mode 
 作为观测任务返回 0；suite/配置/执行错误始终返回 2。
 
 `development` 保持原有本地兼容性，不要求配置私有数据。显式 `release` 或 `production`
-采用 fail-closed：必须成功加载至少一个私有 suite，且私有 suite 合计至少包含一个有标签
-case；缺少路径、文件不可读、manifest/SHA 无效、或只有 unlabeled smoke 时均返回退出码 2，
+采用 fail-closed：必须成功加载至少一个私有 suite，且私有 suite 合计至少包含一个
+`complete` 完整标注 case；缺少路径、文件不可读、manifest/SHA 无效、仅有 `partial` 正例或
+只有 unlabeled smoke 时均返回退出码 2，
 且不生成候选报告。`eval.baseline evaluate/gate` 使用同一 `--mode` 契约；其单个私有路径可由
 `--private-holdout` 或 `PRIVATE_HOLDOUT_PATH` 提供。
 
@@ -144,7 +145,7 @@ report 的 `rule_coverage` 必须区分两类覆盖缺口：`zero_positive_rules
 - micro/macro 与四类切片指标正确；
 - JSON report 不包含 case 正文；
 - 私有 suite 不输出 case ID、文件名、标签和命中明细，只贡献聚合指标；
-- release/production 缺少、损坏或无标注的私有 holdout 时 fail closed；
+- release/production 缺少、损坏或没有完整标注的私有 holdout 时 fail closed；
 - release/production 存在完全无保护的启用规则时质量门禁失败；
 - 默认 development 模式在没有私有 holdout 时继续可用；
 - unlabeled smoke 不进入准确率指标，并输出成功/失败、延迟和合同类型覆盖；

@@ -11,6 +11,7 @@
   - 规则引擎与 LLM 的发现分别标注来源(rule / llm),互为补充
   - 对同一条款、同类问题做去重,避免规则与 LLM 重复报同一风险
   - 任何单步失败都被捕获并记入 trace,不让整条流水线崩溃(优雅降级)
+  - 每个租户 Agent 独占可变规则引擎,避免 runtime 快照跨租户污染
 """
 from __future__ import annotations
 
@@ -24,6 +25,13 @@ from app.config import settings
 from app.contract_taxonomy import infer_contract_type
 from app.llm_reviewer import LLMReviewer, PROMPT_VERSION
 from app.logger import get_logger
+from app.metrics import (
+    contract_review_duration_seconds,
+    contract_reviews_total,
+    findings_per_review,
+    rule_engine_duration_seconds,
+    rule_executions_total,
+)
 from app.models import (
     Clause,
     Finding,
@@ -49,7 +57,11 @@ _RULES_PATH = Path(__file__).resolve().parent.parent / "rules" / "general_commer
 
 
 class ContractReviewAgent:
-    """合同审查 Agent。一次实例化,可复用于多次审查。"""
+    """合同审查 Agent。一次实例化,可复用于多次审查。
+
+    Agent 由依赖层按租户缓存,因此每个租户只需加载一次规则。规则引擎包含
+    可变 runtime 快照和 revision,不能跨租户或跨 Agent 实例共享。
+    """
 
     def __init__(
         self,
@@ -57,6 +69,7 @@ class ContractReviewAgent:
         *,
         tenant_id: str = "default",
     ):
+        self.tenant_id = tenant_id
         self.rule_engine = RuleEngine(rules_path)
         self.llm_reviewer = LLMReviewer(tenant_id=tenant_id)
 
@@ -77,6 +90,7 @@ class ContractReviewAgent:
         data     : 上传文件的原始字节
         filename : 原始文件名(用于判断类型与展示)
         """
+        review_started = time.perf_counter()
         report_id = f"rpt-{uuid.uuid4().hex}"
         trace: list[TraceStep] = []
         rule_snapshot = self.rule_engine.capture_execution_snapshot()
@@ -106,7 +120,7 @@ class ContractReviewAgent:
             trace[-1].status = "failed"
             trace[-1].error_code = "PARSE_EMPTY"
             trace[-1].detail = "未能提取到有效文本,审查终止"
-            return ReviewReport(
+            report = ReviewReport(
                 report_id=report_id, schema_version="1.3", contract_name=filename,
                 review_perspective=perspective,
                 source_sha256=hashlib.sha256(data).hexdigest(),
@@ -125,6 +139,8 @@ class ContractReviewAgent:
                 full_text="", clauses=[], findings=[],
                 summary=RiskSummary(), trace=trace,
             )
+            self._observe_review(report, review_started)
+            return report
 
         # 2) 条款切分 --------------------------------------------------- #
         clauses: list[Clause] = self._step(
@@ -139,6 +155,7 @@ class ContractReviewAgent:
             detail=f"识别合同类型: {contract_type_label} ({contract_type_code})",
         ))
 
+        rule_started = time.perf_counter()
         rule_findings: list[Finding] = self._step(
             trace,
             "rule_engine",
@@ -153,6 +170,22 @@ class ContractReviewAgent:
             default=[],
             error_code="RULE_ENGINE_FAILED",
         )
+        rule_duration = time.perf_counter() - rule_started
+        rule_engine_duration_seconds.labels(tenant_id=self.tenant_id).observe(rule_duration)
+        rule_trace = next((item for item in trace if item.step == "rule_engine"), None)
+        if rule_trace is not None and rule_trace.status == "success":
+            matched_rule_ids = {
+                finding.evidence.rule_id
+                for finding in rule_findings
+                if finding.evidence.rule_id
+            }
+            for rule in getattr(rule_snapshot, "rules", ()):
+                rule_id = str(rule.get("id") or "unknown")
+                rule_executions_total.labels(
+                    tenant_id=self.tenant_id,
+                    rule_id=rule_id,
+                    matched=str(rule_id in matched_rule_ids).lower(),
+                ).inc()
 
         # 4) LLM 审查(语义判断) --------------------------------------- #
         llm_findings, llm_meta = self._step(
@@ -208,7 +241,6 @@ class ContractReviewAgent:
         error_codes = list(
             dict.fromkeys(item.error_code for item in trace if item.error_code)
         )
-        rule_trace = next((item for item in trace if item.step == "rule_engine"), None)
         report = ReviewReport(
             report_id=report_id,
             schema_version="1.3",
@@ -242,7 +274,26 @@ class ContractReviewAgent:
             "审查完成: %s 共 %d 项发现 (高危 %d)",
             report_id, summary.total, summary.high,
         )
+        self._observe_review(report, review_started)
         return report
+
+    def _observe_review(self, report: ReviewReport, started_at: float) -> None:
+        perspective = report.review_perspective.value
+        status = report.pipeline_status.value
+        contract_reviews_total.labels(
+            tenant_id=self.tenant_id,
+            perspective=perspective,
+            status=status,
+        ).inc()
+        contract_review_duration_seconds.labels(
+            tenant_id=self.tenant_id,
+            perspective=perspective,
+        ).observe(time.perf_counter() - started_at)
+        for risk_level in ("high", "medium", "low", "info"):
+            findings_per_review.labels(
+                tenant_id=self.tenant_id,
+                risk_level=risk_level,
+            ).observe(getattr(report.summary, risk_level))
 
     # ------------------------------------------------------------------ #
     # 去重合并
