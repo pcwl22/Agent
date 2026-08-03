@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from io import BytesIO
+import subprocess
 import zipfile
 
 import docx
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from app import dependencies
 from app.config import settings
 from app.parser import ContractLimitError, extract_text_from_bytes, split_clauses
+import app.parser as parser
 from app.upload_utils import ALLOWED_EXT, read_contract_upload
 
 
@@ -276,6 +278,27 @@ def test_review_rejects_truncated_pdf_as_bad_request():
 
     assert response.status_code == 400
     assert "无法解析" in response.text
+
+
+def test_pdf_parser_times_out_instead_of_blocking_host_process(monkeypatch):
+    def timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd="pdf-worker", timeout=1)
+
+    monkeypatch.setattr(parser.subprocess, "run", timeout)
+
+    with pytest.raises(ContractLimitError, match="PDF 解析超时"):
+        extract_text_from_bytes(b"%PDF-1.7\n", "timeout.pdf")
+
+
+def test_pdf_worker_resource_limit_is_reported_as_contract_limit(monkeypatch):
+    monkeypatch.setattr(
+        parser.subprocess,
+        "run",
+        lambda *_args, **_kwargs: type("Result", (), {"returncode": 2, "stdout": b""})(),
+    )
+
+    with pytest.raises(ContractLimitError, match="PDF 解析超出资源限制"):
+        extract_text_from_bytes(b"%PDF-1.7\n", "limited.pdf")
 
 
 def test_sync_review_does_not_expose_internal_exception(monkeypatch):

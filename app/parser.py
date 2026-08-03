@@ -16,7 +16,9 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import re
+import sys
 import zipfile
 from pathlib import Path
 
@@ -70,14 +72,7 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
 
     try:
         if suffix == ".pdf":
-            import pdfplumber
-
-            parts: list[str] = []
-            with pdfplumber.open(io.BytesIO(data)) as pdf:
-                _validate_pdf_page_count(len(pdf.pages))
-                for page in pdf.pages:
-                    parts.append(page.extract_text() or "")
-            text = "\n".join(parts)
+            text = _extract_pdf_bytes_isolated(data)
         elif suffix == ".docx":
             import docx
 
@@ -97,13 +92,50 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
 
 
 def _extract_pdf(path: Path) -> str:
+    return _extract_pdf_bytes_isolated(path.read_bytes())
+
+
+def _extract_pdf_bytes_isolated(data: bytes) -> str:
+    """Parse untrusted PDF bytes in a killable subprocess.
+
+    PDF libraries can spend substantial CPU or memory on malformed files. A
+    subprocess gives the API/worker a hard wall-clock boundary and keeps a
+    failed parser from poisoning the host process.
+    """
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "app.pdf_extract_worker"],
+            input=data,
+            capture_output=True,
+            timeout=settings.pdf_parse_timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ContractLimitError("PDF 解析超时") from exc
+    if completed.returncode == 2:
+        raise ContractLimitError("PDF 解析超出资源限制")
+    if completed.returncode != 0:
+        raise ContractParseError("PDF 文件无法解析")
+    try:
+        return completed.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ContractParseError("PDF 解析结果编码无效") from exc
+
+
+def _extract_pdf_bytes(data: bytes) -> str:
+    """Worker-only PDF extraction implementation."""
     import pdfplumber
 
     parts: list[str] = []
-    with pdfplumber.open(path) as pdf:
+    extracted_chars = 0
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
         _validate_pdf_page_count(len(pdf.pages))
         for page in pdf.pages:
-            parts.append(page.extract_text() or "")
+            page_text = page.extract_text() or ""
+            extracted_chars += len(page_text)
+            if extracted_chars > settings.max_extracted_chars:
+                raise ContractLimitError("PDF 提取文本超过字符上限")
+            parts.append(page_text)
     return "\n".join(parts)
 
 

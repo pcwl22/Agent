@@ -77,12 +77,14 @@ class Settings(BaseSettings):
     log_format: str = "text"
     max_upload_mb: int = 10
     max_pdf_pages: int = 300
+    pdf_parse_timeout_seconds: int = 30
     max_extracted_chars: int = 1_000_000
     max_contract_clauses: int = 1000
     max_docx_compression_ratio: float = 100.0
     max_docx_entries: int = 10_000
     llm_max_retries: int = 2
     llm_timeout: int = 60
+    llm_max_output_tokens: int = 1200
     llm_transport_retries: int = 2  # SDK 层瞬态重试(连接/408/429/5xx),与 JSON 校验重试独立
     llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
     llm_global_max_concurrency: int = 16  # 单进程内所有租户共享的 LLM 调用上限
@@ -228,8 +230,12 @@ class Settings(BaseSettings):
             raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
         if self.llm_max_review_clauses < 0:
             raise RuntimeError("LLM_MAX_REVIEW_CLAUSES must be >= 0")
+        if self.llm_max_output_tokens < 128:
+            raise RuntimeError("LLM_MAX_OUTPUT_TOKENS must be >= 128")
         if self.max_pdf_pages < 1:
             raise RuntimeError("MAX_PDF_PAGES must be >= 1")
+        if self.pdf_parse_timeout_seconds < 1:
+            raise RuntimeError("PDF_PARSE_TIMEOUT_SECONDS must be >= 1")
         if self.max_extracted_chars < 1:
             raise RuntimeError("MAX_EXTRACTED_CHARS must be >= 1")
         if self.max_contract_clauses < 1:

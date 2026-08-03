@@ -396,6 +396,7 @@ def test_dead_letter_retention_must_be_positive():
     ("field", "value", "message"),
     [
         ("max_pdf_pages", 0, "MAX_PDF_PAGES"),
+        ("pdf_parse_timeout_seconds", 0, "PDF_PARSE_TIMEOUT_SECONDS"),
         ("max_extracted_chars", 0, "MAX_EXTRACTED_CHARS"),
         ("max_contract_clauses", 0, "MAX_CONTRACT_CLAUSES"),
         ("llm_max_review_clauses", -1, "LLM_MAX_REVIEW_CLAUSES"),

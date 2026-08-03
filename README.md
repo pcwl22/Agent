@@ -10,7 +10,7 @@
 
 ## 当前版本
 
-当前稳定发布为 [`v0.1.1`](https://github.com/pcwl22/Agent/releases/tag/v0.1.1)，初版为
+当前稳定发布为 [`v0.1.2`](https://github.com/pcwl22/Agent/releases/tag/v0.1.2)，上一版为
 [`v0.1.0`](https://github.com/pcwl22/Agent/releases/tag/v0.1.0)。`main` 分支的 CI、Release Quality、
 PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号流程均已通过。
 
@@ -226,11 +226,14 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `BACKEND_HOST_PORT` | `18081` | 后端宿主机映射端口；Vite 开发代理默认连接该端口 |
 | `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
+| `MAX_PDF_PAGES` | `300` | 单个 PDF 最大页数 |
+| `PDF_PARSE_TIMEOUT_SECONDS` | `30` | 隔离 PDF 解析进程的最大执行时间 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
 | `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |
 | `LLM_MAX_CONCURRENCY` | `8` | 单次合同条款并发数 |
 | `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
 | `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
+| `LLM_MAX_OUTPUT_TOKENS` | `1200` | 单条款 LLM 输出 token 上限 |
 | `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
 | `JOB_RUN_INLINE` | `false` | `false` 时由独立 worker 消费任务；生产禁止设为 `true` |
 | `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
@@ -365,6 +368,7 @@ locust -f tests/performance/locustfile.py --host=http://127.0.0.1:18081
 ```powershell
 python scripts/build_enterprise_eval_suite.py --check
 python -m eval.run_eval
+$env:ALLOW_ONLINE_SMOKE='1'
 python -m eval.smoke_e2e
 python -m compileall app
 docker compose config --quiet
@@ -421,6 +425,7 @@ runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据�
 - 自主迭代：`docs/spec_enterprise_autonomous_iteration.md`
 - 规则制品签名：`docs/spec_enterprise_artifact_signing.md`
 - 可靠性与安全加固：`docs/spec_reliability_hardening.md`
+- 企业发布加固补充：`docs/spec_enterprise_hardening_followup.md`
 - 修改后合同导出：`docs/spec_modified_contract_export.md`
 - 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
 

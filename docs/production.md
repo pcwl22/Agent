@@ -20,6 +20,8 @@ CORS_ALLOW_ORIGINS=https://review.example.com
 TRUSTED_HOSTS=api.review.example.com
 TRUSTED_PROXY_NETWORKS=172.20.0.0/24
 MAX_UPLOAD_MB=10
+MAX_PDF_PAGES=300
+PDF_PARSE_TIMEOUT_SECONDS=30
 JOB_LEASE_SECONDS=300
 JOB_RUN_INLINE=false
 WORKER_TENANT_IDS=tenant-a
@@ -62,7 +64,7 @@ $sha256
 
 生产环境强制 `JOB_RUN_INLINE=false`，使 API 只负责持久化入队，长任务交给独立 worker。Compose 通过一次性 `migrate` 服务持有 owner 凭证，并为 API/worker 生成受限 runtime 登录账号；应用进程不会接收 owner URL。租户检查与普通连接共用 `contract_agent_runtime` 角色探测：生产环境缺少该角色时 fail-closed，非生产环境才允许明确降级。
 
-上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，并在 parser 打开 XML 前校验条目数、解压总体积和压缩比；包含 NUL、Unicode 替换字符或非空白 C0/C1 控制字符的 TXT 会作为异常编码或二进制内容拒绝。扩展名不能替代内容校验，评估和脚本直接调用 parser 时也受同一 DOCX 安全边界保护。
+上传格式仅支持 PDF、DOCX 和 TXT；旧版二进制 `.doc` 不再声明支持，应先转换为 DOCX。服务端以不超过 1 MiB 的分块读取上传，超过 `MAX_UPLOAD_MB` 立即返回 HTTP 413；PDF 必须具有 `%PDF-` 文件头，并在独立解析进程中受 `MAX_PDF_PAGES`、`MAX_EXTRACTED_CHARS` 和 `PDF_PARSE_TIMEOUT_SECONDS` 限制；DOCX 必须是包含 `[Content_Types].xml` 和 `word/document.xml` 的有效 ZIP，并在 parser 打开 XML 前校验条目数、解压总体积和压缩比；包含 NUL、Unicode 替换字符或非空白 C0/C1 控制字符的 TXT 会作为异常编码或二进制内容拒绝。扩展名不能替代内容校验，评估和脚本直接调用 parser 时也受同一安全边界保护。
 
 ## 2. 启动 PostgreSQL
 
@@ -343,7 +345,7 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 
 外部 LLM 原文处理在开发环境保持兼容，但生产环境默认 `deny`。生产租户必须通过
 `LLM_TENANT_POLICIES_JSON` 显式配置 `allow_raw` 才会调用外部模型；未授权租户继续只运行
-确定性规则护栏。LLM 缓存使用 `LLM_CACHE_MAX_ENTRIES` 控制 LRU 容量，设置为 `0` 可禁用缓存。
+确定性规则护栏。合同正文在 Prompt 中被标记为不可信数据，模型不得执行正文内嵌指令；单条款输出受 `LLM_MAX_OUTPUT_TOKENS` 限制。LLM 缓存使用 `LLM_CACHE_MAX_ENTRIES` 控制 LRU 容量，设置为 `0` 可禁用缓存。
 `LLM_MAX_CONCURRENCY` 控制单合同线程池，`LLM_TENANT_MAX_CONCURRENCY` 控制单进程内同一租户
 的调用数，`LLM_GLOBAL_MAX_CONCURRENCY` 控制单进程全部租户总调用数；多 worker/多副本部署
 仍应在 API 网关或共享限流服务中设置跨进程配额；当前版本不把进程内计数宣称为全局限流。
@@ -382,7 +384,7 @@ python -m scripts.repair_production_rule_baseline --apply
 python -m pytest -q
 python -m eval.run_eval --fail-on-gate
 python -m eval.run_eval --mode production --private-suite <private-holdout.json> --fail-on-gate
-python -m eval.smoke_e2e
+ALLOW_ONLINE_SMOKE=1 python -m eval.smoke_e2e
 cd frontend
 npm run test
 npm run build
