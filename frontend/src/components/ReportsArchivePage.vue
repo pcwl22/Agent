@@ -9,7 +9,9 @@
         <h3>历史报告</h3>
         <p>{{ reports.length }} 份已持久化，可打开复核、导出 PDF 或删除归档。</p>
       </div>
-      <button class="icon-button" title="刷新" @click="$emit('refreshReports')">↻</button>
+      <button class="icon-button" title="刷新报告" aria-label="刷新报告" @click="$emit('refreshReports')">
+        <RefreshCw :size="17" :stroke-width="1.8" aria-hidden="true" />
+      </button>
     </div>
 
     <div class="archive-grid">
@@ -23,8 +25,8 @@
           <span>{{ item.contract_type }}</span>
           <small>{{ item.total_findings }} 项 / 高危 {{ item.high }} / {{ formatDate(item.created_at, "short") }}</small>
         </button>
-        <button class="text-button danger-link" title="删除历史报告" @click="confirmDelete(item)">
-          删除
+        <button class="icon-button danger-icon" title="删除历史报告" aria-label="删除历史报告" @click="confirmDelete(item)">
+          <Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" />
         </button>
       </article>
     </div>
@@ -35,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import { RefreshCw, Trash2 } from "@lucide/vue";
 import { formatDate } from "../utils";
 import type { ReportListItem } from "../types";
 

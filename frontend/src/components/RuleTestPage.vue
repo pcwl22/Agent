@@ -5,7 +5,10 @@
         <h4>测试文本</h4>
         <p>粘贴合同条款片段，使用当前运行时规则库即时查看命中结果。</p>
       </div>
-      <button class="outline-icon-button" type="button" @click="$emit('refreshRules')">刷新规则</button>
+      <button class="outline-icon-button button-with-icon" type="button" @click="$emit('refreshRules')">
+        <RefreshCw :size="15" aria-hidden="true" />
+        <span>刷新规则</span>
+      </button>
     </div>
 
     <div class="rule-test-panel">
@@ -27,7 +30,8 @@
         <textarea v-model="ruleTestText" rows="8" placeholder="粘贴一段合同条款，测试当前规则库会命中哪些发现。"></textarea>
       </label>
       <div class="inline-actions">
-        <button class="primary-button" type="button" :disabled="!ruleTestText.trim() || ruleTestBusy" @click="runRuleTest">
+        <button class="primary-button button-with-icon" type="button" :disabled="!ruleTestText.trim() || ruleTestBusy" @click="runRuleTest">
+          <ScanSearch :size="16" aria-hidden="true" />
           {{ ruleTestBusy ? "测试中..." : "测试规则" }}
         </button>
         <span class="model-note">{{ ruleTestResults.length }} 条命中</span>
@@ -47,6 +51,7 @@
 
 <script setup lang="ts">
 import { computed, inject, ref, type ComputedRef } from "vue";
+import { RefreshCw, ScanSearch } from "@lucide/vue";
 import type { ApiClient } from "../api";
 import { riskLabel } from "../labels";
 import { ruleDisplayId } from "../ruleDisplay";

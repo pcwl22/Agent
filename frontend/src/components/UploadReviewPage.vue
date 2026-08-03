@@ -5,7 +5,7 @@
 <template>
   <section class="content-panel upload-page">
     <div>
-      <p class="eyebrow">Ready</p>
+      <p class="eyebrow"><Sparkles :size="14" aria-hidden="true" /> READY / REVIEW</p>
       <h2>选择一份合同开始审查</h2>
       <p>结果将按当前后端存储配置保存，可审查状态、追踪证据，并导出 PDF 报告。</p>
     </div>
@@ -13,6 +13,7 @@
     <div class="action-grid">
       <label class="file-drop large">
         <input type="file" accept=".pdf,.docx,.txt" @click="resetInput" @change="onFile" />
+        <UploadCloud class="file-drop-icon" :size="30" :stroke-width="1.5" aria-hidden="true" />
         <strong>{{ selectedFileName }}</strong>
         <span>支持 PDF、DOCX、TXT</span>
       </label>
@@ -38,8 +39,14 @@
       </section>
 
       <div class="review-start-actions">
-        <button class="primary-button" type="button" :disabled="!canReview || busy" @click="$emit('runReview')">同步审查</button>
-        <button class="ghost-button" type="button" :disabled="!canReview || busy" @click="$emit('submitJob')">后台任务</button>
+        <button class="primary-button button-with-icon" type="button" :disabled="!canReview || busy" @click="$emit('runReview')">
+          <Play :size="16" aria-hidden="true" />
+          <span>同步审查</span>
+        </button>
+        <button class="ghost-button button-with-icon" type="button" :disabled="!canReview || busy" @click="$emit('submitJob')">
+          <Clock3 :size="16" aria-hidden="true" />
+          <span>后台任务</span>
+        </button>
       </div>
 
       <div v-if="job" class="job-card">
@@ -61,6 +68,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { Clock3, Play, Sparkles, UploadCloud } from "@lucide/vue";
 import type { ReviewJob, ReviewPerspective } from "../types";
 
 const props = defineProps<{

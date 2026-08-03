@@ -207,8 +207,8 @@
             >
               <div class="rule-version-diff-head">
                 <strong>与上一版本对比</strong>
-                <small v-if="latestVersionDiff.base_version_id">
-                  {{ latestVersionDiff.target_version_id }} ← {{ latestVersionDiff.base_version_id }}
+                  <small v-if="latestVersionDiff.base_version_id" class="version-diff-route">
+                  {{ latestVersionDiff.target_version_id }} <ArrowLeft :size="13" aria-hidden="true" /> {{ latestVersionDiff.base_version_id }}
                 </small>
                 <small v-else>暂无上一版本可对比</small>
               </div>
@@ -565,6 +565,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowLeft } from "@lucide/vue";
 import {
   countCaseMatches,
   coverageCaseIds,

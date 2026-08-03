@@ -11,7 +11,9 @@
       type="button"
       @click="$emit('select', item.value)"
     >
+      <component :is="item.icon" class="nav-icon" :size="17" :stroke-width="1.8" aria-hidden="true" />
       <span>{{ item.label }}</span>
+      <span v-if="activeMenu === item.value" class="nav-active-dot" aria-hidden="true"></span>
     </button>
 
     <button
@@ -19,13 +21,29 @@
       type="button"
       @click="$emit('select', 'settings')"
     >
+      <Settings2 class="nav-icon" :size="17" :stroke-width="1.8" aria-hidden="true" />
       <span>系统设置</span>
+      <span v-if="activeMenu === 'settings'" class="nav-active-dot" aria-hidden="true"></span>
     </button>
   </nav>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import {
+  Archive,
+  ChartNoAxesColumnIncreasing,
+  ClipboardCheck,
+  FlaskConical,
+  Gauge,
+  GitBranch,
+  ListChecks,
+  MessageSquareMore,
+  ScanSearch,
+  Settings2,
+  ShieldCheck,
+  TestTube,
+} from "@lucide/vue";
 
 import { visibleMenus } from "../navigationPolicy";
 import type { AuthMeResponse, SidebarMenuKey } from "../types";
@@ -33,6 +51,7 @@ import type { AuthMeResponse, SidebarMenuKey } from "../types";
 interface NavItem {
   label: string;
   value: SidebarMenuKey;
+  icon: typeof ScanSearch;
 }
 
 const props = defineProps<{
@@ -47,16 +66,16 @@ defineEmits<{
 }>();
 
 const primaryItems: NavItem[] = [
-  { label: "审查工作台", value: "workbench" },
-  { label: "报告归档", value: "reports" },
-  { label: "规则库管理", value: "rules-library" },
-  { label: "测试文本", value: "rules-test" },
-  { label: "规则候选队列", value: "rules-candidates" },
-  { label: "真实样本验证", value: "rules-real-samples" },
-  { label: "人工反馈沉淀", value: "rules-feedback" },
-  { label: "覆盖矩阵", value: "rules-coverage" },
-  { label: "评估仪表盘", value: "rules-evaluation" },
-  { label: "迭代控制台", value: "iterations" },
+  { label: "审查工作台", value: "workbench", icon: ScanSearch },
+  { label: "报告归档", value: "reports", icon: Archive },
+  { label: "规则库管理", value: "rules-library", icon: ShieldCheck },
+  { label: "测试文本", value: "rules-test", icon: TestTube },
+  { label: "规则候选队列", value: "rules-candidates", icon: ListChecks },
+  { label: "真实样本验证", value: "rules-real-samples", icon: ClipboardCheck },
+  { label: "人工反馈沉淀", value: "rules-feedback", icon: MessageSquareMore },
+  { label: "覆盖矩阵", value: "rules-coverage", icon: ChartNoAxesColumnIncreasing },
+  { label: "评估仪表盘", value: "rules-evaluation", icon: Gauge },
+  { label: "迭代控制台", value: "iterations", icon: GitBranch },
 ];
 
 const visiblePrimaryItems = computed(() => {

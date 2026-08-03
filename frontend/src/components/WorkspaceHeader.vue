@@ -20,9 +20,16 @@
       </div>
 
       <div class="top-actions">
-        <button class="ghost-button" @click="$emit('newReview')">上传新合同</button>
-        <button class="ghost-button" :disabled="!report" @click="$emit('downloadPdf')">下载 PDF</button>
-        <button class="primary-button" :disabled="!report" @click="$emit('downloadModifiedContract')">
+        <button class="ghost-button button-with-icon" @click="$emit('newReview')">
+          <FilePlus2 :size="16" aria-hidden="true" />
+          <span>上传新合同</span>
+        </button>
+        <button class="ghost-button button-with-icon" :disabled="!report" @click="$emit('downloadPdf')">
+          <FileDown :size="16" aria-hidden="true" />
+          <span>下载 PDF</span>
+        </button>
+        <button class="primary-button button-with-icon" :disabled="!report" @click="$emit('downloadModifiedContract')">
+          <FilePenLine :size="16" aria-hidden="true" />
           导出修改稿
         </button>
       </div>
@@ -54,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { FileDown, FilePenLine, FilePlus2 } from "@lucide/vue";
 import { formatDate } from "../utils";
 import type { ReviewReport } from "../types";
 
