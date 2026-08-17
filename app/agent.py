@@ -50,6 +50,7 @@ from app.review_roles import (
     role_risk_score,
 )
 from app.rule_engine import RuleEngine
+from app.review_graph import ReviewState, build_review_graph
 
 logger = get_logger(__name__)
 
@@ -72,6 +73,7 @@ class ContractReviewAgent:
         self.tenant_id = tenant_id
         self.rule_engine = RuleEngine(rules_path)
         self.llm_reviewer = LLMReviewer(tenant_id=tenant_id)
+        self.review_graph = build_review_graph(self)
 
     # ------------------------------------------------------------------ #
     # 对外主入口
@@ -84,12 +86,184 @@ class ContractReviewAgent:
         use_span_extraction: bool = False,
         review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> ReviewReport:
-        """
-        审查一份合同(从原始字节开始),返回完整报告。
+        """Run the LangGraph review workflow and return its report."""
+        state: ReviewState = {
+            "data": data,
+            "filename": filename,
+            "use_span_extraction": use_span_extraction,
+            "review_perspective": review_perspective,
+        }
+        result = self.review_graph.invoke(state)
+        return result["report"]
 
-        data     : 上传文件的原始字节
-        filename : 原始文件名(用于判断类型与展示)
-        """
+    def _graph_prepare(self, state: ReviewState) -> ReviewState:
+        """Initialize graph state for this tenant and review."""
+        role = get_review_role(state.get("review_perspective", ReviewPerspective.NEUTRAL))
+        snapshot = self.rule_engine.capture_execution_snapshot()
+        trace = [TraceStep(
+            step="review_role",
+            detail=(
+                f"审查角色: {role.label}; "
+                f"我方别名: {('/'.join(role.self_aliases) if role.self_aliases else '无预设')}"
+            ),
+        )]
+        filename = state["filename"]
+        logger.info(
+            "开始审查合同: filename_sha256=%s (report_id=%s)",
+            hashlib.sha256(filename.encode("utf-8")).hexdigest()[:12],
+            state.get("report_id"),
+        )
+        return {
+            **state,
+            "review_started": time.perf_counter(),
+            "trace": trace,
+            "report_id": f"rpt-{uuid.uuid4().hex}",
+            "rule_snapshot": snapshot,
+            "artifact_identity": dict(snapshot.artifact_identity or {}),
+            "role": role,
+            "perspective": role.perspective,
+        }
+
+    def _graph_parse(self, state: ReviewState) -> ReviewState:
+        trace = state["trace"]
+        full_text = self._step(
+            trace, "parse",
+            lambda: parser.extract_text_from_bytes(state["data"], state["filename"]),
+            summary=lambda value: f"提取正文 {len(value)} 字",
+        )
+        if full_text and full_text.strip():
+            return {**state, "full_text": full_text}
+        trace[-1].status = "failed"
+        trace[-1].error_code = "PARSE_EMPTY"
+        trace[-1].detail = "未能提取到有效文本,审查终止"
+        return {**state, "full_text": "", "terminal": True}
+
+    def _graph_split(self, state: ReviewState) -> ReviewState:
+        clauses = self._step(
+            state["trace"], "split", lambda: parser.split_clauses(state["full_text"]),
+            summary=lambda value: f"切分出 {len(value)} 个条款",
+        )
+        return {**state, "clauses": clauses}
+
+    def _graph_classify(self, state: ReviewState) -> ReviewState:
+        code, label = infer_contract_type(state["filename"], state["full_text"])
+        state["trace"].append(TraceStep(
+            step="contract_type", detail=f"识别合同类型: {label} ({code})"
+        ))
+        return {**state, "contract_type_code": code, "contract_type_label": label}
+
+    def _graph_rules(self, state: ReviewState) -> ReviewState:
+        started = time.perf_counter()
+        findings = self._step(
+            state["trace"], "rule_engine",
+            lambda: self.rule_engine.run_snapshot(
+                state["rule_snapshot"], state["full_text"], state["clauses"],
+                contract_type=state["contract_type_code"],
+                review_perspective=state["perspective"],
+            ),
+            summary=lambda value: f"规则命中 {len(value)} 项",
+            default=[], error_code="RULE_ENGINE_FAILED",
+        )
+        rule_engine_duration_seconds.labels(tenant_id=self.tenant_id).observe(
+            time.perf_counter() - started
+        )
+        rule_trace = next((item for item in reversed(state["trace"]) if item.step == "rule_engine"), None)
+        if rule_trace is not None and rule_trace.status == "success":
+            matched = {item.evidence.rule_id for item in findings if item.evidence.rule_id}
+            for rule in getattr(state["rule_snapshot"], "rules", ()):
+                rule_id = str(rule.get("id") or "unknown")
+                rule_executions_total.labels(
+                    tenant_id=self.tenant_id, rule_id=rule_id,
+                    matched=str(rule_id in matched).lower(),
+                ).inc()
+        return {**state, "rule_findings": findings}
+
+    def _graph_llm(self, state: ReviewState) -> ReviewState:
+        llm_findings, meta = self._step(
+            state["trace"], "llm_review",
+            lambda: self.llm_reviewer.review_clauses(
+                state["clauses"], review_perspective=state["perspective"]
+            ),
+            summary=lambda value: (
+                f"LLM 发现 {len(value[0])} 项 (审查 {value[1].get('reviewed', 0)} 条款, "
+                f"重试 {value[1].get('retries', 0)} 次, 降级 {value[1].get('degraded', False)})"
+            ),
+            default=([], {"degraded": True}), error_code="LLM_REVIEW_FAILED",
+        )
+        if meta.get("degraded"):
+            _mark_trace_degraded(state["trace"], "llm_review", "LLM_PARTIAL_FAILURE")
+        if int(meta.get("invalid_evidence_quotes", 0) or 0) > 0:
+            _mark_trace_degraded(state["trace"], "llm_evidence", "LLM_EVIDENCE_INVALID")
+        span_findings = []
+        if state.get("use_span_extraction"):
+            state["trace"].append(TraceStep(step="span_extraction", detail="外部证据抽取已停用,跳过该步骤"))
+        return {**state, "llm_findings": llm_findings, "llm_meta": meta, "span_findings": span_findings}
+
+    def _graph_merge(self, state: ReviewState) -> ReviewState:
+        role = state["role"]
+        merged = self._step(
+            state["trace"], "merge",
+            lambda: self._merge_findings(
+                state.get("rule_findings", []), state.get("span_findings", []),
+                state.get("llm_findings", []), role,
+            ),
+            summary=lambda value: f"合并去重后共 {len(value)} 项发现",
+            default=lambda: self._fallback_merge_findings(
+                state.get("rule_findings", []), state.get("span_findings", []),
+                state.get("llm_findings", []), role,
+            ), error_code="MERGE_FAILED",
+        )
+        return {**state, "merged": merged}
+
+    def _graph_summarize(self, state: ReviewState) -> ReviewState:
+        summary = RiskSummary.from_findings(state.get("merged", []))
+        state["trace"].append(TraceStep(
+            step="summarize",
+            detail=f"高危 {summary.high} / 中危 {summary.medium} / 低危 {summary.low} / 提示 {summary.info}",
+        ))
+        return {**state, "summary": summary}
+
+    def _graph_report(self, state: ReviewState) -> ReviewState:
+        trace = state["trace"]
+        degraded_steps = list(dict.fromkeys(item.step for item in trace if item.status in {"degraded", "failed"}))
+        error_codes = list(dict.fromkeys(item.error_code for item in trace if item.error_code))
+        summary = state.get("summary", RiskSummary())
+        meta = state.get("llm_meta", {})
+        report = ReviewReport(
+            report_id=state["report_id"], schema_version="1.3", contract_name=state["filename"],
+            contract_type=state.get("contract_type_label", "通用商务合同"),
+            review_perspective=state["perspective"],
+            source_sha256=hashlib.sha256(state["data"]).hexdigest(),
+            current_text_sha256=hashlib.sha256(state.get("full_text", "").encode("utf-8")).hexdigest(),
+            rule_version=state["rule_snapshot"].version,
+            rule_revision=state["rule_snapshot"].revision,
+            rule_artifact_sha256=str(state["artifact_identity"].get("manifest_sha256") or ""),
+            rule_artifact_status=str(state["artifact_identity"].get("status") or "legacy"),
+            rule_artifact_key_id=str(state["artifact_identity"].get("key_id") or ""),
+            llm_provider=str(meta.get("provider") or "deepseek"),
+            llm_model=str(meta.get("model") or settings.deepseek_model),
+            prompt_version=PROMPT_VERSION, llm_stats=meta,
+            pipeline_status=PipelineStatus.FAILED if state.get("terminal") else (
+                PipelineStatus.DEGRADED if degraded_steps else PipelineStatus.COMPLETE
+            ),
+            degraded_steps=degraded_steps, error_codes=error_codes,
+            rule_engine_executed=any(item.step == "rule_engine" and item.status == "success" for item in trace),
+            full_text=state.get("full_text", ""), clauses=state.get("clauses", []),
+            findings=state.get("merged", []), summary=summary, trace=trace,
+        )
+        self._observe_review(report, state["review_started"])
+        logger.info("审查完成: %s 共 %d 项发现 (高危 %d)", report.report_id, summary.total, summary.high)
+        return {**state, "report": report}
+
+    def _run_pipeline(
+        self,
+        data: bytes,
+        filename: str,
+        *,
+        use_span_extraction: bool = False,
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
+    ) -> ReviewReport:
+        """Compatibility implementation used while nodes are extracted incrementally."""
         review_started = time.perf_counter()
         report_id = f"rpt-{uuid.uuid4().hex}"
         trace: list[TraceStep] = []

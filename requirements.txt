@@ -5,6 +5,7 @@ python-dotenv>=1.0
 
 # === LLM ===
 openai>=1.30          # DeepSeek 兼容 OpenAI SDK
+langgraph>=0.2        # 审查流程状态图编排
 
 # === Parsing ===
 pdfplumber>=0.11,<0.11.10
