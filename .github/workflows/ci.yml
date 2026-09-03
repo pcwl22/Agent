@@ -191,7 +191,7 @@ jobs:
               },
               {
                   "username": "local-admin",
-                  "actor_id": "ci-admin",
+                  "actor_id": "local-admin",
                   "tenant_id": "ci-tenant",
                   "roles": ["system_admin"],
                   "scopes": ["*"],

@@ -797,6 +797,13 @@ def test_worker_cli_once_honors_limit_and_poll_seconds(monkeypatch):
 def test_worker_polls_each_configured_tenant_with_bound_store_and_agent(monkeypatch):
     from app import worker
 
+    # This unit test supplies an in-memory tenant-aware root store.  The
+    # production guard normally requires DATABASE_URL for multiple tenants,
+    # but no database connection is involved here; provide a non-empty
+    # placeholder so the test remains hermetic in CI environments without a
+    # deployment .env file.
+    monkeypatch.setattr(settings, "database_url", "postgresql://unit-test")
+
     assert worker._worker_id_for_tenant(
         "worker-base", "tenant-a"
     ) == worker._worker_id_for_tenant("worker-base", "tenant-a")
