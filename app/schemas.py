@@ -24,20 +24,20 @@ class ReviewStatusUpdate(BaseModel):
 class ManualFindingCreate(BaseModel):
     """人工补充 AI/规则未识别出的审查发现。"""
 
-    title: str
-    detail: str
-    suggestion: str = ""
+    title: str = Field(max_length=300)
+    detail: str = Field(max_length=8_000)
+    suggestion: str = Field(default="", max_length=8_000)
     risk_level: RiskLevel = RiskLevel.MEDIUM
     finding_type: FindingType = FindingType.RISKY_CLAUSE
-    clause_id: str | None = None
-    quote: str | None = None
+    clause_id: str | None = Field(default=None, max_length=200)
+    quote: str | None = Field(default=None, max_length=4_000)
     review_status: ReviewStatus = ReviewStatus.CONFIRMED
     expected_revision: int | None = None
 
 
 class ClauseUpdate(BaseModel):
-    text: str
-    finding_id: str | None = None
+    text: str = Field(max_length=20_000)
+    finding_id: str | None = Field(default=None, max_length=200)
     expected_revision: int | None = None
 
 

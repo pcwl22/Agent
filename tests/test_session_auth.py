@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
+from app import dependencies
 from app.auth import (
     ActorContext,
     actor_from_session,
@@ -136,6 +137,45 @@ def test_login_cookie_authenticates_auth_me_and_logout(monkeypatch, tmp_path: Pa
         assert logged_out.status_code == 200
         assert logged_out.json() == {"ok": True}
         assert client.get("/auth/me").status_code == 401
+
+
+def test_logout_revokes_stolen_cookie_in_shared_session_store(monkeypatch, tmp_path: Path):
+    class SessionStore:
+        def __init__(self) -> None:
+            self.active: set[str] = set()
+
+        def create_auth_session(self, session_id: str, username: str, expires_at: int) -> None:
+            self.active.add(session_id)
+
+        def revoke_auth_session(self, session_id: str) -> None:
+            self.active.discard(session_id)
+
+        def is_auth_session_active(self, session_id: str) -> bool:
+            return session_id in self.active
+
+    secret_file = tmp_path / "session-secret"
+    secret_file.write_bytes(b"s" * 48)
+    monkeypatch.setattr(global_settings, "app_users_json", json.dumps([_user_payload()]))
+    monkeypatch.setattr(global_settings, "app_session_secret_file", str(secret_file))
+    store = SessionStore()
+    dependencies.set_store_override(store)
+    app = FastAPI()
+    app.include_router(identity_router)
+    try:
+        with TestClient(app) as client:
+            assert client.post(
+                "/auth/login",
+                json={"username": "alice", "password": "correct-password"},
+            ).status_code == 200
+            stolen = client.cookies.get("contract_agent_session")
+            assert stolen
+            assert client.post("/auth/logout").status_code == 200
+
+        with TestClient(app) as attacker:
+            attacker.cookies.set("contract_agent_session", stolen)
+            assert attacker.get("/auth/me").status_code == 401
+    finally:
+        dependencies.reset_overrides()
 
 
 def test_login_rate_limit_blocks_repeated_failures(monkeypatch, tmp_path: Path):

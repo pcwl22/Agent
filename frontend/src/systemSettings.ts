@@ -1,6 +1,7 @@
 const POLICY_LABELS: Record<string, string> = {
   single_tenant_workspace: "单工作区",
   local_single_tenant_legacy: "本地单租户模式",
+  local_single_tenant_only: "本地单租户模式",
   postgresql_rls_from_actor_context: "PostgreSQL 行级租户隔离",
   report_export_and_logs_should_use_redacted_text: "导出与日志使用脱敏文本",
   local_reports_retained_until_operator_deletes: "报告保留至人工删除",

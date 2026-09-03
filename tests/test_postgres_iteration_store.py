@@ -64,6 +64,46 @@ def test_iteration_status_compare_and_set_and_event_stream(store):
     assert events[-1]["event_type"] == "iteration.evaluating"
 
 
+def test_iteration_creation_rolls_back_run_and_event_when_audit_fails(
+    store, monkeypatch
+):
+    from app.postgres_store import AuditWriteError
+
+    iteration_id = f"iter-audit-{uuid.uuid4().hex[:10]}"
+    now = datetime.now(timezone.utc).isoformat()
+    run = {
+        "iteration_id": iteration_id,
+        "candidate_id": f"cand-{uuid.uuid4().hex[:10]}",
+        "mode": "manual",
+        "status": "pending",
+        "baseline_revision": 1,
+        "policy": {},
+        "result": {},
+        "created_at": now,
+        "updated_at": now,
+    }
+
+    def fail_audit(*_args, **_kwargs):
+        raise AuditWriteError("forced iteration create audit failure")
+
+    monkeypatch.setattr(store, "_append_audit_record_with_cursor", fail_audit)
+    with pytest.raises(AuditWriteError, match="forced iteration create audit failure"):
+        store.create_iteration_run_with_event_and_audit(
+            run,
+            "iteration.created",
+            {"mode": "manual"},
+            {
+                "action": "iteration.create",
+                "resource_type": "iteration",
+                "resource_id": iteration_id,
+                "detail": {},
+            },
+        )
+
+    assert store.get_iteration_run(iteration_id) is None
+    assert store.list_iteration_events(iteration_id) == []
+
+
 def test_terminal_iteration_delete_is_atomic_and_running_iteration_is_protected(store):
     running_id = f"iter-running-{uuid.uuid4().hex[:10]}"
     terminal_id = f"iter-terminal-{uuid.uuid4().hex[:10]}"

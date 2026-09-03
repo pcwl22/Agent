@@ -10,7 +10,7 @@ from app.auth import ActorContext
 from app.dependencies import get_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewReport
-from app.postgres_store import PostgresStore
+from app.postgres_store import AuditWriteError, PostgresStore
 from app.request_context import get_request_context
 from app.services import dlp
 
@@ -31,7 +31,9 @@ def audit(
     detail: dict | None = None,
     store: Any | None = None,
     actor: ActorContext | None = None,
+    critical: bool = False,
 ) -> None:
+    """Append an audit event, optionally failing closed for critical events."""
     store = store or get_store()
     record = audit_record(
         action,
@@ -49,8 +51,12 @@ def audit(
                 record["resource_id"],
                 payload,
             )
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         logger.exception("审计日志写入失败")
+        if critical:
+            if isinstance(exc, AuditWriteError):
+                raise
+            raise AuditWriteError("关键审计日志写入失败") from exc
 
 
 def audit_record(

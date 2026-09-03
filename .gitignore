@@ -30,6 +30,9 @@ backups/
 
 # Scratch probes
 /tmp_*.json
+/pytest-review-temp/
+/work/
+/FIXES_APPLIED.md
 
 # IDE
 .claude/

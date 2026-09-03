@@ -1,10 +1,23 @@
-"""Pure feedback analysis shared by HTTP routes and autonomous governance."""
+"""Feedback analysis and application workflows.
+
+The workflow functions keep DLP, provenance, persistence and audit orchestration
+out of FastAPI routers so the same use cases can be invoked by HTTP, workers,
+or service-level tests.
+"""
 from __future__ import annotations
 
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 
+from app import evaluation
+from app.api_helpers import audit, audit_record
+from app.auth import ActorContext
 from app.api_helpers import list_stored_reports
-from app.schemas import RuleImprovementItem
+from app.schemas import RealSampleItem, RealSampleLabelProvenance, RuleCandidateItem, RuleImprovementItem
+from app.services import dlp
+from app.services.exceptions import ValidationError
+from app.services.real_sample_labels import real_sample_label_fingerprint
 
 
 def rule_improvements(store: Any) -> list[RuleImprovementItem]:
@@ -139,3 +152,131 @@ def unique_examples(examples: list[str]) -> list[str]:
         seen.add(key)
         output.append(text)
     return output[:10]
+
+
+def convert_to_real_sample(
+    *,
+    rule_id: str,
+    item: RuleImprovementItem,
+    action: str,
+    actor: ActorContext,
+    store: Any,
+) -> RealSampleItem:
+    """Convert reviewed rule evidence into isolated training data."""
+    evidence = feedback_evidence_for_rule(rule_id, action, store)
+    protected = dlp.protect_examples(
+        [entry["text"] for entry in evidence],
+        source_refs=[entry["source_ref"] for entry in evidence],
+        limit=10,
+    )
+    if not protected.examples:
+        raise ValidationError("没有可沉淀的人工反馈片段")
+
+    expected_rule_ids = [rule_id] if action != "narrow" else []
+    must_not_hit = [rule_id] if action == "narrow" else []
+    text = "\n\n".join(protected.examples)
+    created_at = datetime.now(timezone.utc).isoformat()
+    sample = RealSampleItem(
+        sample_id=f"real-{uuid.uuid4().hex[:10]}",
+        name=f"反馈沉淀-{item.title}",
+        source_label=f"feedback:{action}",
+        redacted_text=text,
+        expected_rule_ids=expected_rule_ids,
+        must_not_hit=must_not_hit,
+        example_fingerprints=protected.fingerprints,
+        source_refs=protected.source_refs,
+        split="train",
+        label_provenance=RealSampleLabelProvenance(
+            policy="partial",
+            status="provisional",
+            source="feedback",
+            derived_from_prediction=True,
+            label_fingerprint=real_sample_label_fingerprint(
+                text, expected_rule_ids, must_not_hit
+            ),
+            labeled_by=actor.actor_id,
+            labeled_at=datetime.now(timezone.utc).isoformat(),
+        ),
+        created_at=created_at,
+    )
+    audit_entry = audit_record(
+        "feedback.real_sample.convert",
+        "rule_feedback",
+        rule_id,
+        {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
+        actor=actor,
+    )
+    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    if callable(atomic_create):
+        persisted = atomic_create(sample.model_dump(), audit_entry)
+        sample = RealSampleItem.model_validate(persisted)
+    elif hasattr(store, "create_real_sample"):
+        store.create_real_sample(sample.model_dump())
+    else:
+        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
+    if not callable(atomic_create):
+        audit(
+            "feedback.real_sample.convert",
+            "rule_feedback",
+            rule_id,
+            {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
+            store=store,
+            actor=actor,
+        )
+    return sample
+
+
+def convert_to_rule_candidate(
+    *,
+    rule_id: str,
+    item: RuleImprovementItem,
+    action: str,
+    actor: ActorContext,
+    store: Any,
+) -> RuleCandidateItem:
+    """Create a governed rule candidate from reviewed evidence."""
+    evidence = feedback_evidence_for_rule(rule_id, action, store)
+    protected = dlp.protect_examples(
+        [entry["text"] for entry in evidence],
+        source_refs=[entry["source_ref"] for entry in evidence],
+    )
+    if not protected.examples:
+        raise ValidationError("没有可沉淀的人工反馈片段")
+
+    candidate = RuleCandidateItem(
+        candidate_id=f"cand-{uuid.uuid4().hex[:10]}",
+        rule_id=rule_id,
+        title=dlp.redact_text(item.title),
+        action=action,
+        priority=item.priority,
+        recommendation=dlp.redact_text(item.recommendation),
+        examples=protected.examples,
+        example_fingerprints=protected.fingerprints,
+        source_refs=protected.source_refs,
+        created_by=actor.actor_id,
+        created_at=datetime.now(timezone.utc).isoformat(),
+    )
+    audit_entry = audit_record(
+        "feedback.rule_candidate.create",
+        "rule_feedback",
+        rule_id,
+        {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
+        actor=actor,
+    )
+    atomic_create = getattr(store, "create_rule_candidate_with_audit", None)
+    if callable(atomic_create):
+        persisted = atomic_create(candidate.model_dump(), audit_entry)
+        return RuleCandidateItem.model_validate(persisted)
+    if hasattr(store, "create_rule_candidate"):
+        store.create_rule_candidate(candidate.model_dump())
+    else:
+        evaluation.mutate_rule_candidates(lambda candidates: candidates.append(candidate.model_dump()))
+    audit(
+        "feedback.rule_candidate.create",
+        "rule_feedback",
+        rule_id,
+        {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
+        store=store,
+        actor=actor,
+    )
+    return candidate

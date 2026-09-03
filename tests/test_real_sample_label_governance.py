@@ -343,7 +343,11 @@ def test_patch_real_changes_rotate_label_identity_but_display_and_same_values_do
     store = GovernanceStore()
     client = _client(
         store,
-        _actor("editor-2", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+        _actor(
+            "editor-2",
+            roles={"evaluation_curator"},
+            scopes={"evaluation:write", "evaluation:verify"},
+        ),
     )
     store.create_real_sample(_verified_payload("real-edit"))
     try:
@@ -385,7 +389,11 @@ def test_real_sample_rejects_overlapping_positive_and_negative_rule_labels():
     store = GovernanceStore()
     client = _client(
         store,
-        _actor("editor-2", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+        _actor(
+            "editor-2",
+            roles={"evaluation_curator"},
+            scopes={"evaluation:write", "evaluation:verify"},
+        ),
     )
     store.create_real_sample(_verified_payload("real-overlap"))
     try:
@@ -438,7 +446,11 @@ def test_name_only_patch_preserves_a_concurrent_verification():
     store = ConcurrentVerifyStore()
     client = _client(
         store,
-        _actor("maker-1", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+        _actor(
+            "maker-1",
+            roles={"evaluation_curator"},
+            scopes={"evaluation:write", "evaluation:verify"},
+        ),
     )
     try:
         created = client.post(
@@ -462,6 +474,25 @@ def test_name_only_patch_preserves_a_concurrent_verification():
         assert response.json()["split"] == "validation"
         assert response.json()["label_provenance"]["status"] == "verified"
         assert response.json()["label_provenance"]["verified_by"] == "curator-2"
+    finally:
+        _cleanup()
+
+
+def test_regular_writer_cannot_mutate_or_delete_verified_gate_sample():
+    store = GovernanceStore()
+    store.create_real_sample(_verified_payload("protected", split="holdout"))
+    client = _client(
+        store,
+        _actor("writer-1", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
+    )
+    try:
+        patched = client.patch(
+            "/evaluation/real-samples/protected", json={"name": "tampered"}
+        )
+        deleted = client.delete("/evaluation/real-samples/protected")
+        assert patched.status_code == 403
+        assert deleted.status_code == 403
+        assert store.samples["protected"]["name"] == "protected"
     finally:
         _cleanup()
 

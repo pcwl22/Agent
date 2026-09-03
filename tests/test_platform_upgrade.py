@@ -415,6 +415,45 @@ def test_api_adds_manual_finding_and_updates_summary(monkeypatch):
     assert bad.status_code == 404
 
 
+def test_existing_finding_status_update_remains_available_at_manual_quota(monkeypatch):
+    import app.api as api
+
+    store = _MemoryStore()
+    report = _report("rpt-manual-quota")
+    store.save_report(report)
+    monkeypatch.setattr(_deps, "_store_override", store)
+    monkeypatch.setattr(settings, "app_api_key", "")
+    monkeypatch.setattr(settings, "max_manual_findings_per_report", 1)
+    client = TestClient(api.app)
+
+    created = client.post(
+        "/report/rpt-manual-quota/findings",
+        json={"title": "人工发现", "detail": "人工补充风险"},
+    )
+    assert created.status_code == 200, created.text
+    revision = created.json()["revision"]
+
+    updated = client.patch(
+        "/report/rpt-manual-quota/finding/f-001",
+        json={"status": "resolved", "expected_revision": revision},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["findings"][0]["review_status"] == "resolved"
+
+    quota = client.post(
+        "/report/rpt-manual-quota/findings",
+        json={"title": "第二个人工发现", "detail": "应被配额阻止"},
+    )
+    assert quota.status_code == 400
+    assert quota.json()["detail"]["code"] == "manual_finding_limit_reached"
+
+    missing = client.patch(
+        "/report/rpt-manual-quota/finding/missing",
+        json={"status": "resolved", "expected_revision": updated.json()["revision"]},
+    )
+    assert missing.status_code == 404
+
+
 def test_review_job_success(monkeypatch):
     import app.api as api
 

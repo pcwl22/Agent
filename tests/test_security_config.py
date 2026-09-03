@@ -102,6 +102,18 @@ def test_production_rejects_inline_job_execution():
         config.validate_security()
 
 
+def test_local_store_rejects_multiple_configured_tenants():
+    config = Settings(
+        app_environment="development",
+        app_api_credentials_json=json.dumps([_valid_credential(tenant_id="tenant-a")]),
+        worker_tenant_ids="default",
+        database_url="",
+    )
+
+    with pytest.raises(RuntimeError, match="multiple tenants"):
+        config.validate_security()
+
+
 def test_ci_runs_password_authenticated_real_user_and_layout_workflows():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     playwright = (ROOT / "frontend" / "playwright.config.ts").read_text(encoding="utf-8")
@@ -241,6 +253,21 @@ def test_production_accepts_hashed_credentials_without_legacy_key():
 
     config.validate_security()
     assert config.api_credentials[0].tenant_id == "tenant-a"
+
+
+def test_legacy_api_key_cannot_duplicate_hashed_credential():
+    config = Settings(
+        app_environment="production",
+        app_api_key="same-secret",
+        app_api_credentials_json=json.dumps(
+            [_valid_credential(key_sha256=hashlib.sha256(b"same-secret").hexdigest())]
+        ),
+        database_url="postgresql://prod-db/contract_agent",
+        job_run_inline=False,
+    )
+
+    with pytest.raises(RuntimeError, match="must not duplicate"):
+        config.validate_security()
 
 
 def test_production_non_default_tenant_credentials_require_database():

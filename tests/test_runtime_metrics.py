@@ -33,7 +33,7 @@ class _MetricRecorder:
 
 
 def test_review_job_records_retry_and_processing_duration(monkeypatch, tmp_path: Path):
-    from app.routers import jobs
+    from app.services import job_execution as jobs
 
     duration = _MetricRecorder()
     retries = _MetricRecorder()
@@ -75,7 +75,7 @@ def test_review_job_records_retry_and_processing_duration(monkeypatch, tmp_path:
 
 
 def test_worker_batch_refreshes_queue_depth_metrics(monkeypatch):
-    from app.routers import jobs
+    from app.services import job_execution as jobs
 
     queue_depth = _MetricRecorder()
     store = InMemoryStore()

@@ -269,7 +269,7 @@ def security_policy(
         tenant_isolation=(
             "postgresql_rls_from_actor_context"
             if settings.database_url
-            else "local_single_tenant_legacy"
+            else "local_single_tenant_only"
         ),
         data_redaction="report_export_and_logs_should_use_redacted_text",
         retention_policy="local_reports_retained_until_operator_deletes",

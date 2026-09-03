@@ -87,6 +87,18 @@ def test_auth_me_reports_iteration_capabilities_from_authoritative_policy() -> N
     }
 
 
+def test_auth_me_iteration_delete_requires_dedicated_scope() -> None:
+    read_only = _get_identity(
+        _actor("reader", roles={"system_admin"}, scopes={"iteration:read"})
+    )
+    delete = _get_identity(
+        _actor("deleter", roles={"system_admin"}, scopes={"iteration:delete"})
+    )
+
+    assert read_only["capabilities"]["iteration_delete"] is False
+    assert delete["capabilities"]["iteration_delete"] is True
+
+
 def test_auth_me_local_development_keeps_existing_admin_experience() -> None:
     identity = _get_identity(
         _actor(

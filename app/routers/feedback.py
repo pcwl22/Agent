@@ -1,13 +1,10 @@
 """Human-feedback summaries, conversion, and rule-candidate routes."""
 from __future__ import annotations
 
-import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app import evaluation
 from app.api_helpers import audit, audit_record, list_stored_reports
 from app.auth import ActorContext, require_api_key, require_scopes
 from app.dependencies import get_tenant_store
@@ -20,15 +17,13 @@ from app.schemas import (
     FeedbackConvertRequest,
     FeedbackSummary,
     RealSampleItem,
-    RealSampleLabelProvenance,
     RuleCandidateDecisionResult,
     RuleCandidateItem,
     RuleImprovementItem,
     CursorPage,
 )
-from app.services import dlp
 from app.services import feedback as feedback_service
-from app.services.real_sample_labels import real_sample_label_fingerprint
+from app.services.exceptions import ValidationError
 from app.postgres_store import AuditWriteError
 
 router = APIRouter()
@@ -110,70 +105,14 @@ def convert_rule_feedback_to_real_sample(
     """把某条规则的人工反馈一键沉淀为真实样本。"""
     item = _rule_improvement_item(rule_id, store)
     action = body.action if body and body.action else item.action
-    evidence = feedback_service.feedback_evidence_for_rule(rule_id, action, store)
-    protected = dlp.protect_examples(
-        [entry["text"] for entry in evidence],
-        source_refs=[entry["source_ref"] for entry in evidence],
-        limit=10,
-    )
-    if not protected.examples:
-        raise HTTPException(status_code=400, detail="没有可沉淀的人工反馈片段")
-    created_at = datetime.now(timezone.utc).isoformat()
-    sample = RealSampleItem(
-        sample_id=f"real-{uuid.uuid4().hex[:10]}",
-        name=f"反馈沉淀-{item.title}",
-        source_label=f"feedback:{action}",
-        redacted_text="\n\n".join(protected.examples),
-        expected_rule_ids=[rule_id] if action != "narrow" else [],
-        must_not_hit=[rule_id] if action == "narrow" else [],
-        example_fingerprints=protected.fingerprints,
-        source_refs=protected.source_refs,
-        split="train",
-        label_provenance=RealSampleLabelProvenance(
-            policy="partial",
-            status="provisional",
-            source="feedback",
-            derived_from_prediction=True,
-            label_fingerprint=real_sample_label_fingerprint(
-                "\n\n".join(protected.examples),
-                [rule_id] if action != "narrow" else [],
-                [rule_id] if action == "narrow" else [],
-            ),
-            labeled_by=actor_context.actor_id,
-            labeled_at=created_at,
-        ),
-        created_at=created_at,
-    )
-    audit_entry = audit_record(
-        "feedback.real_sample.convert",
-        "rule_feedback",
-        rule_id,
-        {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
-        actor=actor_context,
-    )
-    atomic_create = getattr(store, "create_real_sample_with_audit", None)
-    if callable(atomic_create):
-        try:
-            persisted = atomic_create(sample.model_dump(), audit_entry)
-        except AuditWriteError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        sample = RealSampleItem.model_validate(persisted)
-    elif hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
-    else:
-        evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
-    if not callable(atomic_create):
-        audit(
-            "feedback.real_sample.convert",
-            "rule_feedback",
-            rule_id,
-            {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
-            store=store,
-            actor=actor_context,
+    try:
+        return feedback_service.convert_to_real_sample(
+            rule_id=rule_id, item=item, action=action, actor=actor_context, store=store
         )
-    return sample
-
-
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 @router.post(
     "/feedback/rule-improvements/{rule_id}/rule-candidate",
     response_model=RuleCandidateItem,
@@ -188,58 +127,14 @@ def convert_rule_feedback_to_candidate(
     """把某条规则的人工反馈沉淀为待评审规则候选。"""
     item = _rule_improvement_item(rule_id, store)
     action = body.action if body and body.action else item.action
-    evidence = feedback_service.feedback_evidence_for_rule(rule_id, action, store)
-    protected = dlp.protect_examples(
-        [entry["text"] for entry in evidence],
-        source_refs=[entry["source_ref"] for entry in evidence],
-    )
-    if not protected.examples:
-        raise HTTPException(status_code=400, detail="没有可沉淀的人工反馈片段")
-    candidate = RuleCandidateItem(
-        candidate_id=f"cand-{uuid.uuid4().hex[:10]}",
-        rule_id=rule_id,
-        title=dlp.redact_text(item.title),
-        action=action,
-        priority=item.priority,
-        recommendation=dlp.redact_text(item.recommendation),
-        examples=protected.examples,
-        example_fingerprints=protected.fingerprints,
-        source_refs=protected.source_refs,
-        created_by=actor_context.actor_id,
-        created_at=datetime.now(timezone.utc).isoformat(),
-    )
-    audit_entry = audit_record(
-        "feedback.rule_candidate.create",
-        "rule_feedback",
-        rule_id,
-        {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
-        actor=actor_context,
-    )
-    atomic_create = getattr(store, "create_rule_candidate_with_audit", None)
-    if callable(atomic_create):
-        try:
-            persisted = atomic_create(candidate.model_dump(), audit_entry)
-        except AuditWriteError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        candidate = RuleCandidateItem.model_validate(persisted)
-    elif hasattr(store, "create_rule_candidate"):
-        store.create_rule_candidate(candidate.model_dump())
-    else:
-        evaluation.mutate_rule_candidates(
-            lambda candidates: candidates.append(candidate.model_dump())
+    try:
+        return feedback_service.convert_to_rule_candidate(
+            rule_id=rule_id, item=item, action=action, actor=actor_context, store=store
         )
-    if not callable(atomic_create):
-        audit(
-            "feedback.rule_candidate.create",
-            "rule_feedback",
-            rule_id,
-            {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
-            store=store,
-            actor=actor_context,
-        )
-    return candidate
-
-
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 @router.get(
     "/feedback/rule-candidates",
     response_model=CursorPage[RuleCandidateItem],

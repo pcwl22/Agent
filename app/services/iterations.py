@@ -457,6 +457,7 @@ def start_iteration(
     agent: Any,
     store: Any,
     proposer_actor: str | None = None,
+    creation_audit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     _require_iteration_store(store)
     if mode not in {"shadow", "manual", "auto"}:
@@ -497,8 +498,14 @@ def start_iteration(
         "created_at": now,
         "updated_at": now,
     }
-    store.create_iteration_run(run)
-    store.add_iteration_event(iteration_id, "iteration.created", {"mode": mode})
+    atomic_create = getattr(store, "create_iteration_run_with_event_and_audit", None)
+    if callable(atomic_create) and creation_audit is not None:
+        creation_audit = dict(creation_audit)
+        creation_audit["resource_id"] = iteration_id
+        atomic_create(run, "iteration.created", {"mode": mode}, creation_audit)
+    else:
+        store.create_iteration_run(run)
+        store.add_iteration_event(iteration_id, "iteration.created", {"mode": mode})
     if store.update_iteration_run_if_status(iteration_id, "pending", {"status": "evaluating"}) is None:
         raise IterationError("迭代状态已被其他操作更新")
     store.add_iteration_event(iteration_id, "iteration.evaluating", {})

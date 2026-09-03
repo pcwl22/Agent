@@ -239,6 +239,7 @@ def test_reused_connection_rebinds_transaction_local_tenant_context(tenant_store
 
 def test_worker_batch_claims_jobs_only_from_bound_tenant(tenant_stores, monkeypatch):
     from app.routers import jobs as jobs_router
+    from app.services import job_execution
 
     tenant_a, tenant_b = tenant_stores
     suffix = uuid.uuid4().hex[:12]
@@ -257,7 +258,7 @@ def test_worker_batch_claims_jobs_only_from_bound_tenant(tenant_stores, monkeypa
     claimed: list[str] = []
 
     monkeypatch.setattr(
-        jobs_router,
+        job_execution,
         "run_review_job",
         lambda *args, **kwargs: claimed.append(
             (kwargs.get("claimed_job") or args[-1]).job_id

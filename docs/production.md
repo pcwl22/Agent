@@ -246,6 +246,7 @@ Authorization: Bearer credential-plaintext-known-only-to-the-caller
 - `rules:break_glass`：仅与 `system_admin` 组合后允许直接修改、删除、删除版本或回滚生产规则。
 - `rules:version:write`：仅与 `system_admin` 组合后允许保存并激活规则版本。
 - `iteration:read`：读取当前租户的迭代、审批事件和 Canary 观测。
+- `iteration:delete`：仅与 `system_admin` 组合后删除终态迭代并保留审计记录。
 - `iteration:evaluate`：与 `rule_proposer`、`automation` 或 `system_admin` 组合后创建评估；
   自主循环只接受 `automation` 或 `system_admin`。
 - `iteration:deploy`：与 `release_manager` 或 `system_admin` 组合后创建 observation Canary。
@@ -487,20 +488,16 @@ npm.cmd run test:e2e --prefix frontend -- e2e/real-user-simulation.spec.ts e2e/r
 maker 登记、checker 独立验证、maker 清理和审查视角传递。密码只从 gitignored 文件读取，
 不得写入测试报告、终端日志或 Git 跟踪文件。
 
-## 7. 后续企业能力
+## 7. 企业级生产 GA 边界
 
-当前是可部署的生产基础骨架，但还不是完整企业平台。后续建议：
-
-- OIDC/SSO、短期访问令牌和集中式身份生命周期管理
-- 分布式任务调度与自主循环 leader election
-- 任务载荷对象存储与加密保留策略
-- 报告留存策略与脱敏
-- 签名私钥迁移至 HSM/KMS、自动轮换与 WORM 审计导出
-- HTTPS、边缘反向代理、跨进程 LLM 速率限制与共享缓存
+本版本的生产 GA 交付边界为本地账号 + RBAC、PostgreSQL 唯一生产存储、独立
+Worker、租户 RLS、会话撤销、追加式审计、规则签名、上传资源限制、质量门禁和
+备份恢复演练。OIDC/SSO、分布式调度、对象存储、HSM/KMS、WORM 审计导出和跨进程
+LLM 限流不属于本版本交付范围。
 
 ## 8. 数据库前置权限
 
-生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20260724_0015`，包含共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列，以及租户优先的报告键集分页索引。`0015` 使用 Alembic autocommit block 执行 `CREATE INDEX CONCURRENTLY`，避免在迁移事务中失败。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
+生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20260817_0016`，包含共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列、租户优先的报告键集分页索引和会话撤销表。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
 
 备份、隔离恢复和 RPO/RTO 约束见 `docs/backup_restore.md`。
 

@@ -5,7 +5,6 @@
 <template>
   <main class="app-shell">
     <AppSidebar :active-menu="activeMenu" :identity="identity" @select-menu="selectMenu" />
-
     <section class="workspace">
       <WorkspaceHeader
         v-if="activeMenu === 'workbench'"
@@ -24,7 +23,6 @@
           </div>
         </div>
       </section>
-
       <section v-if="error" class="notice error" role="alert">{{ error }}</section>
       <section v-if="reviewProgress.active" class="review-progress" role="status" aria-live="polite">
         <div class="progress-head">
@@ -45,7 +43,6 @@
         </ol>
       </section>
       <section v-if="busy" class="notice" role="status">正在处理合同，请稍候...</section>
-
       <RouterView v-slot="{ Component }">
         <component
           :is="Component"
@@ -125,7 +122,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref } from "vue";
 import { START_LOCATION, useRoute, useRouter } from "vue-router";
-import { ApiClient } from "./api";
 import AppSidebar from "./components/AppSidebar.vue";
 import { canAccessMenu, createNavigationScope, planMenuNavigation } from "./navigationPolicy";
 import { menuForRoute, routeForMenu } from "./router";
@@ -134,16 +130,14 @@ import { useConnectionStatus } from "./useConnectionStatus";
 import { useReviewProgress } from "./useReviewProgress";
 import { clauseRiskMap, filterFindings, modifiedContractFilename, pdfFilename } from "./utils";
 import type {
-  ManualFindingPayload,
-  ReportListItem,
-  ReviewJob,
   ReviewPerspective,
-  ReviewReport,
   ReviewStatus,
   RiskLevel,
   SidebarMenuKey,
 } from "./types";
 import { normalizeReviewPerspective } from "./reviewPerspective";
+import { backendClientFactory } from "./services/backendClient";
+import { useReviewWorkflow } from "./useReviewWorkflow";
 
 const apiBase = ref(
   localStorage.getItem("contract-agent-api-base") || import.meta.env.VITE_API_BASE || "/api",
@@ -156,26 +150,10 @@ const {
   refreshHealth: refreshConnectionHealth,
 } = useConnectionStatus(
   apiBase,
-  (base) => new ApiClient(base),
+  (base) => backendClientFactory.create(base),
 );
-const reports = ref<ReportListItem[]>([]);
-const reportsHasMore = ref(false);
-const reportsNextCursor = ref<string | null>(null);
-const REPORT_PAGE_SIZE = 50;
-const report = ref<ReviewReport | null>(null);
-const job = ref<ReviewJob | null>(null);
-const selectedFile = ref<File | null>(null);
-const uploadSessionKey = ref(0);
-const busy = ref(false);
 const error = ref("");
 const navigationScope = createNavigationScope();
-const {
-  reviewProgress,
-  resetProgress,
-  startReviewProgress,
-  setProgress,
-  finishProgress,
-} = useReviewProgress();
 const riskFilter = ref<RiskLevel | "all">("all");
 const statusFilter = ref<ReviewStatus | "all">("all");
 const route = useRoute();
@@ -189,17 +167,55 @@ const preferredIterationId = ref<string | null>(null);
 const reviewPerspective = ref<ReviewPerspective>(
   normalizeReviewPerspective(localStorage.getItem("contract-agent-review-perspective")),
 );
-let jobPollTimer: ReturnType<typeof setTimeout> | null = null;
-let jobPollAbort: AbortController | null = null;
-let jobRefreshInFlight = false;
-let jobPollFailures = 0;
-let reviewJobIdempotencyKey: string | null = null;
-
-const client = computed(() => new ApiClient(apiBase.value));
+const client = computed(() => backendClientFactory.create(apiBase.value));
 // Single shared ApiClient: child pages inject this ComputedRef so every request
 // uses the current API base and browser session cookie.
 provide("apiClient", client);
 const loginBusy = ref(false);
+const workflow = useReviewWorkflow(client, {
+  reviewPerspective,
+  navigationScope,
+  beginOperation: beginGlobalOperation,
+  showError: showGlobalError,
+  navigateToWorkbench: async () => {
+    await router.push(routeForMenu("workbench"));
+  },
+  onReportSelected: (selectedReport) => {
+    activeFindingId.value = selectedReport?.findings[0]?.id ?? null;
+  },
+  onFindingSelected: (findingId) => {
+    activeFindingId.value = findingId;
+  },
+  onFeedbackChanged: () => {
+    feedbackRefreshToken.value += 1;
+  },
+});
+const {
+  reports,
+  reportsHasMore,
+  report,
+  job,
+  selectedFile,
+  uploadSessionKey,
+  busy,
+  reviewProgress,
+  selectFile,
+  runReview,
+  submitJob,
+  refreshJob,
+  retryJob,
+  setStatus,
+  modifyClause,
+  addManualFinding,
+  stopJobPolling,
+  refreshReports,
+  loadMoreReports,
+  loadReport,
+  loadReportFromArchive,
+  deleteReportFromArchive,
+  resetWorkflow,
+  clearSession,
+} = workflow;
 const clauseRisk = computed(() => (report.value ? clauseRiskMap(report.value) : {}));
 const selectedFileName = computed(() => selectedFile.value?.name ?? "选择合同文件");
 const progressMessage = computed(() =>
@@ -284,16 +300,10 @@ async function logout() {
   try {
     await client.value.logout();
   } finally {
-    stopJobPolling();
+    clearSession();
     identity.value = null;
     health.value = null;
     securityPolicy.value = null;
-    report.value = null;
-    job.value = null;
-    selectedFile.value = null;
-    reviewJobIdempotencyKey = null;
-    reports.value = [];
-    reportsNextCursor.value = null;
     error.value = "";
     await router.replace(routeForMenu("settings"));
   }
@@ -334,32 +344,9 @@ async function refreshHealth() {
   }
 }
 
-function stopJobPolling() {
-  if (jobPollTimer !== null) {
-    clearTimeout(jobPollTimer);
-    jobPollTimer = null;
-  }
-  jobPollAbort?.abort();
-  jobPollAbort = null;
-  jobPollFailures = 0;
-}
-
-function scheduleJobPolling(delayMs = 1_500) {
-  if (!job.value || !["queued", "running"].includes(job.value.status)) return;
-  if (jobPollTimer !== null) clearTimeout(jobPollTimer);
-  jobPollTimer = setTimeout(() => {
-    jobPollTimer = null;
-    void refreshJob(true);
-  }, delayMs);
-}
-
 function selectFileForReview(file: File | null) {
-  stopJobPolling();
-  selectedFile.value = file;
-  job.value = null;
-  reviewJobIdempotencyKey = null;
+  selectFile(file);
   error.value = "";
-  resetProgress();
 }
 
 function selectFinding(findingId: string) {
@@ -367,269 +354,16 @@ function selectFinding(findingId: string) {
   findingFocusToken.value += 1;
 }
 
-async function refreshReports(scopeToken = navigationScope.current()) {
-  try {
-    const page = await client.value.listReports(REPORT_PAGE_SIZE);
-    reports.value = page.items;
-    reportsHasMore.value = page.has_more;
-    reportsNextCursor.value = page.next_cursor ?? null;
-  } catch (err) {
-    showGlobalError(
-      scopeToken,
-      err instanceof Error ? `加载报告列表失败：${err.message}` : "加载报告列表失败",
-    );
-  }
-}
-
-async function loadMoreReports() {
-  const scopeToken = navigationScope.current();
-  try {
-    const page = await client.value.listReports(REPORT_PAGE_SIZE, reportsNextCursor.value);
-    const existing = new Set(reports.value.map((item) => item.report_id));
-    reports.value.push(...page.items.filter((item) => !existing.has(item.report_id)));
-    reportsHasMore.value = page.has_more;
-    reportsNextCursor.value = page.next_cursor ?? null;
-  } catch (err) {
-    showGlobalError(
-      scopeToken,
-      err instanceof Error ? `加载更多报告失败：${err.message}` : "加载更多报告失败",
-    );
-  }
-}
-
 async function refreshReportsFromUi() {
   const scopeToken = beginGlobalOperation();
   await refreshReports(scopeToken);
 }
 
-async function loadReport(reportId: string): Promise<boolean> {
-  const scopeToken = beginGlobalOperation();
-  busy.value = true;
-  try {
-    report.value = await client.value.getReport(reportId);
-    activeFindingId.value = report.value.findings[0]?.id ?? null;
-    return true;
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "加载报告失败");
-    return false;
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function loadReportFromArchive(reportId: string) {
-  if (await loadReport(reportId)) await router.push(routeForMenu("workbench"));
-}
-
-async function deleteReportFromArchive(reportId: string) {
-  const scopeToken = beginGlobalOperation();
-  busy.value = true;
-  reports.value = reports.value.filter((item) => item.report_id !== reportId);
-  try {
-    await client.value.deleteReport(reportId);
-    if (report.value?.report_id === reportId) {
-      report.value = null;
-      activeFindingId.value = null;
-    }
-    await refreshReports(scopeToken);
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "删除报告失败");
-    await refreshReports(scopeToken);
-  } finally {
-    busy.value = false;
-  }
-}
-
 function startNewReview() {
-  stopJobPolling();
-  report.value = null;
-  job.value = null;
-  selectedFile.value = null;
-  reviewJobIdempotencyKey = null;
+  resetWorkflow();
   activeFindingId.value = null;
   error.value = "";
-  uploadSessionKey.value += 1;
-  resetProgress();
   void router.push(routeForMenu("workbench"));
-}
-
-async function runReview() {
-  if (!selectedFile.value) return;
-  const scopeToken = beginGlobalOperation();
-  stopJobPolling();
-  busy.value = true;
-  startReviewProgress("sync");
-  try {
-    localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
-    report.value = await client.value.review(
-      selectedFile.value,
-      false,
-      reviewPerspective.value,
-    );
-    activeFindingId.value = report.value.findings[0]?.id ?? null;
-    await router.push(routeForMenu("workbench"));
-    await refreshReports(navigationScope.current());
-    finishProgress("审查完成");
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "审查失败");
-    resetProgress();
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function submitJob() {
-  if (!selectedFile.value) return;
-  const scopeToken = beginGlobalOperation();
-  stopJobPolling();
-  busy.value = true;
-  startReviewProgress("job");
-  try {
-    localStorage.setItem("contract-agent-review-perspective", reviewPerspective.value);
-    reviewJobIdempotencyKey ||= crypto.randomUUID();
-    job.value = await client.value.createReviewJob(
-      selectedFile.value,
-      false,
-      reviewPerspective.value,
-      undefined,
-      reviewJobIdempotencyKey,
-    );
-    setProgress("rules", 45, "后台任务已提交，等待执行");
-    scheduleJobPolling(800);
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "任务提交失败");
-    resetProgress();
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function refreshJob(fromPoll = false) {
-  if (!job.value || jobRefreshInFlight) return;
-  const scopeToken = navigationScope.current();
-  const jobId = job.value.job_id;
-  jobRefreshInFlight = true;
-  jobPollAbort = new AbortController();
-  let nextPollDelay: number | null = null;
-  try {
-    const nextJob = await client.value.getReviewJob(jobId, jobPollAbort.signal);
-    if (job.value?.job_id !== jobId) return;
-    job.value = nextJob;
-    jobPollFailures = 0;
-    if (nextJob.status === "queued") {
-      setProgress(
-        "upload",
-        18,
-        nextJob.attempts > 0 ? "后台任务等待重试（自动刷新）" : "后台任务排队中（自动刷新）",
-      );
-      nextPollDelay = 1_500;
-    }
-    if (nextJob.status === "running") {
-      setProgress("llm", 72, "后台任务审查中（自动刷新）");
-      nextPollDelay = 2_000;
-    }
-    if (nextJob.status === "succeeded" && nextJob.report_id) {
-      stopJobPolling();
-      finishProgress("后台审查完成");
-      await loadReportFromArchive(nextJob.report_id);
-      await refreshReports(navigationScope.current());
-    } else if (nextJob.status === "failed") {
-      stopJobPolling();
-      showGlobalError(scopeToken, nextJob.error || "后台审查失败");
-      resetProgress();
-    } else if (nextJob.status === "dead_letter") {
-      stopJobPolling();
-      showGlobalError(scopeToken, nextJob.error || "后台任务多次重试后仍失败");
-      resetProgress();
-    }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") return;
-    showGlobalError(
-      scopeToken,
-      err instanceof Error ? `刷新后台任务失败：${err.message}` : "刷新后台任务失败",
-    );
-    if (fromPoll && job.value?.job_id === jobId) {
-      jobPollFailures += 1;
-      nextPollDelay = Math.min(10_000, 1_500 * 2 ** jobPollFailures);
-    }
-  } finally {
-    jobRefreshInFlight = false;
-    jobPollAbort = null;
-    if (nextPollDelay !== null) scheduleJobPolling(nextPollDelay);
-  }
-}
-
-async function setStatus(findingId: string, status: ReviewStatus) {
-  if (!report.value) return;
-  const scopeToken = beginGlobalOperation();
-  try {
-    report.value = await client.value.updateFindingStatus(
-      report.value.report_id,
-      findingId,
-      status,
-      report.value.revision,
-    );
-    feedbackRefreshToken.value += 1;
-    await refreshReports(scopeToken);
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "更新审查状态失败");
-  }
-}
-
-async function modifyClause(
-  findingId: string,
-  clauseId: string,
-  text: string,
-  complete: (success: boolean) => void = () => {},
-) {
-  if (!report.value) {
-    complete(false);
-    return;
-  }
-  const scopeToken = beginGlobalOperation();
-  try {
-    report.value = await client.value.updateClauseText(
-      report.value.report_id,
-      clauseId,
-      text,
-      findingId,
-      report.value.revision,
-    );
-    activeFindingId.value = findingId;
-    feedbackRefreshToken.value += 1;
-    complete(true);
-    await refreshReports(scopeToken);
-  } catch (err) {
-    complete(false);
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "修改合同内容失败");
-  }
-}
-
-async function addManualFinding(
-  payload: ManualFindingPayload,
-  complete: (success: boolean) => void = () => {},
-) {
-  if (!report.value) {
-    complete(false);
-    return;
-  }
-  const scopeToken = beginGlobalOperation();
-  try {
-    const beforeIds = new Set(report.value.findings.map((finding) => finding.id));
-    report.value = await client.value.addManualFinding(
-      report.value.report_id,
-      payload,
-      report.value.revision,
-    );
-    const added = report.value.findings.find((finding) => !beforeIds.has(finding.id));
-    activeFindingId.value = added?.id ?? report.value.findings[report.value.findings.length - 1]?.id ?? null;
-    feedbackRefreshToken.value += 1;
-    complete(true);
-    await refreshReports(scopeToken);
-  } catch (err) {
-    complete(false);
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "添加人工发现失败");
-  }
 }
 
 async function downloadPdf() {
@@ -665,21 +399,6 @@ async function downloadModifiedContract() {
     globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
   } catch (err) {
     showGlobalError(scopeToken, err instanceof Error ? err.message : "导出修改稿失败");
-  }
-}
-
-async function retryJob() {
-  if (!job.value || job.value.status !== "dead_letter") return;
-  const scopeToken = beginGlobalOperation();
-  busy.value = true;
-  try {
-    job.value = await client.value.retryReviewJob(job.value.job_id);
-    setProgress("upload", 18, "死信任务已重新入队");
-    scheduleJobPolling(800);
-  } catch (err) {
-    showGlobalError(scopeToken, err instanceof Error ? err.message : "任务重新入队失败");
-  } finally {
-    busy.value = false;
   }
 }
 

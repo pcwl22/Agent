@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import re
+import signal
 import time
 import uuid
 from collections.abc import Sequence
@@ -14,9 +15,16 @@ from prometheus_client import start_http_server
 from app.config import settings
 from app.logger import get_logger
 from app.dependencies import close_store, get_agent_for_tenant, get_store
-from app.routers.jobs import run_queued_jobs_once
+from app.services.job_execution import run_queued_jobs_once
 
 logger = get_logger("worker")
+
+
+class WorkerConfigurationError(RuntimeError):
+    """Worker cannot start because its tenant/storage configuration is invalid."""
+
+# 全局标志用于优雅关机
+_shutdown_requested = False
 
 
 def _non_negative_int(value: str) -> int:
@@ -58,14 +66,28 @@ def _store_for_tenant(root_store: Any, tenant_id: str) -> Any:
         return for_tenant(tenant_id)
     if tenant_id == "default":
         return root_store
-    raise RuntimeError(
+    raise WorkerConfigurationError(
         "A tenant-aware store is required when WORKER_TENANT_IDS contains non-default tenants"
     )
 
 
+def _shutdown_handler(signum: int, frame) -> None:
+    """处理 SIGTERM/SIGINT 信号,标记优雅关机。"""
+    global _shutdown_requested
+    signal_name = "SIGTERM" if signum == signal.SIGTERM else "SIGINT"
+    logger.info("收到 %s 信号,准备优雅关机(等待当前批次完成)...", signal_name)
+    _shutdown_requested = True
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    global _shutdown_requested
     args = build_parser().parse_args(argv)
     settings.validate_security()
+
+    # 注册信号处理器
+    signal.signal(signal.SIGTERM, _shutdown_handler)
+    signal.signal(signal.SIGINT, _shutdown_handler)
+
     if settings.worker_metrics_port:
         start_http_server(
             settings.worker_metrics_port,
@@ -81,8 +103,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings.worker_metrics_port or "disabled",
     )
     try:
-        while True:
+        while not _shutdown_requested:
             for tenant_id in settings.worker_tenants:
+                # 在处理每个租户前检查是否需要关机
+                if _shutdown_requested:
+                    logger.info("关机信号已触发,停止领取新任务")
+                    break
+
                 tenant_store = _store_for_tenant(root_store, tenant_id)
                 worker_id = _worker_id_for_tenant(base_worker_id, tenant_id)
                 try:
@@ -104,10 +131,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             if args.once:
                 return 0
-            time.sleep(args.poll_seconds)
-    except KeyboardInterrupt:
-        logger.info("任务 worker 已停止: %s", base_worker_id)
+            if not _shutdown_requested:
+                time.sleep(args.poll_seconds)
+
+        logger.info("任务 worker 优雅关机完成: %s", base_worker_id)
         return 0
+    except WorkerConfigurationError:
+        # Configuration errors are actionable by the caller and must not be
+        # flattened into the generic runtime failure exit code.
+        raise
+    except Exception as exc:
+        logger.exception("worker 异常退出: %s", exc)
+        return 1
     finally:
         close_store()
 

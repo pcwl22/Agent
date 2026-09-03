@@ -320,6 +320,33 @@ class PostgresStore:
                     (key,),
                 )
 
+    def create_auth_session(self, session_id: str, username: str, expires_at: int) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO auth_sessions (session_id, username, expires_at) "
+                    "VALUES (%s, %s, to_timestamp(%s))",
+                    (session_id, username, expires_at),
+                )
+
+    def revoke_auth_session(self, session_id: str) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE auth_sessions SET revoked_at = now() WHERE session_id = %s",
+                    (session_id,),
+                )
+
+    def is_auth_session_active(self, session_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM auth_sessions "
+                    "WHERE session_id = %s AND revoked_at IS NULL AND expires_at > now()",
+                    (session_id,),
+                )
+                return cur.fetchone() is not None
+
     def __del__(self) -> None:  # pragma: no cover - defensive interpreter cleanup
         try:
             self.close()
@@ -1354,12 +1381,18 @@ class PostgresStore:
         audit: dict[str, Any],
         *,
         expected_label_fingerprint: str | None = None,
+        expected_review_perspective: str | None = None,
+        expected_split: str | None = None,
+        expected_label_status: str | None = None,
     ) -> dict[str, Any] | None:
         return self._evaluation_repository.update_real_sample_with_audit(
             sample_id,
             updates,
             audit,
             expected_label_fingerprint=expected_label_fingerprint,
+            expected_review_perspective=expected_review_perspective,
+            expected_split=expected_split,
+            expected_label_status=expected_label_status,
         )
 
     def delete_real_sample(self, sample_id: str) -> bool:
@@ -1369,8 +1402,20 @@ class PostgresStore:
         self,
         sample_id: str,
         audit: dict[str, Any],
+        *,
+        expected_label_fingerprint: str | None = None,
+        expected_review_perspective: str | None = None,
+        expected_split: str | None = None,
+        expected_label_status: str | None = None,
     ) -> bool:
-        return self._evaluation_repository.delete_real_sample_with_audit(sample_id, audit)
+        return self._evaluation_repository.delete_real_sample_with_audit(
+            sample_id,
+            audit,
+            expected_label_fingerprint=expected_label_fingerprint,
+            expected_review_perspective=expected_review_perspective,
+            expected_split=expected_split,
+            expected_label_status=expected_label_status,
+        )
 
     def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_rule_candidate(candidate)
@@ -2070,29 +2115,57 @@ class PostgresStore:
         payload = dict(run)
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO iteration_runs (
-                        iteration_id, candidate_id, mode, status,
-                        baseline_revision, target_version_id, proposer_actor, payload,
-                        created_at, updated_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
-                    RETURNING payload
-                    """,
-                    (
-                        payload["iteration_id"],
-                        payload["candidate_id"],
-                        payload["mode"],
-                        payload["status"],
-                        payload["baseline_revision"],
-                        payload.get("target_version_id"),
-                        payload.get("proposer_actor"),
-                        _json(payload),
-                        payload["created_at"],
-                        payload["updated_at"],
-                    ),
+                return self._insert_iteration_run_with_cursor(cur, payload)
+
+    def create_iteration_run_with_event_and_audit(
+        self,
+        run: dict[str, Any],
+        event_type: str,
+        event_detail: dict[str, Any],
+        audit: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically create an iteration, its first event, and audit record."""
+        payload = dict(run)
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                created = self._insert_iteration_run_with_cursor(cur, payload)
+                self._insert_iteration_event_with_cursor(
+                    cur,
+                    payload["iteration_id"],
+                    event_type,
+                    event_detail,
                 )
-                return _maybe_json(cur.fetchone()[0])
+                self._append_audit_record_with_cursor(cur, audit)
+                return created
+
+    @staticmethod
+    def _insert_iteration_run_with_cursor(
+        cur: Any,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        cur.execute(
+            """
+            INSERT INTO iteration_runs (
+                iteration_id, candidate_id, mode, status,
+                baseline_revision, target_version_id, proposer_actor, payload,
+                created_at, updated_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
+            RETURNING payload
+            """,
+            (
+                payload["iteration_id"],
+                payload["candidate_id"],
+                payload["mode"],
+                payload["status"],
+                payload["baseline_revision"],
+                payload.get("target_version_id"),
+                payload.get("proposer_actor"),
+                _json(payload),
+                payload["created_at"],
+                payload["updated_at"],
+            ),
+        )
+        return _maybe_json(cur.fetchone()[0])
 
     def get_iteration_run(self, iteration_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -2214,13 +2287,24 @@ class PostgresStore:
     ) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO iteration_events (iteration_id, event_type, detail)
-                    VALUES (%s, %s, %s::jsonb)
-                    """,
-                    (iteration_id, event_type, _json(detail or {})),
+                self._insert_iteration_event_with_cursor(
+                    cur, iteration_id, event_type, detail or {}
                 )
+
+    @staticmethod
+    def _insert_iteration_event_with_cursor(
+        cur: Any,
+        iteration_id: str,
+        event_type: str,
+        detail: dict[str, Any],
+    ) -> None:
+        cur.execute(
+            """
+            INSERT INTO iteration_events (iteration_id, event_type, detail)
+            VALUES (%s, %s, %s::jsonb)
+            """,
+            (iteration_id, event_type, _json(detail)),
+        )
 
     def list_iteration_events(self, iteration_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:

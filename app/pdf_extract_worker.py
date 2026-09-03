@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 
 from app.parser import ContractLimitError, _extract_pdf_bytes
+from app.parser_resource_limits import apply_parser_resource_limits
 
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -11,6 +12,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def main() -> int:
+    apply_parser_resource_limits()
     try:
         text = _extract_pdf_bytes(sys.stdin.buffer.read())
     except ContractLimitError as exc:

@@ -90,10 +90,34 @@ def authenticate_user(
 
 def create_session_token(username: str, secret: bytes, *, ttl_seconds: int, now: int | None = None) -> str:
     issued_at = int(time.time()) if now is None else int(now)
-    payload = {"username": username, "iat": issued_at, "exp": issued_at + ttl_seconds}
+    payload = {
+        "username": username,
+        "iat": issued_at,
+        "exp": issued_at + ttl_seconds,
+        "jti": secrets.token_urlsafe(24),
+    }
     encoded = _b64(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
     signature = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
     return f"{encoded}.{_b64(signature)}"
+
+
+def session_claims(token: str, secret: bytes) -> dict[str, object]:
+    """Verify a signed session token and return its required claims."""
+    if not token or "." not in token:
+        raise ValueError("invalid session")
+    encoded, provided_signature = token.split(".", 1)
+    expected_signature = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
+    try:
+        if not hmac.compare_digest(expected_signature, _unb64(provided_signature)):
+            raise ValueError("invalid session")
+        payload = json.loads(_unb64(encoded).decode("utf-8"))
+        str(payload["username"])
+        int(payload["exp"])
+        if not str(payload["jti"]):
+            raise ValueError("invalid session")
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("invalid session") from exc
+    return payload
 
 
 def actor_from_session(
@@ -103,17 +127,11 @@ def actor_from_session(
     *,
     now: int | None = None,
 ) -> ActorContext:
-    if not token or "." not in token:
-        raise ValueError("invalid session")
-    encoded, provided_signature = token.split(".", 1)
-    expected_signature = hmac.new(secret, encoded.encode("ascii"), hashlib.sha256).digest()
     try:
-        if not hmac.compare_digest(expected_signature, _unb64(provided_signature)):
-            raise ValueError("invalid session")
-        payload = json.loads(_unb64(encoded).decode("utf-8"))
+        payload = session_claims(token or "", secret)
         username = str(payload["username"])
         expires_at = int(payload["exp"])
-    except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("invalid session") from exc
     current_time = int(time.time()) if now is None else int(now)
     if expires_at <= current_time:
@@ -176,7 +194,15 @@ def get_actor_context(
     session_token = session_cookie if isinstance(session_cookie, str) else None
     if session_token and settings.users:
         try:
-            actor = actor_from_session(session_token, settings.users, session_secret())
+            secret = session_secret()
+            claims = session_claims(session_token, secret)
+            from app.dependencies import get_store
+
+            root_store = get_store()
+            is_active = getattr(root_store, "is_auth_session_active", None)
+            if callable(is_active) and not is_active(str(claims["jti"])):
+                raise ValueError("revoked session")
+            actor = actor_from_session(session_token, settings.users, secret)
             return _authenticated_actor(actor, request)
         except (RuntimeError, ValueError):
             pass
@@ -225,6 +251,8 @@ def get_actor_context(
                 tenant_id=matched_credential.tenant_id,
                 credential_id=matched_credential.credential_id,
             ), request)
+        auth_attempts_total.labels(method="api_key", status="failure").inc()
+        raise HTTPException(status_code=401, detail="未授权:缺少或无效的 API key")
     if legacy_matches:
         return _authenticated_actor(ActorContext(
             actor_id="legacy-api-key",

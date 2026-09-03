@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api_helpers import audit
+from app.api_helpers import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.postgres_store import AuditWriteError
@@ -136,6 +136,13 @@ def create_iteration(
     store: Any = Depends(get_tenant_store),
 ) -> dict:
     _require_control_plane(store, "create_iteration_run")
+    creation_audit = audit_record(
+        "iteration.create",
+        "iteration",
+        "pending",
+        {"candidate_id": body.candidate_id, "mode": body.mode},
+        actor=actor_context,
+    )
     try:
         run = iteration_service.start_iteration(
             body.candidate_id,
@@ -144,17 +151,21 @@ def create_iteration(
             proposer_actor=actor_context.actor_id,
             agent=agent,
             store=store,
+            creation_audit=creation_audit,
         )
     except iteration_service.IterationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    audit(
-        "iteration.create",
-        "iteration",
-        run["iteration_id"],
-        {"candidate_id": body.candidate_id, "mode": body.mode, "status": run["status"]},
-        store=store,
-        actor=actor_context,
-    )
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not hasattr(store, "create_iteration_run_with_event_and_audit"):
+        audit(
+            "iteration.create",
+            "iteration",
+            run["iteration_id"],
+            {"candidate_id": body.candidate_id, "mode": body.mode, "status": run["status"]},
+            store=store,
+            actor=actor_context,
+        )
     return iteration_service.public_iteration(run)
 
 
@@ -196,7 +207,7 @@ def get_iteration(
 
 @router.delete(
     "/iterations/{iteration_id}",
-    dependencies=[Depends(require_scopes("iteration:read"))],
+    dependencies=[Depends(require_scopes("iteration:delete"))],
 )
 def delete_iteration(
     iteration_id: str,

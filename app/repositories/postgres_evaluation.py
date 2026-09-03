@@ -186,28 +186,38 @@ class PostgresEvaluationRepository:
         audit: dict[str, Any],
         *,
         expected_label_fingerprint: str | None = None,
+        expected_review_perspective: str | None = None,
+        expected_split: str | None = None,
+        expected_label_status: str | None = None,
     ) -> dict[str, Any] | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
-                if expected_label_fingerprint is None:
-                    cur.execute(
-                        "SELECT payload FROM real_eval_samples WHERE sample_id = %s FOR UPDATE",
-                        (sample_id,),
-                    )
-                else:
-                    cur.execute(
-                        """
-                        SELECT payload FROM real_eval_samples
-                        WHERE sample_id = %s
-                          AND payload #>> '{label_provenance,label_fingerprint}' = %s
-                        FOR UPDATE
-                        """,
-                        (sample_id, expected_label_fingerprint),
-                    )
+                cur.execute(
+                    "SELECT payload FROM real_eval_samples WHERE sample_id = %s FOR UPDATE",
+                    (sample_id,),
+                )
                 row = cur.fetchone()
                 if row is None:
                     return None
                 payload = dict(_maybe_json(row[0]))
+                provenance = payload.get("label_provenance") or {}
+                if (
+                    expected_label_fingerprint is not None
+                    and provenance.get("label_fingerprint") != expected_label_fingerprint
+                ):
+                    return None
+                if (
+                    expected_review_perspective is not None
+                    and payload.get("review_perspective", "neutral") != expected_review_perspective
+                ):
+                    return None
+                if expected_split is not None and payload.get("split") != expected_split:
+                    return None
+                if (
+                    expected_label_status is not None
+                    and provenance.get("status") != expected_label_status
+                ):
+                    return None
                 payload.update(updates)
                 cur.execute(
                     """
@@ -232,9 +242,40 @@ class PostgresEvaluationRepository:
         self,
         sample_id: str,
         audit: dict[str, Any],
+        *,
+        expected_label_fingerprint: str | None = None,
+        expected_review_perspective: str | None = None,
+        expected_split: str | None = None,
+        expected_label_status: str | None = None,
     ) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload FROM real_eval_samples WHERE sample_id = %s FOR UPDATE",
+                    (sample_id,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return False
+                payload = dict(_maybe_json(row[0]))
+                provenance = payload.get("label_provenance") or {}
+                if (
+                    expected_label_fingerprint is not None
+                    and provenance.get("label_fingerprint") != expected_label_fingerprint
+                ):
+                    return False
+                if (
+                    expected_review_perspective is not None
+                    and payload.get("review_perspective", "neutral") != expected_review_perspective
+                ):
+                    return False
+                if expected_split is not None and payload.get("split") != expected_split:
+                    return False
+                if (
+                    expected_label_status is not None
+                    and provenance.get("status") != expected_label_status
+                ):
+                    return False
                 cur.execute("DELETE FROM real_eval_samples WHERE sample_id = %s", (sample_id,))
                 if not cur.rowcount:
                     return False

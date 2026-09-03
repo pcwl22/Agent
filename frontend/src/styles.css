@@ -3114,6 +3114,10 @@ blockquote {
 .iteration-detail-card {
   align-self: start;
   gap: 14px;
+  max-height: calc(100vh - 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .iteration-detail-actions {
@@ -3339,6 +3343,12 @@ blockquote {
     position: static;
     max-height: none;
     grid-template-rows: auto;
+  }
+
+  .iteration-detail-card {
+    max-height: none;
+    overflow-y: visible;
+    scrollbar-gutter: auto;
   }
 
   .iteration-list {

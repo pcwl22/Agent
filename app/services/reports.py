@@ -15,6 +15,7 @@ from app.api_helpers import (
     purge_cached_jobs_for_report,
     save_report,
 )
+from app.config import settings
 from app.models import (
     Clause,
     Evidence,
@@ -31,7 +32,12 @@ from app.report_pdf import render_report_pdf
 from app.contract_export import render_modified_contract_docx
 from app.logger import get_logger
 from app.schemas import ClauseUpdate, CursorPage, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
-from app.services.exceptions import ConflictError, NotFoundError, ValidationError
+from app.services.exceptions import (
+    ConflictError,
+    ManualFindingLimitError,
+    NotFoundError,
+    ValidationError,
+)
 from app.services import canary as canary_service
 from app.services import dlp
 from app.services import rules as rule_service
@@ -211,7 +217,7 @@ def delete_report(
     delete_jobs_for_report(report_id, store=store)
     if not deleted:
         raise NotFoundError("报告不存在")
-    audit("report.delete", "report", report_id, store=store)
+    audit("report.delete", "report", report_id, store=store, actor=actor)
     return {"status": "deleted", "report_id": report_id}
 
 
@@ -302,6 +308,11 @@ def add_manual_finding(
 
     report = _load_report_or_raise(report_id, store)
     original_revision = _expected_revision(report, body.expected_revision)
+    manual_count = sum(
+        1 for finding in report.findings if finding.metadata.get("manual") is True
+    )
+    if manual_count >= settings.max_manual_findings_per_report:
+        raise ManualFindingLimitError("人工发现项数量已达到报告上限")
     clause_id = body.clause_id.strip() if body.clause_id else None
     if clause_id and not any(clause.id == clause_id for clause in report.clauses):
         raise NotFoundError("关联条款不存在")
@@ -484,6 +495,8 @@ def _record_clause_modification(
     new_text: str,
     next_revision: int,
 ) -> None:
+    if len(report.modification_history) >= settings.max_modification_history_entries:
+        raise ValidationError("条款修改历史已达到报告上限")
     report.current_text_sha256 = hashlib.sha256(report.full_text.encode("utf-8")).hexdigest()
     report.modification_history.append(
         {
@@ -538,6 +551,9 @@ def _save_mutation(
     audit_detail: dict[str, Any],
     actor: Any | None,
 ) -> None:
+    serialized_size = len(report.model_dump_json().encode("utf-8"))
+    if serialized_size > settings.max_report_serialized_bytes:
+        raise ValidationError("报告内容已超过允许的存储上限")
     report.revision = original_revision + 1
     # 保证 updated_at 单调递增:粗分辨率时钟(Windows ~1ms)下,创建与本次改动
     # 可能落在同一时刻,直接赋值会让 updated_at 不前进。取「now 与上一时刻+1µs

@@ -15,6 +15,7 @@ from app.auth import (
     authenticate_user,
     create_session_token,
     get_actor_context,
+    session_claims,
     session_secret,
 )
 from app.config import settings
@@ -88,7 +89,7 @@ def login(
     }
     limiter_budgets = (
         (f"ip:{client_host}", ip_policy),
-        (f"account:{client_host}:{username_digest}", account_policy),
+        (f"account:{username_digest}", account_policy),
     )
     shared_retry = getattr(root_store, "login_rate_limit_retry_after", None)
     shared_failure = getattr(root_store, "login_rate_limit_record_failure", None)
@@ -151,13 +152,18 @@ def login(
         tenant_id=user.tenant_id,
         credential_id=f"user:{user.username}",
     )
+    token = create_session_token(
+        user.username,
+        session_secret(),
+        ttl_seconds=settings.app_session_ttl_seconds,
+    )
+    claims = session_claims(token, session_secret())
+    create_auth_session = getattr(root_store, "create_auth_session", None)
+    if callable(create_auth_session):
+        create_auth_session(str(claims["jti"]), user.username, int(claims["exp"]))
     response.set_cookie(
         _SESSION_COOKIE,
-        create_session_token(
-            user.username,
-            session_secret(),
-            ttl_seconds=settings.app_session_ttl_seconds,
-        ),
+        token,
         max_age=settings.app_session_ttl_seconds,
         httponly=True,
         secure=settings.is_production,
@@ -168,7 +174,19 @@ def login(
 
 
 @router.post("/auth/logout")
-def logout(response: Response) -> dict[str, bool]:
+def logout(
+    request: Request,
+    response: Response,
+    root_store: Any = Depends(get_store),
+) -> dict[str, bool]:
+    token = request.cookies.get(_SESSION_COOKIE)
+    revoke_auth_session = getattr(root_store, "revoke_auth_session", None)
+    if token and callable(revoke_auth_session):
+        try:
+            claims = session_claims(token, session_secret())
+            revoke_auth_session(str(claims["jti"]))
+        except (RuntimeError, ValueError):
+            pass
     response.delete_cookie(_SESSION_COOKIE, path="/")
     return {"ok": True}
 

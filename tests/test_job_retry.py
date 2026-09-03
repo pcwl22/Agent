@@ -301,7 +301,7 @@ def test_dead_letter_job_can_be_manually_requeued(monkeypatch, tmp_path):
 def test_retryable_inline_failure_schedules_retry_timer(monkeypatch, tmp_path):
     """内联模式契约:失败重试必须在进程内排定时器,否则 API 进程没有轮询器,
     被置回 QUEUED 的任务永远不会再执行(用户端永久显示排队中)。"""
-    from app.routers import jobs as jobs_module
+    from app.services import job_execution as jobs_module
 
     store = InMemoryStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
@@ -361,7 +361,7 @@ def test_retryable_inline_failure_schedules_retry_timer(monkeypatch, tmp_path):
 
 
 def test_directory_payload_is_invalid_and_not_retryable(tmp_path):
-    from app.routers import jobs as jobs_module
+    from app.services import job_execution as jobs_module
 
     with pytest.raises(ValueError, match="不是文件"):
         read_job_payload(tmp_path)

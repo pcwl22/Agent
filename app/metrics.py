@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import sys
+
 from prometheus_client import Counter, Histogram, Gauge, Info
 
 # HTTP 请求指标
@@ -152,5 +154,5 @@ def init_app_info(version: str, environment: str) -> None:
     app_info.info({
         "version": version,
         "environment": environment,
-        "python_version": __import__("sys").version.split()[0],
+        "python_version": sys.version.split()[0],
     })

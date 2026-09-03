@@ -86,7 +86,7 @@
 - `iteration_deploy` ↔ `release_manager/system_admin + iteration:deploy`
 - `iteration_approve` ↔ `rule_approver/system_admin + iteration:approve`
 - `iteration_rollback` ↔ `release_manager/system_admin + iteration:rollback`
-- `iteration_delete` ↔ `system_admin + iteration:read`，用于删除终态迭代记录并保留独立审计日志
+- `iteration_delete` ↔ `system_admin + iteration:delete`，用于删除终态迭代记录并保留独立审计日志
 
 前端导航必须按上述 capability fail closed；身份尚未加载时只显示系统设置，不通过角色名称自行推断权限。
 

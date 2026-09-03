@@ -83,7 +83,7 @@ def build_auth_me_response(actor: ActorContext) -> AuthMeResponse:
             ),
             iteration_delete=(
                 _has_any_role(actor, "system_admin")
-                and _has_scopes(actor, "iteration:read")
+                and _has_scopes(actor, "iteration:delete")
             ),
             audit_read=_has_scopes(actor, "audit:read"),
         ),

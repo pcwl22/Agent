@@ -74,11 +74,8 @@ def extract_text_from_bytes(data: bytes, filename: str) -> str:
         if suffix == ".pdf":
             text = _extract_pdf_bytes_isolated(data)
         elif suffix == ".docx":
-            import docx
-
             validate_docx_package(data)
-            document = docx.Document(io.BytesIO(data))
-            text = _docx_text(document)
+            text = _extract_docx_bytes_isolated(data)
         elif suffix in (".txt", ".md"):
             text = _decode_text(data)
         else:
@@ -140,9 +137,34 @@ def _extract_pdf_bytes(data: bytes) -> str:
 
 
 def _extract_docx(path: Path) -> str:
+    return _extract_docx_bytes_isolated(path.read_bytes())
+
+
+def _extract_docx_bytes_isolated(data: bytes) -> str:
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "app.docx_extract_worker"],
+            input=data,
+            capture_output=True,
+            timeout=settings.pdf_parse_timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ContractLimitError("DOCX 解析超时") from exc
+    if completed.returncode == 2:
+        raise ContractLimitError("DOCX 解析超出资源限制")
+    if completed.returncode != 0:
+        raise ContractParseError("DOCX 文件无法解析")
+    try:
+        return completed.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ContractParseError("DOCX 解析结果编码无效") from exc
+
+
+def _extract_docx_bytes(data: bytes) -> str:
+    """Worker-only DOCX extraction implementation."""
     import docx
 
-    data = path.read_bytes()
     validate_docx_package(data)
     document = docx.Document(io.BytesIO(data))
     return _docx_text(document)

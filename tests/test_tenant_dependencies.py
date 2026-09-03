@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app import dependencies
@@ -59,14 +59,23 @@ def test_tenant_store_uses_only_authenticated_actor_tenant() -> None:
     assert calls == ["tenant-a"]
 
 
-def test_local_store_keeps_legacy_single_store() -> None:
+def test_local_store_fails_closed_for_non_default_tenants() -> None:
     root = InMemoryStore()
 
-    tenant_a = dependencies.get_tenant_store(actor=_actor("tenant-a"), root=root)
-    tenant_b = dependencies.get_tenant_store(actor=_actor("tenant-b"), root=root)
+    default_store = dependencies.get_tenant_store(actor=_actor("default"), root=root)
+    assert default_store is root
 
-    assert tenant_a is root
-    assert tenant_b is root
+    for tenant_id in ("tenant-a", "tenant-b"):
+        try:
+            dependencies.get_tenant_store(actor=_actor(tenant_id), root=root)
+        except HTTPException as exc:
+            assert exc.status_code == 503
+            assert exc.detail == {
+                "code": "tenant_isolation_unavailable",
+                "message": "当前存储不支持多租户隔离",
+            }
+        else:
+            raise AssertionError("non-default tenant must not use an unscoped local store")
 
 
 def test_unknown_authenticated_tenant_returns_service_unavailable() -> None:

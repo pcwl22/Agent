@@ -70,10 +70,8 @@ def get_tenant_store(
     """Bind a capable root store to the authenticated actor's tenant.
 
     PostgreSQL exposes ``for_tenant`` and receives no tenant value from request
-    payloads or headers. Local stores intentionally retain their legacy shared
-    behavior until their persistence model is tenant-aware; production is
-    prevented from serving non-default tenants on such a backend by
-    ``Settings.validate_security`` at startup rather than per request.
+    payloads or headers. Local stores are single-tenant only and fail closed for
+    every non-default tenant because their files/memory are not tenant-qualified.
     """
     tenant_id = _authenticated_tenant_id(actor)
     for_tenant = getattr(root, "for_tenant", None)
@@ -82,6 +80,14 @@ def get_tenant_store(
             return for_tenant(tenant_id)
         except TenantNotProvisionedError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if tenant_id != "default":
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "tenant_isolation_unavailable",
+                "message": "当前存储不支持多租户隔离",
+            },
+        )
     return root
 
 

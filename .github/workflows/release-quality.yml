@@ -46,6 +46,8 @@ jobs:
           cache-dependency-path: requirements-dev.lock.txt
       - run: python -m pip install "pip==$PIP_VERSION"
       - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
+      - run: ruff check app eval scripts tests --select E4,E7,E9,F --ignore E402
+      - run: python -m compileall -q app eval migrations scripts
       - run: python scripts/build_enterprise_eval_suite.py --check
       - run: python -m alembic upgrade head
       - run: python -m pytest -q
@@ -60,12 +62,22 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - run: mkdir -p artifacts
+      - run: pip-audit -r requirements.lock.txt --format cyclonedx-json --output artifacts/python-sbom.cdx.json
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: npm sbom --sbom-format cyclonedx > ../artifacts/frontend-sbom.cdx.json
+        working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend
       - run: docker compose config --quiet
       - run: docker compose build backend worker frontend
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-quality-sbom
+          path: artifacts/*.cdx.json
 
   governed-release-gate:
     if: github.event_name == 'workflow_dispatch'

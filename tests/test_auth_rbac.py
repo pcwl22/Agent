@@ -29,7 +29,7 @@ def _actor(
 ) -> ActorContext:
     return ActorContext(
         actor_id=actor_id,
-        tenant_id="tenant-test",
+        tenant_id="default",
         credential_id="credential-test",
         roles=frozenset(roles or set()),
         scopes=frozenset(scopes or set()),
@@ -279,7 +279,7 @@ def test_iteration_control_plane_reads_require_iteration_read_scope(path) -> Non
         overrides.pop(get_actor_context, None)
 
 
-def test_iteration_delete_requires_system_admin_and_iteration_read_scope() -> None:
+def test_iteration_delete_requires_system_admin_and_dedicated_delete_scope() -> None:
     client = TestClient(api.app)
     overrides = api.app.dependency_overrides
     try:
@@ -301,6 +301,13 @@ def test_iteration_delete_requires_system_admin_and_iteration_read_scope() -> No
             "admin-reader",
             roles={"system_admin"},
             scopes={"iteration:read"},
+        )
+        assert client.delete("/iterations/missing").status_code == 403
+
+        overrides[get_actor_context] = lambda: _actor(
+            "admin-delete",
+            roles={"system_admin"},
+            scopes={"iteration:delete"},
         )
         # The in-memory test store does not implement the PostgreSQL delete
         # transaction, so authorization succeeds and the route returns 503.
@@ -412,8 +419,21 @@ def test_audit_records_authenticated_actor_separately_from_claimed_actor() -> No
     assert detail["actor_id"] == "approver-7"
     assert detail["actor_roles"] == ["rule_approver"]
     assert detail["actor_scopes"] == ["iteration:approve"]
-    assert detail["tenant_id"] == "tenant-test"
+    assert detail["tenant_id"] == "default"
     assert detail["credential_id"] == "credential-test"
+
+
+def test_audit_failure_is_best_effort_by_default_and_fail_closed_when_critical() -> None:
+    from app.postgres_store import AuditWriteError
+
+    class FailingStore:
+        def add_audit(self, *_args, **_kwargs):
+            raise OSError("audit backend unavailable")
+
+    store = FailingStore()
+    audit("access.view", "report", "r-1", store=store)
+    with pytest.raises(AuditWriteError, match="关键审计日志写入失败"):
+        audit("report.delete", "report", "r-1", store=store, critical=True)
 
 
 def _sha256(value: str) -> str:
@@ -562,6 +582,35 @@ def test_revoked_expired_and_wrong_hashed_credentials_return_401(monkeypatch) ->
         response = client.get("/whoami", headers={"X-API-Key": key})
         assert response.status_code == 401
         assert response.json()["detail"] == "未授权:缺少或无效的 API key"
+
+
+def test_revoked_hashed_credential_cannot_fall_back_to_duplicate_legacy_key(
+    monkeypatch,
+) -> None:
+    from app.config import settings
+
+    credential = _credential(
+        credential_id="revoked-duplicate",
+        key="same-secret",
+        actor_id="revoked-actor",
+        tenant_id="tenant-a",
+        roles=["automation"],
+        scopes=[],
+        revoked=True,
+    )
+    monkeypatch.setattr(settings, "app_api_key", "same-secret")
+    monkeypatch.setattr(settings, "app_api_credentials_json", json.dumps([credential]))
+
+    identity_app = FastAPI()
+
+    @identity_app.get("/whoami")
+    def whoami(actor: ActorContext = Depends(require_api_key)) -> dict:
+        return {"actor_id": actor.actor_id}
+
+    response = TestClient(identity_app).get(
+        "/whoami", headers={"X-API-Key": "same-secret"}
+    )
+    assert response.status_code == 401
 
 
 def test_configured_hash_not_plaintext_is_used_for_authentication(monkeypatch) -> None:

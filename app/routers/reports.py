@@ -23,7 +23,12 @@ from app.schemas import (
     ReviewStatusUpdate,
 )
 from app.services import reports as report_service
-from app.services.exceptions import ConflictError, NotFoundError, ValidationError
+from app.services.exceptions import (
+    ConflictError,
+    ManualFindingLimitError,
+    NotFoundError,
+    ValidationError,
+)
 from app.postgres_store import AuditWriteError
 from app.upload_utils import read_contract_upload
 
@@ -195,6 +200,14 @@ def update_finding_status(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ManualFindingLimitError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "manual_finding_limit_reached",
+                "message": str(exc),
+            },
+        ) from exc
 
 
 @router.post("/report/{report_id}/findings", response_model=ReviewReport)
@@ -209,6 +222,14 @@ def add_manual_finding(
         return report_service.add_manual_finding(
             report_id, body, store, actor=actor_context
         )
+    except ManualFindingLimitError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "manual_finding_limit_reached",
+                "message": str(exc),
+            },
+        ) from exc
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ConflictError as exc:

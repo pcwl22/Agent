@@ -274,7 +274,7 @@ LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 - `evaluation:read|write|verify`：读取、维护和独立复核真实样本。
 - `rules:read|test`：查看和测试规则。
 - `rules:break_glass`：管理员直接编辑、删除、回滚规则的紧急权限。
-- `iteration:evaluate|read|approve|deploy|rollback`：受治理规则发布流程。
+- `iteration:evaluate|read|delete|approve|deploy|rollback`：受治理规则发布流程。
 - `reports:delete`、`audit:read`：删除报告、读取审计日志。
 
 PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上下文提供纵深防护。真实样本和规则晋级执行 maker-checker 约束，提议者不能审批自己的产物。
@@ -377,14 +377,14 @@ docker compose config --quiet
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
 每次提交的实际通过数量、镜像构建结果和浏览器报告以 GitHub Actions 对应运行产物为准，
-README 不维护容易失真的固定计数。数据库迁移 head 为 `20260724_0015`；该版本使用
+README 不维护容易失真的固定计数。数据库迁移 head 为 `20260817_0016`；该版本包含
 Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
 runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
-- 数据库迁移当前位于 Alembic `20260724_0015`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引和向 `contract_agent_runtime` 授权的权限。
+- 数据库迁移当前位于 Alembic `20260817_0016`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引、会话撤销表和向 `contract_agent_runtime` 授权的权限。
 - 登录失败预算在 PostgreSQL 部署中写入共享 `login_rate_limits` 表，多个 backend/worker 副本共同使用同一预算；JSON Store 仅作为开发回退，不能提供跨副本限流。
 - 任务载荷删除采用租户隔离的持久化清理队列；报告/死信删除先入队，文件删除成功后确认，失败会按退避策略重试。
 - PostgreSQL 备份和隔离恢复演练见 `docs/backup_restore.md`；生产备份必须进入加密对象存储，禁止把密钥或未加密 dump 放入仓库。

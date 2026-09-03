@@ -1,6 +1,7 @@
 """应用配置:从环境变量加载,集中管理。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -78,10 +79,15 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     max_pdf_pages: int = 300
     pdf_parse_timeout_seconds: int = 30
+    parser_memory_limit_mb: int = 512
+    parser_cpu_limit_seconds: int = 30
     max_extracted_chars: int = 1_000_000
     max_contract_clauses: int = 1000
     max_docx_compression_ratio: float = 100.0
     max_docx_entries: int = 10_000
+    max_manual_findings_per_report: int = 500
+    max_modification_history_entries: int = 500
+    max_report_serialized_bytes: int = 20 * 1024 * 1024
     llm_max_retries: int = 2
     llm_timeout: int = 60
     llm_max_output_tokens: int = 1200
@@ -112,8 +118,8 @@ class Settings(BaseSettings):
     readiness_cache_seconds: int = 10
     report_store_dir: str = "data/reports"
     database_url: str = ""
-    database_pool_min_size: int = 1
-    database_pool_max_size: int = 10
+    database_pool_min_size: int = 2
+    database_pool_max_size: int = 20
     database_pool_timeout: float = 10.0
     database_query_timeout_seconds: int = 30  # 单次查询超时保护
     job_lease_seconds: int = 300
@@ -158,6 +164,14 @@ class Settings(BaseSettings):
         return list(dict.fromkeys(_split_csv(self.worker_tenant_ids)))
 
     @property
+    def configured_tenant_ids(self) -> set[str]:
+        """Return every tenant declared by credentials, users, or workers."""
+        tenant_ids = set(self.worker_tenants)
+        tenant_ids.update(item.tenant_id for item in self.api_credentials)
+        tenant_ids.update(item.tenant_id for item in self.users)
+        return {tenant_id.strip() for tenant_id in tenant_ids if tenant_id.strip()}
+
+    @property
     def llm_tenant_policies(self) -> dict[str, str]:
         return _parse_llm_tenant_policies(self.llm_tenant_policies_json)
 
@@ -175,6 +189,12 @@ class Settings(BaseSettings):
     def validate_security(self) -> None:
         credentials = self.api_credentials
         users = self.users
+        if self.app_api_key:
+            legacy_digest = hashlib.sha256(self.app_api_key.encode("utf-8")).hexdigest()
+            if any(credential.key_sha256 == legacy_digest for credential in credentials):
+                raise RuntimeError(
+                    "APP_API_KEY must not duplicate an APP_API_CREDENTIALS_JSON credential"
+                )
         if self.log_format.strip().lower() not in {"text", "json"}:
             raise RuntimeError("LOG_FORMAT must be text or json")
         if self.is_production and not users and not self.app_api_key and not credentials:
@@ -236,12 +256,22 @@ class Settings(BaseSettings):
             raise RuntimeError("MAX_PDF_PAGES must be >= 1")
         if self.pdf_parse_timeout_seconds < 1:
             raise RuntimeError("PDF_PARSE_TIMEOUT_SECONDS must be >= 1")
+        if self.parser_memory_limit_mb < 64:
+            raise RuntimeError("PARSER_MEMORY_LIMIT_MB must be >= 64")
+        if self.parser_cpu_limit_seconds < 1:
+            raise RuntimeError("PARSER_CPU_LIMIT_SECONDS must be >= 1")
         if self.max_extracted_chars < 1:
             raise RuntimeError("MAX_EXTRACTED_CHARS must be >= 1")
         if self.max_contract_clauses < 1:
             raise RuntimeError("MAX_CONTRACT_CLAUSES must be >= 1")
         if self.max_docx_compression_ratio <= 0:
             raise RuntimeError("MAX_DOCX_COMPRESSION_RATIO must be > 0")
+        if self.max_manual_findings_per_report < 1:
+            raise RuntimeError("MAX_MANUAL_FINDINGS_PER_REPORT must be >= 1")
+        if self.max_modification_history_entries < 1:
+            raise RuntimeError("MAX_MODIFICATION_HISTORY_ENTRIES must be >= 1")
+        if self.max_report_serialized_bytes < 1024:
+            raise RuntimeError("MAX_REPORT_SERIALIZED_BYTES must be >= 1024")
         if self.max_docx_entries < 1:
             raise RuntimeError("MAX_DOCX_ENTRIES must be >= 1")
         if self.agent_cache_max_tenants < 1:
@@ -258,6 +288,11 @@ class Settings(BaseSettings):
         if self.is_production and not self.database_url:
             raise RuntimeError(
                 "DATABASE_URL is required in production; JsonReportStore is development-only"
+            )
+        if not self.database_url and len(self.configured_tenant_ids) > 1:
+            raise RuntimeError(
+                "DATABASE_URL is required when multiple tenants are configured; "
+                "local stores are single-tenant only"
             )
 
 

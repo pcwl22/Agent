@@ -178,7 +178,7 @@ Nginx 增加基础安全头；`20260717_0011` 在数据库函数内部增加终�
 
 回归证据：无 PostgreSQL 环境后端全量 `564 passed, 69 skipped`；隔离 PostgreSQL 全量 `633 passed`；
 前端 Vitest `86 passed`；TypeScript 与 Vite 生产构建通过；Playwright `16 passed, 2 skipped`；Docker backend、worker、frontend 健康，
-`/health/ready` 返回 ok，Alembic head 为 `20260720_0012`。
+`/health/ready` 返回 ok，Alembic head 为 `20260817_0016`。
 
 ## 2026-07-15 可靠性增量
 
@@ -222,7 +222,7 @@ git diff --check
 4. 规则版本、真实样本和规则候选必须使用 `(created_at, id)` 键集游标分页，响应统一为 `items / next_cursor / has_more`。
 5. 前端每个治理列表拥有独立的游标、加载锁和请求代次；重复“加载更多”不得追加重复项，晚到的旧刷新不得覆盖新数据。
 
-实现结果：Alembic `20260720_0012` 将 `rule_candidates` 主键改为 `(tenant_id, candidate_id)`；自治循环过滤终态候选并保留 newest-first 查询的第一条运行；三个治理列表完成后端键集查询与前端稳定 ID 去重；解析器拒绝任何二进制控制字符。
+实现结果：Alembic `20260720_0012` 将 `rule_candidates` 主键改为 `(tenant_id, candidate_id)`，后续 `20260817_0016` 增加会话撤销；自治循环过滤终态候选并保留 newest-first 查询的第一条运行；三个治理列表完成后端键集查询与前端稳定 ID 去重；解析器拒绝任何二进制控制字符。
 
 回归证据：隔离 PostgreSQL 全量 `633 passed`；前端 Vitest `86 passed`；TypeScript/Vite 生产构建通过；CI Ruff 规则通过；`git diff --check` 通过。
 

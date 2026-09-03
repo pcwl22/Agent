@@ -37,6 +37,19 @@ database. Delete the drill database only after the evidence has been recorded.
 The restore script fails before reporting success when the restored `alembic_version`
 does not exactly match `schema_revision` from the backup metadata.
 
+For a repeatable verification run, provide the isolated database URL and execute:
+
+```powershell
+pwsh -File scripts/verify_restore_drill.ps1 `
+  -BackupFile backups/postgres/contract-agent-<timestamp>.dump `
+  -RestoreDatabaseUrl "postgresql://contract_agent:<password>@127.0.0.1:55432/contract_agent_restore_monthly" `
+  -TargetDatabase contract_agent_restore_monthly
+```
+
+The command restores the dump, runs `alembic upgrade head`, executes the full PostgreSQL
+test suite, and writes a redacted restore evidence record under
+`backups/postgres/restore-evidence/`. The database URL is never written with its password.
+
 ## Production controls
 
 The local scripts are operational helpers, not a replacement for managed backups. A

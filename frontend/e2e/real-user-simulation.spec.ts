@@ -4,6 +4,8 @@ const makerUsername = process.env.USER_SIM_MAKER_USERNAME ?? "contract-maker-1";
 const makerPassword = process.env.USER_SIM_MAKER_PASSWORD ?? "";
 const checkerUsername = process.env.USER_SIM_CHECKER_USERNAME ?? "evaluation-checker-1";
 const checkerPassword = process.env.USER_SIM_CHECKER_PASSWORD ?? "";
+const adminUsername = process.env.USER_SIM_ADMIN_USERNAME ?? "local-admin";
+const adminPassword = process.env.USER_SIM_ADMIN_PASSWORD ?? "";
 const frontendUrl = process.env.USER_SIM_FRONTEND_URL ?? "http://127.0.0.1:4173";
 const apiBase = process.env.USER_SIM_API_BASE ?? "http://127.0.0.1:18081";
 const runContractReview =
@@ -34,9 +36,9 @@ async function login(page: import("@playwright/test").Page, username: string, pa
 
 test.describe("real user simulation", () => {
   test("maker reviews a contract and checker verifies a governed sample", async ({ page, browser }) => {
-    if (!makerPassword || !checkerPassword) {
+    if (!makerPassword || !checkerPassword || !adminPassword) {
       throw new Error(
-        "真实用户流程需要 USER_SIM_MAKER_PASSWORD 和 USER_SIM_CHECKER_PASSWORD；"
+        "真实用户流程需要 maker、checker 和 admin 三类测试凭证；"
           + "请通过 CI 任务或显式配置凭证后重试。",
       );
     }
@@ -165,8 +167,30 @@ test.describe("real user simulation", () => {
     await page.getByRole("button", { name: "刷新", exact: true }).click();
     const makerSampleCard = page.locator(".sample-result-card").filter({ hasText: sampleName });
     await expect(makerSampleCard).toBeVisible({ timeout: 15_000 });
-    await makerSampleCard.getByRole("button", { name: "删除", exact: true }).click();
-    await makerSampleCard.getByRole("button", { name: "确认删除", exact: true }).click();
+    const [forbiddenDelete] = await Promise.all([
+      page.waitForResponse((response) => (
+        response.url().includes(`/evaluation/real-samples/`)
+        && response.request().method() === "DELETE"
+      )),
+      (async () => {
+        await makerSampleCard.getByRole("button", { name: "删除", exact: true }).click();
+        await makerSampleCard.getByRole("button", { name: "确认删除", exact: true }).click();
+      })(),
+    ]);
+    expect(forbiddenDelete.status()).toBe(403);
+    await expect(makerSampleCard).toBeVisible();
+
+    const adminContext = await browser.newContext();
+    const adminPage = await adminContext.newPage();
+    await login(adminPage, adminUsername, adminPassword);
+    await adminPage.getByRole("button", { name: "真实样本验证", exact: true }).click();
+    const adminSampleCard = adminPage.locator(".sample-result-card").filter({ hasText: sampleName });
+    await expect(adminSampleCard).toBeVisible({ timeout: 15_000 });
+    await adminSampleCard.getByRole("button", { name: "删除", exact: true }).click();
+    await adminSampleCard.getByRole("button", { name: "确认删除", exact: true }).click();
+    await expect(adminSampleCard).toHaveCount(0);
+    await adminContext.close();
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
     await expect(page.locator(".sample-result-card").filter({ hasText: sampleName })).toHaveCount(0);
     expect(runtimeErrors).toEqual([]);
     expect(checkerRuntimeErrors).toEqual([]);

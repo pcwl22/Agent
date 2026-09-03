@@ -17,8 +17,16 @@ class ValidationError(ServiceError):
     """Request data is structurally valid but violates business constraints."""
 
 
+class ManualFindingLimitError(ValidationError):
+    """The report has reached its manual-finding creation quota."""
+
+
 class ConflictError(ServiceError):
     """The resource changed after it was loaded."""
+
+
+class ForbiddenError(ServiceError):
+    """The authenticated actor may not perform this domain operation."""
 
 
 class TenantNotProvisionedError(ServiceError):

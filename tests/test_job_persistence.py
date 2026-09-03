@@ -654,7 +654,7 @@ def test_run_review_job_removes_report_when_final_owner_update_raises(monkeypatc
 
 
 def test_payload_cleanup_failure_does_not_change_successful_job(monkeypatch, tmp_path):
-    import app.routers.jobs as jobs_router
+    import app.services.job_execution as jobs_router
 
     store = InMemoryStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
