@@ -241,6 +241,7 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `LLM_MAX_CONCURRENCY` | `8` | 单次合同条款并发数 |
 | `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
 | `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
+| `LLM_MAX_REVIEW_CLAUSES` | `200` | 每份合同最多发送给模型审查和分类的条款数；超出部分使用关键词分类 |
 | `LLM_MAX_OUTPUT_TOKENS` | `1200` | 单条款 LLM 输出 token 上限 |
 | `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 进程内有界 LLM 审查结果缓存 |
 | `LLM_CACHE_TTL_SECONDS` | `3600` | Redis 中合同审查结果的过期秒数；设为 `0` 关闭共享结果缓存 |
@@ -257,6 +258,8 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 ```env
 LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 ```
+
+启用模型且租户策略为 `allow_raw` 时，Clause Agent 使用 `clause_classify` 提示词批量分类条款；模型不可用、输出无效或超过条款上限时使用关键词分类。每批最多 8 条，单条发送前最多取 4000 字符。
 
 生产还必须设置明确的 `CORS_ALLOW_ORIGINS`、`TRUSTED_HOSTS` 和认证配置。完整部署检查表见 `docs/production.md`。
 
