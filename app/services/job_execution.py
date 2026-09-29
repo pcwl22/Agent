@@ -5,9 +5,11 @@ import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from app import api_state
+from app.agent import ContractReviewAgent
 from app.api_helpers import (
     audit,
     audit_record,
@@ -85,15 +87,35 @@ def run_review_job(
         )
         heartbeat.start()
     try:
-        review_data = data if data is not None else read_job_payload(job.payload_path or "")
         perspective = job.review_perspective if job.review_perspective else ReviewPerspective(review_perspective)
         rule_service.sync_rule_state(agent, store)
-        report = agent.review(
-            review_data,
-            job.filename or filename,
-            use_span_extraction=job.use_span_extraction if job else span_extraction,
-            review_perspective=perspective,
-        )
+        if (
+            isinstance(agent, ContractReviewAgent)
+            and getattr(agent.review, "__func__", None) is ContractReviewAgent.review
+            and job.payload_path
+            and Path(job.payload_path).is_file()
+        ):
+            contract_id = (
+                store.get_contract_for_task(job_id)
+                if hasattr(store, "get_contract_for_task") else None
+            )
+            contract = store.get_contract(contract_id) if contract_id and hasattr(store, "get_contract") else None
+            report = agent.review_task(
+                job_id, job.payload_path, job.filename or filename,
+                use_span_extraction=job.use_span_extraction,
+                review_perspective=perspective,
+                contract_id=contract_id or "",
+                user_id=contract.user_id if contract is not None else "",
+                store=store,
+            )
+        else:
+            review_data = data if data is not None else read_job_payload(job.payload_path or "")
+            report = agent.review(
+                review_data,
+                job.filename or filename,
+                use_span_extraction=job.use_span_extraction if job else span_extraction,
+                review_perspective=perspective,
+            )
         if lease_guarded and (
             (heartbeat is not None and heartbeat.ownership_lost.is_set())
             or not store.heartbeat_job(job_id, worker_id, settings.job_lease_seconds)

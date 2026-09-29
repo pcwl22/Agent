@@ -1,4 +1,14 @@
 services:
+  redis:
+    image: redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   postgres:
     image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
     container_name: contract-agent-postgres
@@ -57,11 +67,24 @@ services:
       TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12,127.0.0.1/32,::1/128}
       READINESS_CACHE_SECONDS: ${READINESS_CACHE_SECONDS:-10}
       REPORT_STORE_DIR: /app/data/reports
+      CONTRACT_STORE_DIR: /app/data/contracts
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      MILVUS_URI: ${MILVUS_URI:-}
+      MILVUS_TOKEN: ${MILVUS_TOKEN:-}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      OCR_ENABLED: ${OCR_ENABLED:-false}
+      OCR_TIMEOUT_SECONDS: ${OCR_TIMEOUT_SECONDS:-120}
       LLM_TENANT_POLICIES_JSON: ${LLM_TENANT_POLICIES_JSON:-{}}
       LLM_CACHE_MAX_ENTRIES: ${LLM_CACHE_MAX_ENTRIES:-1024}
+      LLM_CACHE_TTL_SECONDS: ${LLM_CACHE_TTL_SECONDS:-3600}
       AGENT_CACHE_MAX_TENANTS: ${AGENT_CACHE_MAX_TENANTS:-128}
       LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
       LLM_TRANSPORT_RETRIES: ${LLM_TRANSPORT_RETRIES:-2}
@@ -133,7 +156,7 @@ services:
     user: "0:0"
     volumes:
       - contract_agent_data:/app/data
-    command: ["sh", "-c", "mkdir -p /app/data/secrets /app/data/reports && chown -R 10001:10001 /app/data"]
+    command: ["sh", "-c", "mkdir -p /app/data/secrets /app/data/reports /app/data/contracts && chown -R 10001:10001 /app/data"]
 
   worker:
     restart: unless-stopped

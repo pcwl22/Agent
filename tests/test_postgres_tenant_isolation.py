@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.models import JobStatus, ReviewJob, ReviewReport
+from app.contract_records import AgentExecutionRecord, ContractRecord
 
 
 @pytest.fixture
@@ -57,6 +58,48 @@ def _report(report_id: str, tenant_label: str) -> ReviewReport:
         contract_name=f"{tenant_label} contract",
         full_text=f"confidential text for {tenant_label}",
     )
+
+
+def test_contracts_and_agent_executions_are_tenant_isolated(tenant_stores):
+    tenant_a, tenant_b = tenant_stores
+    a_id = str(uuid.uuid4())
+    b_id = str(uuid.uuid4())
+    tenant_a.create_contract(ContractRecord(
+        contract_id=a_id, tenant_id=tenant_a.tenant_id, user_id="actor-a",
+        filename="a.txt", file_path="/private/a.txt", sha256="a" * 64,
+    ))
+    tenant_b.create_contract(ContractRecord(
+        contract_id=b_id, tenant_id=tenant_b.tenant_id, user_id="actor-b",
+        filename="b.txt", file_path="/private/b.txt", sha256="b" * 64,
+    ))
+    assert tenant_a.get_contract(a_id) is not None
+    assert tenant_a.get_contract(b_id) is None
+    assert tenant_b.get_contract(a_id) is None
+    assert [item["contract_id"] for item in tenant_a.list_contracts()["items"]] == [a_id]
+    assert [item["contract_id"] for item in tenant_b.list_contracts()["items"]] == [b_id]
+
+    task_id = str(uuid.uuid4())
+    tenant_a.save_agent_execution(AgentExecutionRecord(
+        execution_id=str(uuid.uuid4()), tenant_id=tenant_a.tenant_id,
+        contract_id=a_id, task_id=task_id, agent_name="document_agent", status="completed",
+    ))
+    tenant_b.save_agent_execution(AgentExecutionRecord(
+        execution_id=str(uuid.uuid4()), tenant_id=tenant_b.tenant_id,
+        contract_id=b_id, task_id=task_id, agent_name="document_agent", status="failed",
+    ))
+    assert [item.status for item in tenant_a.list_agent_executions(task_id)] == ["completed"]
+    assert [item.status for item in tenant_b.list_agent_executions(task_id)] == ["failed"]
+
+    a_task = f"job-contract-a-{uuid.uuid4().hex}"
+    b_task = f"job-contract-b-{uuid.uuid4().hex}"
+    tenant_a.save_job(ReviewJob(job_id=a_task, status=JobStatus.QUEUED, filename="a.txt"))
+    tenant_b.save_job(ReviewJob(job_id=b_task, status=JobStatus.QUEUED, filename="b.txt"))
+    tenant_a.link_contract_task(a_id, a_task)
+    tenant_b.link_contract_task(b_id, b_task)
+    assert tenant_a.get_contract_for_task(a_task) == a_id
+    assert tenant_a.get_contract_for_task(b_task) is None
+    assert tenant_b.get_contract_for_task(a_task) is None
+    assert tenant_b.get_contract_for_task(b_task) == b_id
 
 
 def _candidate(candidate_id: str, tenant_label: str) -> dict[str, object]:

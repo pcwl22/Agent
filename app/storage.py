@@ -13,8 +13,10 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.contract_records import AgentExecutionRecord, ContractRecord
 from app.logger import get_logger
 from app.models import AuditLogEntry, JobStatus, ReviewJob, ReviewReport
+from app.pagination import paginate_items
 from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
@@ -28,6 +30,80 @@ class JsonReportStore:
         self._audit_lock = threading.RLock()
         self._job_lock = threading.RLock()
         self._report_lock = threading.RLock()
+
+    def _record_path(self, kind: str, identifier: str) -> Path:
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", identifier).strip("._")
+        if not safe:
+            raise ValueError("record identifier is empty")
+        return self.root / kind / f"{safe}.json"
+
+    def _write_record(self, path: Path, payload: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, delete=False,
+            prefix=f".{path.stem}.", suffix=".tmp",
+        ) as tmp:
+            tmp.write(payload)
+            tmp_path = Path(tmp.name)
+        tmp_path.replace(path)
+
+    def create_contract(self, contract: ContractRecord) -> None:
+        if contract.tenant_id != "default":
+            raise ValueError("local store is single tenant")
+        with self._report_lock:
+            path = self._record_path("contracts", contract.contract_id)
+            if path.exists():
+                raise ConflictError("合同 ID 已存在")
+            self._write_record(path, contract.model_dump_json())
+
+    def get_contract(self, contract_id: str) -> ContractRecord | None:
+        path = self._record_path("contracts", contract_id)
+        return ContractRecord.model_validate_json(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def link_contract_task(self, contract_id: str, task_id: str) -> None:
+        if self.get_contract(contract_id) is None:
+            raise ValueError("contract not found")
+        if self.get_job(task_id) is None:
+            raise ValueError("job not found")
+        self._write_record(
+            self._record_path("contract_task_links", task_id),
+            json.dumps({"contract_id": contract_id}),
+        )
+
+    def get_contract_for_task(self, task_id: str) -> str | None:
+        path = self._record_path("contract_task_links", task_id)
+        return json.loads(path.read_text(encoding="utf-8"))["contract_id"] if path.exists() else None
+
+    def list_contracts(self, *, limit: int = 100, cursor: str | None = None) -> dict:
+        with self._report_lock:
+            root = self.root / "contracts"
+            records = [
+                ContractRecord.model_validate_json(path.read_text(encoding="utf-8"))
+                for path in root.glob("*.json")
+            ] if root.exists() else []
+        return paginate_items(
+            (record.model_dump(mode="json", exclude={"file_path", "sha256", "tenant_id", "user_id"})
+             for record in records),
+            limit=limit, cursor=cursor, id_key="contract_id", descending=True,
+        )
+
+    def save_agent_execution(self, record: AgentExecutionRecord) -> None:
+        if record.tenant_id != "default":
+            raise ValueError("local store is single tenant")
+        with self._report_lock:
+            path = self._record_path("agent_executions", record.execution_id)
+            if path.exists():
+                raise ConflictError("Agent 执行 ID 已存在")
+            self._write_record(path, record.model_dump_json())
+
+    def list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
+        root = self.root / "agent_executions"
+        records = [
+            AgentExecutionRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            for path in root.glob("*.json")
+        ] if root.exists() else []
+        return sorted((record for record in records if record.task_id == task_id),
+                      key=lambda record: (record.created_at, record.execution_id))
 
     def save(self, report: ReviewReport) -> None:
         with self._report_lock:
@@ -477,12 +553,61 @@ class InMemoryStore:
 
     def __init__(self) -> None:
         self._reports: dict[str, ReviewReport] = {}
+        self._contracts: dict[str, ContractRecord] = {}
+        self._contract_tasks: dict[str, str] = {}
+        self._agent_executions: dict[str, AgentExecutionRecord] = {}
         self._jobs: dict[str, ReviewJob] = {}
         self._payload_cleanups: dict[str, dict[str, object]] = {}
         self._audit: list[AuditLogEntry] = []
         self._audit_seq = 0
         self._job_idempotency: dict[str, tuple[str, str]] = {}
         self._lock = threading.RLock()
+
+    def create_contract(self, contract: ContractRecord) -> None:
+        if contract.tenant_id != "default":
+            raise ValueError("local store is single tenant")
+        with self._lock:
+            if contract.contract_id in self._contracts:
+                raise ConflictError("合同 ID 已存在")
+            self._contracts[contract.contract_id] = contract.model_copy(deep=True)
+
+    def get_contract(self, contract_id: str) -> ContractRecord | None:
+        with self._lock:
+            record = self._contracts.get(contract_id)
+            return record.model_copy(deep=True) if record else None
+
+    def link_contract_task(self, contract_id: str, task_id: str) -> None:
+        with self._lock:
+            if contract_id not in self._contracts:
+                raise ValueError("contract not found")
+            if task_id not in self._jobs:
+                raise ValueError("job not found")
+            self._contract_tasks[task_id] = contract_id
+
+    def get_contract_for_task(self, task_id: str) -> str | None:
+        with self._lock:
+            return self._contract_tasks.get(task_id)
+
+    def list_contracts(self, *, limit: int = 100, cursor: str | None = None) -> dict:
+        with self._lock:
+            records = [record.model_dump(mode="json", exclude={"file_path", "sha256", "tenant_id", "user_id"})
+                       for record in self._contracts.values()]
+        return paginate_items(records, limit=limit, cursor=cursor,
+                              id_key="contract_id", descending=True)
+
+    def save_agent_execution(self, record: AgentExecutionRecord) -> None:
+        if record.tenant_id != "default":
+            raise ValueError("local store is single tenant")
+        with self._lock:
+            if record.execution_id in self._agent_executions:
+                raise ConflictError("Agent 执行 ID 已存在")
+            self._agent_executions[record.execution_id] = record.model_copy(deep=True)
+
+    def list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
+        with self._lock:
+            records = [record.model_copy(deep=True) for record in self._agent_executions.values()
+                       if record.task_id == task_id]
+        return sorted(records, key=lambda record: (record.created_at, record.execution_id))
 
     # -- reports -- #
     def save_report(self, report: ReviewReport) -> None:

@@ -73,7 +73,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 | 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |
 | API | FastAPI、Pydantic；负责 HTTP 协议、鉴权、参数校验和依赖注入 |
 | 应用服务 | `app/services/`；封装报告、反馈、真实样本、规则和迭代用例 |
-| 审查领域 | `agent.py`、`rule_engine.py`、`llm_reviewer.py`、`review_roles.py`；执行角色化审查 |
+| 审查领域 | LangGraph Supervisor 分派 Document、Clause、Risk、Report Agent；沿用规则引擎和角色化审查逻辑 |
 | 持久化 | PostgreSQL/psycopg、Alembic、仓储层；开发模式可回退到本地 JSON 报告存储 |
 | 交付 | Docker、Docker Compose、Nginx、GitHub Actions |
 
@@ -85,7 +85,10 @@ app/
   routers/                  reports、jobs、rules、evaluation、iterations、system 等路由
   services/                 应用服务与治理用例
   repositories/             PostgreSQL 评估数据仓储
-  agent.py                  审查流水线编排
+  agent.py                  保持原 review() 契约的审查入口
+  graph/                   Supervisor 图、状态和 PostgreSQL checkpoint
+  agents/                  Document、Clause、Risk、Report Agent
+  tools/document_tools.py  文档解析与可选 OCR 回退
   rule_engine.py            中文规则编译与匹配
   llm_reviewer.py           DeepSeek 结构化审查、并发、重试和有界缓存
   review_roles.py           中立/甲方/乙方角色画像
@@ -165,7 +168,7 @@ npm.cmd run dev --prefix frontend
 
 ## Docker Compose
 
-先从模板创建本地配置，并至少修改 PostgreSQL 密码：
+先从模板创建本地配置，并修改 PostgreSQL 与 Redis 密码：
 
 ```powershell
 Copy-Item .env.example .env
@@ -226,15 +229,23 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `BACKEND_HOST_PORT` | `18081` | 后端宿主机映射端口；Vite 开发代理默认连接该端口 |
 | `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
+| `CONTRACT_STORE_DIR` | `data/contracts` | 已上传合同原文件目录；Compose 与 worker 共用数据卷 |
 | `MAX_PDF_PAGES` | `300` | 单个 PDF 最大页数 |
 | `PDF_PARSE_TIMEOUT_SECONDS` | `30` | 隔离 PDF 解析进程的最大执行时间 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
+| `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 空 | 覆盖 `DEEPSEEK_*`，接入其他 OpenAI 兼容模型 |
+| `EMBEDDING_*`、`MILVUS_*` | 空 | 后续 RAG 阶段使用；当前不发起向量检索 |
+| `REDIS_PASSWORD` | 需设置 | Compose 内 Redis 的密码，使用 URL-safe 字符 |
+| `REDIS_URL` | 空 | 源码模式可选 Redis 地址；配置后共享合同审查结果缓存，未设置时使用进程内缓存 |
 | `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |
 | `LLM_MAX_CONCURRENCY` | `8` | 单次合同条款并发数 |
 | `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
 | `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
 | `LLM_MAX_OUTPUT_TOKENS` | `1200` | 单条款 LLM 输出 token 上限 |
-| `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
+| `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 进程内有界 LLM 审查结果缓存 |
+| `LLM_CACHE_TTL_SECONDS` | `3600` | Redis 中合同审查结果的过期秒数；设为 `0` 关闭共享结果缓存 |
+| `OCR_ENABLED` | `false` | 扫描版 PDF 文本层为空时启用可选 PaddleOCR 回退；需安装 `requirements-ocr.txt` |
+| `OCR_TIMEOUT_SECONDS` | `120` | OCR 子进程最长运行秒数 |
 | `JOB_RUN_INLINE` | `false` | `false` 时由独立 worker 消费任务；生产禁止设为 `true` |
 | `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
 | `WORKER_METRICS_PORT` | `9101`（Compose） | Worker Prometheus 私网端口；不映射宿主，源码运行默认关闭 |
@@ -284,6 +295,8 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 | 领域 | 端点示例 |
 | --- | --- |
 | 系统与身份 | `POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET /health`、`GET /security/policy` |
+| 合同上传与列表 | `POST /contracts/upload`、`GET /contracts` |
+| 合同审查与 Agent 状态 | `POST /contracts/{id}/review`、`GET /tasks/{id}` |
 | 同步审查 | `POST /review`、`GET /reports`、`GET /report/{id}` |
 | 人工复核 | `PATCH /report/{id}/finding/{finding_id}`、`POST /report/{id}/findings` |
 | 合同修改与导出 | `PATCH /report/{id}/clause/{clause_id}`、`GET /report/{id}/contract-docx`、`GET /report/{id}/pdf` |
@@ -295,6 +308,11 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 | 迭代 | `POST /iterations`、`POST /iterations/{id}/approve`、`POST /iterations/{id}/canary`、`POST /iterations/{id}/rollback` |
 
 `POST /review` 和 `POST /review-jobs` 使用 `multipart/form-data`，其中 `file` 为合同文件，`review_perspective` 可取 `neutral`、`party_a` 或 `party_b`。历史字段 `span_extraction` 仅用于兼容旧请求，不会启动 CUAD 或外部 Span 模型。
+
+`POST /contracts/upload` 同样使用 `multipart/form-data` 的 `file` 字段，返回合同元数据；上传本身不会启动审查。`GET /contracts` 返回按创建时间倒序的游标分页列表，不暴露服务器文件路径或文件摘要。
+
+上传后调用 `POST /contracts/{id}/review` 创建异步任务，返回 `task_id`。`GET /tasks/{id}` 返回任务状态、当前 Agent 和四个 Agent 的状态与耗时。任务重试复用同一 `task_id` 的 LangGraph checkpoint，从上一个已完成的 Agent 继续执行。配置 PostgreSQL 时 checkpoint 持久保存；本地 JSON 模式使用进程内 checkpoint。
+新合同任务的 Agent 执行记录保存在 PostgreSQL；旧 `/review-jobs` 任务的逐 Agent 状态来自 Redis，保留一小时。
 
 `GET /rules/versions`、`GET /evaluation/real-samples` 和 `GET /feedback/rule-candidates` 使用游标分页，统一返回 `{items, next_cursor, has_more}`。继续加载时原样传回 `next_cursor`；游标由服务端按 `(created_at, id)` 生成，客户端不应解析或自行拼接。
 

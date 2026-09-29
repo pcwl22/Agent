@@ -13,7 +13,7 @@ from app.auth import ActorContext, require_scopes
 from app.dependencies import close_store, get_store
 from app.logger import get_logger
 from app.middleware import MetricsMiddleware
-from app.routers import evaluation, identity, iterations, jobs, reports, rules, system
+from app.routers import contracts, evaluation, identity, iterations, jobs, reports, rules, system, tasks
 from app.request_context import (
     RequestContext,
     reset_request_context,
@@ -110,6 +110,8 @@ def metrics() -> Response:
 app.include_router(system.router)
 app.include_router(identity.router)
 app.include_router(reports.router)
+app.include_router(contracts.router)
+app.include_router(tasks.router)
 app.include_router(rules.router)
 app.include_router(evaluation.router)
 app.include_router(iterations.router)

@@ -100,10 +100,10 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
         checks["database"] = "local_json_mode"
 
     # LLM 可达性检查
-    if settings.deepseek_api_key:
+    if settings.effective_llm_api_key:
         try:
             # 只检查配置有效性,不实际调用 API (避免探活时产生费用)
-            if settings.deepseek_base_url and settings.deepseek_model:
+            if settings.effective_llm_base_url and settings.effective_llm_model:
                 checks["llm_provider"] = "configured"
             else:
                 checks["llm_provider"] = "misconfigured"
@@ -155,7 +155,7 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
     return ReadinessResponse(
         status="ok" if overall_ok else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and any(
                 settings.llm_policy_for_tenant(tenant_id) == "allow_raw"
                 for tenant_id in tenant_ids
@@ -198,7 +198,7 @@ def health(
     return HealthResponse(
         status="ok" if rules_ready else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and settings.llm_policy_for_tenant("default") == "allow_raw"
         ),
         auth_enabled=bool(
@@ -231,7 +231,7 @@ def tenant_status(
     return HealthResponse(
         status="ok" if rules_ready else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and settings.llm_policy_for_tenant(actor.tenant_id) == "allow_raw"
         ),
         auth_enabled=bool(

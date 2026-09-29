@@ -20,7 +20,7 @@ import time
 import uuid
 from pathlib import Path
 
-from app import parser
+from app import parser  # noqa: F401 - existing monkeypatch seam
 from app.config import settings
 from app.contract_taxonomy import infer_contract_type
 from app.llm_reviewer import LLMReviewer, PROMPT_VERSION
@@ -49,7 +49,15 @@ from app.review_roles import (
     role_risk_score,
 )
 from app.rule_engine import RuleEngine
-from app.review_graph import ReviewState, build_review_graph
+from app.graph.state import ContractState
+from app.graph.workflow import build_workflow
+from app.graph.checkpoint import review_checkpointer
+from app.agents.document_agent import DocumentAgent
+from app.agents.clause_agent import ClauseAgent
+from app.agents.risk_agent import RiskAgent
+from app.agents.report_agent import ReportAgent
+from app.upload_utils import delete_job_payload, save_job_payload
+from app.tools.document_tools import extract_document_text
 
 logger = get_logger(__name__)
 
@@ -72,7 +80,15 @@ class ContractReviewAgent:
         self.tenant_id = tenant_id
         self.rule_engine = RuleEngine(rules_path)
         self.llm_reviewer = LLMReviewer(tenant_id=tenant_id)
-        self.review_graph = build_review_graph(self)
+        self.review_graph = self._build_workflow()
+
+    def _build_workflow(self, *, store=None, checkpointer=None):
+        return build_workflow({
+            "document_agent": DocumentAgent(self, store=store),
+            "clause_agent": ClauseAgent(self, store=store),
+            "risk_agent": RiskAgent(self, store=store),
+            "report_agent": ReportAgent(self, store=store),
+        }, checkpointer=checkpointer)
 
     # ------------------------------------------------------------------ #
     # 对外主入口
@@ -86,16 +102,49 @@ class ContractReviewAgent:
         review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
     ) -> ReviewReport:
         """Run the LangGraph review workflow and return its report."""
-        state: ReviewState = {
-            "data": data,
-            "filename": filename,
-            "use_span_extraction": use_span_extraction,
-            "review_perspective": review_perspective,
-        }
-        result = self.review_graph.invoke(state)
-        return result["report"]
+        task_id = f"sync-{uuid.uuid4().hex}"
+        path = save_job_payload(task_id, filename, data, tenant_id=self.tenant_id)
+        try:
+            state: ContractState = {
+                "task_id": task_id,
+                "tenant_id": self.tenant_id,
+                "file_path": str(path),
+                "filename": filename,
+                "use_span_extraction": use_span_extraction,
+                "review_perspective": review_perspective,
+            }
+            return self.review_graph.invoke(state)["report"]
+        finally:
+            delete_job_payload(path)
 
-    def _graph_prepare(self, state: ReviewState) -> ReviewState:
+    def review_task(
+        self, task_id: str, file_path: str, filename: str, *,
+        use_span_extraction: bool = False,
+        review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
+        contract_id: str = "", user_id: str = "", store=None,
+    ) -> ReviewReport:
+        """Resume a queued task from its last completed checkpoint when available."""
+        with review_checkpointer() as saver:
+            graph = self._build_workflow(store=store, checkpointer=saver)
+            config = {"configurable": {"thread_id": task_id}}
+            snapshot = graph.get_state(config)
+            if snapshot.values.get("report") is not None:
+                return snapshot.values["report"]
+            initial: ContractState | None = None
+            if not snapshot.values:
+                initial = {
+                    "task_id": task_id,
+                    "contract_id": contract_id,
+                    "tenant_id": self.tenant_id,
+                    "user_id": user_id,
+                    "file_path": file_path,
+                    "filename": filename,
+                    "use_span_extraction": use_span_extraction,
+                    "review_perspective": review_perspective,
+                }
+            return graph.invoke(initial, config)["report"]
+
+    def _stage_prepare(self, state: ContractState) -> ContractState:
         """Initialize graph state for this tenant and review."""
         role = get_review_role(state.get("review_perspective", ReviewPerspective.NEUTRAL))
         snapshot = self.rule_engine.capture_execution_snapshot()
@@ -123,35 +172,35 @@ class ContractReviewAgent:
             "perspective": role.perspective,
         }
 
-    def _graph_parse(self, state: ReviewState) -> ReviewState:
+    def _stage_parse(self, state: ContractState) -> ContractState:
         trace = state["trace"]
         full_text = self._step(
             trace, "parse",
-            lambda: parser.extract_text_from_bytes(state["data"], state["filename"]),
+            lambda: extract_document_text(state["file_path"], state["filename"]),
             summary=lambda value: f"提取正文 {len(value)} 字",
         )
         if full_text and full_text.strip():
-            return {**state, "full_text": full_text}
+            return {**state, "full_text": full_text, "document_text": full_text}
         trace[-1].status = "failed"
         trace[-1].error_code = "PARSE_EMPTY"
         trace[-1].detail = "未能提取到有效文本,审查终止"
-        return {**state, "full_text": "", "terminal": True}
+        return {**state, "full_text": "", "document_text": "", "terminal": True}
 
-    def _graph_split(self, state: ReviewState) -> ReviewState:
+    def _stage_split(self, state: ContractState) -> ContractState:
         clauses = self._step(
             state["trace"], "split", lambda: parser.split_clauses(state["full_text"]),
             summary=lambda value: f"切分出 {len(value)} 个条款",
         )
         return {**state, "clauses": clauses}
 
-    def _graph_classify(self, state: ReviewState) -> ReviewState:
+    def _stage_classify(self, state: ContractState) -> ContractState:
         code, label = infer_contract_type(state["filename"], state["full_text"])
         state["trace"].append(TraceStep(
             step="contract_type", detail=f"识别合同类型: {label} ({code})"
         ))
         return {**state, "contract_type_code": code, "contract_type_label": label}
 
-    def _graph_rules(self, state: ReviewState) -> ReviewState:
+    def _stage_rules(self, state: ContractState) -> ContractState:
         started = time.perf_counter()
         findings = self._step(
             state["trace"], "rule_engine",
@@ -177,7 +226,7 @@ class ContractReviewAgent:
                 ).inc()
         return {**state, "rule_findings": findings}
 
-    def _graph_llm(self, state: ReviewState) -> ReviewState:
+    def _stage_llm(self, state: ContractState) -> ContractState:
         llm_findings, meta = self._step(
             state["trace"], "llm_review",
             lambda: self.llm_reviewer.review_clauses(
@@ -193,12 +242,12 @@ class ContractReviewAgent:
             _mark_trace_degraded(state["trace"], "llm_review", "LLM_PARTIAL_FAILURE")
         if int(meta.get("invalid_evidence_quotes", 0) or 0) > 0:
             _mark_trace_degraded(state["trace"], "llm_evidence", "LLM_EVIDENCE_INVALID")
-        span_findings = []
+        span_findings: list[Finding] = []
         if state.get("use_span_extraction"):
             state["trace"].append(TraceStep(step="span_extraction", detail="外部证据抽取已停用,跳过该步骤"))
         return {**state, "llm_findings": llm_findings, "llm_meta": meta, "span_findings": span_findings}
 
-    def _graph_merge(self, state: ReviewState) -> ReviewState:
+    def _stage_merge(self, state: ContractState) -> ContractState:
         role = state["role"]
         merged = self._step(
             state["trace"], "merge",
@@ -214,7 +263,7 @@ class ContractReviewAgent:
         )
         return {**state, "merged": merged}
 
-    def _graph_summarize(self, state: ReviewState) -> ReviewState:
+    def _stage_summarize(self, state: ContractState) -> ContractState:
         summary = RiskSummary.from_findings(state.get("merged", []))
         state["trace"].append(TraceStep(
             step="summarize",
@@ -222,7 +271,7 @@ class ContractReviewAgent:
         ))
         return {**state, "summary": summary}
 
-    def _graph_report(self, state: ReviewState) -> ReviewState:
+    def _stage_report(self, state: ContractState) -> ContractState:
         trace = state["trace"]
         degraded_steps = list(dict.fromkeys(item.step for item in trace if item.status in {"degraded", "failed"}))
         error_codes = list(dict.fromkeys(item.error_code for item in trace if item.error_code))
@@ -232,7 +281,7 @@ class ContractReviewAgent:
             report_id=state["report_id"], schema_version="1.3", contract_name=state["filename"],
             contract_type=state.get("contract_type_label", "通用商务合同"),
             review_perspective=state["perspective"],
-            source_sha256=hashlib.sha256(state["data"]).hexdigest(),
+            source_sha256=hashlib.sha256(Path(state["file_path"]).read_bytes()).hexdigest(),
             current_text_sha256=hashlib.sha256(state.get("full_text", "").encode("utf-8")).hexdigest(),
             rule_version=state["rule_snapshot"].version,
             rule_revision=state["rule_snapshot"].revision,
