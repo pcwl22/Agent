@@ -128,6 +128,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install "pip==25.1"
 python -m pip install --require-hashes -r requirements-dev.lock.txt
+python scripts/apply_nltk_patch.py
+python -m unittest security.nltk_backport.regression -q
 npm.cmd ci --prefix frontend
 Copy-Item .env.example .env
 python -m scripts.bootstrap_local_users
@@ -382,6 +384,8 @@ Locust 压测使用独立依赖，压测工具不会安装进生产镜像：
 
 ```powershell
 python -m pip install --require-hashes -r requirements-performance.lock.txt
+python scripts/apply_nltk_patch.py
+python -m unittest security.nltk_backport.regression -q
 locust -f tests/performance/locustfile.py --host=http://127.0.0.1:18081
 ```
 
@@ -397,6 +401,8 @@ docker compose config --quiet
 ```
 
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
+
+NLTK 使用[经完整性校验的本地安全补丁](security/nltk_backport/README.md)，保留 LlamaIndex。当前尚无真实标注 holdout，正式验收仍被拦截；数据准备完成后按[私有 holdout 流程](docs/private_holdout.md)导出、校验并配置 Secret。
 
 每次提交的实际通过数量、镜像构建结果和浏览器报告以 GitHub Actions 对应运行产物为准，
 README 不维护容易失真的固定计数。数据库迁移 head 为 `20260817_0016`；该版本包含

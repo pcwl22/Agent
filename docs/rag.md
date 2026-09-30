@@ -79,6 +79,6 @@ python -m uv pip compile --universal --python-version 3.12 --generate-hashes --o
 python -m uv pip compile --universal --python-version 3.12 --generate-hashes --output-file requirements-performance.lock.txt requirements-performance.txt
 ```
 
-2026-09-30 审计中，LlamaIndex 必需的 NLTK 3.10.3 被报告存在 [GHSA-8mgp-746c-j5xp](https://github.com/advisories/GHSA-8mgp-746c-j5xp)，上游尚无修复版本。受影响的是调用者可指定路径的模型导入/导出 API；本项目不调用这些接口，也不把用户提供的模型路径传给 NLTK。项目保留原有 `pip-audit` 门禁，没有添加忽略项，因此该告警仍阻止供应链门禁通过。应在上游修复发布后升级依赖并重跑审计。
+LlamaIndex 必需的 NLTK 3.10.3 存在 [GHSA-8mgp-746c-j5xp](https://github.com/advisories/GHSA-8mgp-746c-j5xp)，2026-09-30 上游尚未发布修复版本。项目保留 LlamaIndex，并维护带精确源文件哈希和漏洞回归测试的[安全回移补丁](../security/nltk_backport/README.md)。每次 pip 安装后必须运行 `python scripts/apply_nltk_patch.py`；Docker 和 CI 已自动接入，RAG 入口会拒绝缺失或被修改的补丁。`python scripts/audit_dependencies.py` 保留原始漏洞与 SBOM，仅在补丁完整性和安全测试通过后记录这一项本地修复，其余漏洞继续阻断门禁。
 
-受控发布还需要真实人工完整标注的 `PRIVATE_HOLDOUT_B64`；示例知识库不能代替该数据。
+受控发布还需要真实人工完整标注的 `PRIVATE_HOLDOUT_B64`。当前没有合格真实样本；[准备、导出和配置流程](private_holdout.md)已提供，示例知识库不能代替该数据。

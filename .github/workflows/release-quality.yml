@@ -48,7 +48,9 @@ jobs:
           cache-dependency-path: requirements-dev.lock.txt
       - run: python -m pip install "pip==$PIP_VERSION"
       - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
-      - run: ruff check app eval scripts tests --select E4,E7,E9,F --ignore E402
+      - run: python scripts/apply_nltk_patch.py
+      - run: python -m unittest security.nltk_backport.regression -q
+      - run: ruff check app eval scripts tests security --select E4,E7,E9,F --ignore E402
       - run: python -m compileall -q app eval migrations scripts
       - run: python scripts/build_enterprise_eval_suite.py --check
       - run: python -m alembic upgrade head
@@ -65,7 +67,7 @@ jobs:
       - run: npm run build
         working-directory: frontend
       - run: mkdir -p artifacts
-      - run: pip-audit -r requirements.lock.txt --format cyclonedx-json --output artifacts/python-sbom.cdx.json
+      - run: python scripts/audit_dependencies.py --output-dir artifacts
       - run: npm audit --audit-level=high
         working-directory: frontend
       - run: npm sbom --sbom-format cyclonedx > ../artifacts/frontend-sbom.cdx.json
@@ -79,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-quality-sbom
-          path: artifacts/*.cdx.json
+          path: artifacts/*.json
 
   governed-release-gate:
     if: github.event_name == 'workflow_dispatch'
@@ -98,7 +100,6 @@ jobs:
           --health-cmd "pg_isready -U postgres -d contract_agent_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      PRIVATE_HOLDOUT_B64: ${{ secrets.PRIVATE_HOLDOUT_B64 }}
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/contract_agent_test
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/contract_agent_test
       APP_ENVIRONMENT: development
@@ -112,11 +113,18 @@ jobs:
           cache-dependency-path: requirements-dev.lock.txt
       - run: python -m pip install "pip==$PIP_VERSION"
       - run: python -m pip install --require-hashes -r requirements-dev.lock.txt
+      - run: python scripts/apply_nltk_patch.py
+      - run: python -m unittest security.nltk_backport.regression -q
       - run: python -m alembic upgrade head
       - name: Materialize private holdout
+        env:
+          PRIVATE_HOLDOUT_B64: ${{ secrets.PRIVATE_HOLDOUT_B64 }}
         run: |
           test -n "$PRIVATE_HOLDOUT_B64" || { echo "PRIVATE_HOLDOUT_B64 is required" >&2; exit 1; }
+          umask 077
           printf '%s' "$PRIVATE_HOLDOUT_B64" | base64 --decode > "$RUNNER_TEMP/private-holdout.json"
+      - name: Validate governed holdout provenance
+        run: python scripts/private_holdout.py validate --input "$RUNNER_TEMP/private-holdout.json"
       - run: python scripts/build_enterprise_eval_suite.py --check
       - run: python -m pytest -q
       - name: Enforce release evaluation gate
@@ -125,6 +133,9 @@ jobs:
           --mode release
           --private-suite "$RUNNER_TEMP/private-holdout.json"
           --fail-on-gate
+      - name: Remove private holdout material
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/private-holdout.json"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"

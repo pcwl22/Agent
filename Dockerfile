@@ -9,8 +9,13 @@ WORKDIR /app
 
 COPY requirements.txt requirements.lock.txt ./
 COPY VERSION ./VERSION
+COPY security ./security
+COPY scripts/apply_nltk_patch.py ./scripts/apply_nltk_patch.py
 RUN python -m pip install --no-cache-dir "pip==$PIP_VERSION" \
-    && python -m pip install --no-cache-dir --require-hashes -r requirements.lock.txt
+    && python -m pip install --no-cache-dir --require-hashes -r requirements.lock.txt \
+    && python scripts/apply_nltk_patch.py \
+    && python -m unittest security.nltk_backport.regression -q \
+    && python -m pip check
 
 COPY alembic.ini ./
 COPY migrations ./migrations

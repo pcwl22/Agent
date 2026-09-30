@@ -24,6 +24,7 @@ data/real_eval_samples.json
 data/diagnose_*.json
 data/rule_versions/
 data/secrets/
+/artifacts/
 *.log
 logs/
 backups/

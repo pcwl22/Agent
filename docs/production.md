@@ -384,6 +384,7 @@ python -m scripts.repair_production_rule_baseline --apply
 ```bash
 python -m pytest -q
 python -m eval.run_eval --fail-on-gate
+python scripts/private_holdout.py validate --input <private-holdout.json>
 python -m eval.run_eval --mode production --private-suite <private-holdout.json> --fail-on-gate
 ALLOW_ONLINE_SMOKE=1 python -m eval.smoke_e2e
 cd frontend
@@ -399,7 +400,7 @@ pytest 在导入应用配置前会强制使用隔离的 development 配置，不
 第一条离线评估命令用于开发回归，保持无需私有数据的兼容入口。发布流水线必须使用
 `--mode release` 或 `--mode production` 并提供至少一个可加载、含人工标签的私有 holdout；
 仓库的 `Release Quality` 手工工作流从 GitHub Secret `PRIVATE_HOLDOUT_B64` 临时还原私有
-holdout，并执行完整 release 门禁。缺少该 secret 时工作流 fail closed，私有样本不会写入仓库或 artifact。
+holdout，先校验来源声明、独立人工复核、完整标签和指纹，再执行完整 release 门禁。缺少该 secret 时工作流 fail closed，私有样本不会写入仓库或 artifact。当前没有合格真实标注样本，导出及 Secret 配置见[私有 holdout 流程](private_holdout.md)。
 缺失、损坏或仅含 unlabeled smoke 时 runner 返回退出码 2。私有 holdout 在 JSON report 中
 只贡献聚合计数和指标，不输出 case/suite 标识、正文、标签、source/artifact 元数据或逐项
 复核队列。

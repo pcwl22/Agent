@@ -36,6 +36,8 @@ def load_documents(
     source_rules: dict[str, list[str]] | None = None,
 ) -> list[Any]:
     """Use SimpleDirectoryReader for PDF/DOCX/Markdown; never trust file metadata for tenant IDs."""
+    from security.nltk_backport import verify_installation
+    verify_installation()
     from llama_index.core import Document, SimpleDirectoryReader
 
     root_path = Path(root).resolve()

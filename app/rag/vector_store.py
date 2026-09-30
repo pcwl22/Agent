@@ -94,6 +94,8 @@ class MilvusStore:
     def __init__(self, *, uri: str, token: str = "", collection_name: str = "contract_knowledge") -> None:
         if not uri:
             raise ValueError("Milvus URI is required")
+        from security.nltk_backport import verify_installation
+        verify_installation()
         self.uri = uri
         self.token = token
         self.collection_name = collection_name

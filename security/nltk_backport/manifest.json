@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "package": "nltk",
+  "version": "3.10.3",
+  "patch_id": "contract-agent-nltk-3.10.3-r1",
+  "advisory": "GHSA-8mgp-746c-j5xp",
+  "aliases": [
+    "CVE-2026-81726",
+    "PYSEC-2026-3740"
+  ],
+  "upstream_commits": [
+    "2a92b71827d754ae8920261e7ed0c4bb283ab2d7",
+    "a44a7af69bca87e92d9c4a701fcbbe4512e8d450",
+    "cbc98458b43de5f792f0382583c16df39e5c5117"
+  ],
+  "prerequisite_commits": [
+    "99ead96679eecec5a3b95fe6caaf2c1b29107b44",
+    "f1329d82a2cab54cdba8471a042f2e2a9221797a",
+    "1504cccb117714a117730586f2dfe3b29bb150fc",
+    "a2305ee97febeb443842c9ebaf1ab07ae4cdea40",
+    "9e6d5f05902b9aaa1221a0a565448d17a9c9b3e8",
+    "3a8069fa00d98d467164fbec87e4c39b2f16c970"
+  ],
+  "source_sha256": "bb9327a461c3811c2fa4900e03840401f2126adfb30c0072827c433bd2444ea4",
+  "files": {
+    "nltk/chunk/named_entity.py": {
+      "before": "ceef99da5f26866292fc0e4cb7a9c690c4aa9a9b9bba53046b373c223c0a3389",
+      "after": "6edbce2640860a325d234f3517f1c196440ef86672fb56f965f90953dd69d35a"
+    },
+    "nltk/classify/maxent.py": {
+      "before": "11f704cf6cd2a43b51cb13634e9cdbc46b0e8394e1e291e9b66036d6a59c2583",
+      "after": "bbe50481ed6aeb0026a73169cadba8e59662a6209ce647ad60b25891ff0f3652"
+    },
+    "nltk/data.py": {
+      "before": "cda75896c3639541f3c3b811d647354dc5829774c2f201a7c942896f5cb99dc8",
+      "after": "59e0a225239960c3e9d3ef26f066f261eb2179d21397962e9253c8e4a80ac3bc"
+    },
+    "nltk/parse/transitionparser.py": {
+      "before": "ed55985d08ed38333d007c5e5c19170a4dc19009e871ab616d198a3da92eea70",
+      "after": "e4fe32007ad511f2b4f93fdf29a53b3161aa853897dee5349047a968a6fbfcfd"
+    },
+    "nltk/pathsec.py": {
+      "before": "281e42ae4298cae5bad1b898545f849d616645451281deb8262f2a5efc782a5f",
+      "after": "827aa635efd92f4a1045ec2c1c4c51989a8d2df4c01e6679736b6f714afbe027"
+    },
+    "nltk/picklesec.py": {
+      "before": "9212ed006a7f209f0b39259f6b26793aaa18f67e77571d4dad280e5fcfddd453",
+      "after": "01ba9027c24e020cbe9f29eadac678e77a7201683739a5baf26fcadc1e18bebb"
+    },
+    "nltk/tag/crf.py": {
+      "before": "e8f8e0b67943f6190c81bd22cf140a3a1730369d90117153c61e98c2810bcb54",
+      "after": "c8197a293f1f8c211b678b07641ef4068bd07a104c5634e16d31468ddc0d4f0a"
+    },
+    "nltk/tag/hunpos.py": {
+      "before": "6f0b8d9ed2da73bb8c2888292028b79b5badd96258713886fd6cceaf258ff6cf",
+      "after": "b38442c32d68661a104e9c1e1fe17f9cb696eaa212abdbbb4254c3aa6a101bcf"
+    },
+    "nltk/tag/perceptron.py": {
+      "before": "9d619a5ce7533c7eb388a70fedca8dcf0fb78279e1744e2abfdfcca9abd459ea",
+      "after": "052c27df3c1d9ba14c0b5923733558bcc19c8515770bf58b5696cc0a2e8c2253"
+    },
+    "nltk/tag/stanford.py": {
+      "before": "464e3ce29bddeb3846f576f0628d3f6e5e1f2cba18d1084440e69a91c4fb99a4",
+      "after": "30b3818e8aa1438776007e5c04e6ad93a982050c11e45a3dfe0138bb77382719"
+    }
+  },
+  "patch_sha256": "6da08b7bfc693921906d18110377dd4da38fae9f2b4720b442a8cd39349e75c9"
+}

@@ -14,6 +14,8 @@ def ingest_directory(
     root: str | Path, *, tenant_id: str, categories: dict[str, str],
     embedder: Any, store: VectorStore, source_rules: dict[str, list[str]] | None = None,
 ) -> int:
+    from security.nltk_backport import verify_installation
+    verify_installation()
     from llama_index.core.node_parser import SentenceSplitter
 
     documents = load_documents(
