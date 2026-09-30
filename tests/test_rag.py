@@ -122,6 +122,14 @@ def test_loader_reads_docx_and_does_not_trust_document_tenant(tmp_path):
     assert all(item.metadata["source"] == "policy.docx" for item in documents)
 
 
+def test_loader_does_not_index_a_heading_as_substantive_evidence(tmp_path):
+    (tmp_path / "policy.md").write_text("# 企业制度\n\n## 付款\n\n付款周期不得超过90天。", encoding="utf-8")
+    documents = load_documents(tmp_path, tenant_id="tenant-a")
+    assert len(documents) == 1
+    assert documents[0].metadata["section"] == "付款"
+    assert "90天" in documents[0].get_content()
+
+
 def test_memory_source_replacement_can_clear_empty_file():
     store = MemoryVectorStore()
     item = chunk("a")

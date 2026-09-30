@@ -18,7 +18,7 @@ def _sections(text: str, fallback: str) -> list[tuple[str, str]]:
     for line in text.splitlines():
         if _HEADING.match(line) and lines:
             body = "\n".join(lines).strip()
-            if body:
+            if body and any(item.strip() and not _HEADING.match(item) for item in lines):
                 sections.append((heading, body))
             lines = []
             heading = line.strip().lstrip("# ")[:200] or fallback
@@ -26,7 +26,7 @@ def _sections(text: str, fallback: str) -> list[tuple[str, str]]:
             heading = line.strip().lstrip("# ")[:200] or fallback
         lines.append(line)
     body = "\n".join(lines).strip()
-    if body:
+    if body and any(item.strip() and not _HEADING.match(item) for item in lines):
         sections.append((heading, body))
     return sections
 
