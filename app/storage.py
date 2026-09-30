@@ -7,19 +7,30 @@ write, and Pydantic validation on load.
 from __future__ import annotations
 
 import json
+import builtins
 import re
 import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import TypedDict, NotRequired
 
-from app.contract_records import AgentExecutionRecord, ContractRecord
+from app.contract_records import AgentExecutionRecord, ContractRecord, contract_list_item
 from app.logger import get_logger
 from app.models import AuditLogEntry, JobStatus, ReviewJob, ReviewReport
 from app.pagination import paginate_items
 from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
+
+
+class _PayloadCleanup(TypedDict):
+    cleanup_id: str
+    payload_path: str
+    report_id: str | None
+    attempts: int
+    next_attempt_at: datetime
+    last_error: NotRequired[str]
 
 
 class JsonReportStore:
@@ -74,6 +85,14 @@ class JsonReportStore:
         path = self._record_path("contract_task_links", task_id)
         return json.loads(path.read_text(encoding="utf-8"))["contract_id"] if path.exists() else None
 
+    def get_latest_contract_task(self, contract_id: str) -> ReviewJob | None:
+        jobs = [self.get_job(path.stem) for path in (self.root / "contract_task_links").glob("*.json")
+                if json.loads(path.read_text(encoding="utf-8")).get("contract_id") == contract_id]
+        present = [job for job in jobs if job is not None]
+        if not present:
+            return None
+        return max(present, key=lambda job: (job.created_at, job.job_id))
+
     def list_contracts(self, *, limit: int = 100, cursor: str | None = None) -> dict:
         with self._report_lock:
             root = self.root / "contracts"
@@ -82,8 +101,7 @@ class JsonReportStore:
                 for path in root.glob("*.json")
             ] if root.exists() else []
         return paginate_items(
-            (record.model_dump(mode="json", exclude={"file_path", "sha256", "tenant_id", "user_id"})
-             for record in records),
+            (contract_list_item(record, self.get_latest_contract_task(record.contract_id)) for record in records),
             limit=limit, cursor=cursor, id_key="contract_id", descending=True,
         )
 
@@ -96,7 +114,7 @@ class JsonReportStore:
                 raise ConflictError("Agent 执行 ID 已存在")
             self._write_record(path, record.model_dump_json())
 
-    def list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
+    def list_agent_executions(self, task_id: str) -> builtins.list[AgentExecutionRecord]:
         root = self.root / "agent_executions"
         records = [
             AgentExecutionRecord.model_validate_json(path.read_text(encoding="utf-8"))
@@ -122,11 +140,11 @@ class JsonReportStore:
             logger.exception("报告读取失败: %s", path)
             return None
 
-    def list(self) -> list[ReviewReport]:
+    def list(self) -> builtins.list[ReviewReport]:
         with self._report_lock:
             if not self.root.exists():
                 return []
-            reports: list[ReviewReport] = []
+            reports: builtins.list[ReviewReport] = []
             for path in sorted(self.root.glob("*.json")):
                 try:
                     reports.append(
@@ -182,7 +200,7 @@ class JsonReportStore:
     def get_report(self, report_id: str) -> ReviewReport | None:
         return self.get(report_id)
 
-    def list_reports(self) -> list[ReviewReport]:
+    def list_reports(self) -> builtins.list[ReviewReport]:
         return self.list()
 
     def delete_report(self, report_id: str) -> bool:
@@ -236,7 +254,7 @@ class JsonReportStore:
             self._job_path(job_id).unlink(missing_ok=True)
             return True
 
-    def purge_expired_dead_letter_jobs(self, before: datetime) -> list[tuple[str, str | None]]:
+    def purge_expired_dead_letter_jobs(self, before: datetime) -> builtins.list[tuple[str, str | None]]:
         with self._job_lock:
             expired = [
                 job
@@ -251,11 +269,11 @@ class JsonReportStore:
                 self._job_path(job.job_id).unlink(missing_ok=True)
             return [(job.job_id, job.payload_path) for job in expired]
 
-    def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
+    def list_jobs(self, status: str | None = None) -> builtins.list[ReviewJob]:
         with self._job_lock:
             if not self._jobs_dir().exists():
                 return []
-            jobs: list[ReviewJob] = []
+            jobs: builtins.list[ReviewJob] = []
             for path in self._jobs_dir().glob("*.json"):
                 try:
                     job = ReviewJob.model_validate_json(path.read_text(encoding="utf-8"))
@@ -272,7 +290,7 @@ class JsonReportStore:
             counts[job.status.value] = counts.get(job.status.value, 0) + 1
         return counts
 
-    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+    def list_terminal_job_payloads(self, limit: int = 100) -> builtins.list[tuple[str, str]]:
         """Return completed job payloads that still need filesystem cleanup."""
         with self._job_lock:
             return [
@@ -316,13 +334,13 @@ class JsonReportStore:
                 },
             )
 
-    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+    def list_job_payload_cleanups(self, limit: int = 100) -> builtins.list[tuple[str, str]]:
         now = datetime.now(timezone.utc)
         with self._job_lock:
             directory = self._payload_cleanup_dir()
             if not directory.exists():
                 return []
-            records: list[dict] = []
+            records: builtins.list[dict] = []
             for path in directory.glob("*.json"):
                 try:
                     record = json.loads(path.read_text(encoding="utf-8"))
@@ -389,9 +407,9 @@ class JsonReportStore:
             self.save_job(job)
             return job
 
-    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> list[ReviewJob]:
+    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> builtins.list[ReviewJob]:
         with self._job_lock:
-            claimed: list[ReviewJob] = []
+            claimed: builtins.list[ReviewJob] = []
             for job in self.list_jobs():
                 if len(claimed) >= max(0, limit):
                     break
@@ -525,12 +543,12 @@ class JsonReportStore:
                 f.write(entry.model_dump_json() + "\n")
             return entry
 
-    def list_audit_logs(self, limit: int = 50) -> list[AuditLogEntry]:
+    def list_audit_logs(self, limit: int = 50) -> builtins.list[AuditLogEntry]:
         limit = max(1, min(int(limit), 500))
         path = self._audit_path()
         if not path.exists():
             return []
-        entries: list[AuditLogEntry] = []
+        entries: builtins.list[AuditLogEntry] = []
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
@@ -557,8 +575,8 @@ class InMemoryStore:
         self._contract_tasks: dict[str, str] = {}
         self._agent_executions: dict[str, AgentExecutionRecord] = {}
         self._jobs: dict[str, ReviewJob] = {}
-        self._payload_cleanups: dict[str, dict[str, object]] = {}
-        self._audit: list[AuditLogEntry] = []
+        self._payload_cleanups: dict[str, _PayloadCleanup] = {}
+        self._audit: builtins.list[AuditLogEntry] = []
         self._audit_seq = 0
         self._job_idempotency: dict[str, tuple[str, str]] = {}
         self._lock = threading.RLock()
@@ -588,9 +606,16 @@ class InMemoryStore:
         with self._lock:
             return self._contract_tasks.get(task_id)
 
+    def get_latest_contract_task(self, contract_id: str) -> ReviewJob | None:
+        with self._lock:
+            jobs = [self._jobs[task_id] for task_id, linked in self._contract_tasks.items()
+                    if linked == contract_id and task_id in self._jobs]
+            job = max(jobs, key=lambda item: (item.created_at, item.job_id), default=None)
+            return job.model_copy(deep=True) if job else None
+
     def list_contracts(self, *, limit: int = 100, cursor: str | None = None) -> dict:
         with self._lock:
-            records = [record.model_dump(mode="json", exclude={"file_path", "sha256", "tenant_id", "user_id"})
+            records = [contract_list_item(record, self.get_latest_contract_task(record.contract_id))
                        for record in self._contracts.values()]
         return paginate_items(records, limit=limit, cursor=cursor,
                               id_key="contract_id", descending=True)
@@ -603,7 +628,7 @@ class InMemoryStore:
                 raise ConflictError("Agent 执行 ID 已存在")
             self._agent_executions[record.execution_id] = record.model_copy(deep=True)
 
-    def list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
+    def list_agent_executions(self, task_id: str) -> builtins.list[AgentExecutionRecord]:
         with self._lock:
             records = [record.model_copy(deep=True) for record in self._agent_executions.values()
                        if record.task_id == task_id]
@@ -629,7 +654,7 @@ class InMemoryStore:
             report = self._reports.get(report_id)
             return report.model_copy(deep=True) if report else None
 
-    def list_reports(self) -> list[ReviewReport]:
+    def list_reports(self) -> builtins.list[ReviewReport]:
         with self._lock:
             reports = [r.model_copy(deep=True) for r in self._reports.values()]
         return sorted(reports, key=lambda r: r.created_at, reverse=True)
@@ -659,7 +684,7 @@ class InMemoryStore:
             del self._jobs[job_id]
             return True
 
-    def purge_expired_dead_letter_jobs(self, before: datetime) -> list[tuple[str, str | None]]:
+    def purge_expired_dead_letter_jobs(self, before: datetime) -> builtins.list[tuple[str, str | None]]:
         with self._lock:
             expired = [
                 job.model_copy(deep=True)
@@ -689,9 +714,9 @@ class InMemoryStore:
             self._jobs[job_id] = claimed.model_copy(deep=True)
             return claimed
 
-    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> list[ReviewJob]:
+    def claim_jobs(self, limit: int, worker_id: str, lease_seconds: int = 300) -> builtins.list[ReviewJob]:
         with self._lock:
-            claimed: list[ReviewJob] = []
+            claimed: builtins.list[ReviewJob] = []
             jobs = sorted(self._jobs.values(), key=lambda item: item.created_at)
             for job in jobs:
                 if len(claimed) >= max(0, limit):
@@ -783,7 +808,7 @@ class InMemoryStore:
             job = self._jobs.get(job_id)
             return job.model_copy(deep=True) if job else None
 
-    def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
+    def list_jobs(self, status: str | None = None) -> builtins.list[ReviewJob]:
         with self._lock:
             jobs = [job.model_copy(deep=True) for job in self._jobs.values()]
         if status is not None:
@@ -797,7 +822,7 @@ class InMemoryStore:
                 counts[job.status.value] = counts.get(job.status.value, 0) + 1
             return counts
 
-    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+    def list_terminal_job_payloads(self, limit: int = 100) -> builtins.list[tuple[str, str]]:
         with self._lock:
             return [
                 (job.job_id, job.payload_path)
@@ -833,7 +858,7 @@ class InMemoryStore:
                 "next_attempt_at": datetime.now(timezone.utc),
             }
 
-    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+    def list_job_payload_cleanups(self, limit: int = 100) -> builtins.list[tuple[str, str]]:
         now = datetime.now(timezone.utc)
         with self._lock:
             records = [
@@ -911,7 +936,7 @@ class InMemoryStore:
             self._audit.append(entry)
             return entry.model_copy(deep=True)
 
-    def list_audit_logs(self, limit: int = 50) -> list[AuditLogEntry]:
+    def list_audit_logs(self, limit: int = 50) -> builtins.list[AuditLogEntry]:
         limit = max(1, min(int(limit), 500))
         with self._lock:
             return [e.model_copy(deep=True) for e in reversed(self._audit)][:limit]

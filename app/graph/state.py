@@ -41,3 +41,4 @@ class ContractState(TypedDict, total=False):
     merged: list[Any]
     summary: Any
     report: Any
+    report_markdown: str

@@ -8,6 +8,28 @@ afterEach(() => {
 });
 
 describe("ApiClient unified requests", () => {
+  it("encodes contract/task identifiers and carries authentication and cancellation into exports", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(new Headers(init?.headers).get("X-API-Key")).toBe("test-key");
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new ApiClient("http://api", "test-key");
+    const controller = new AbortController();
+    await api.listContracts(20, "cursor+value", controller.signal);
+    await api.uploadContract(new File(["text"], "contract.txt"), controller.signal);
+    await api.reviewContract("contract/id", "party_a", controller.signal);
+    await api.getTask("task/id", controller.signal);
+    await api.getContractReport("contract/id", controller.signal);
+    await api.downloadReport("report/id", "docx", controller.signal);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://api/contracts?limit=20&cursor=cursor%2Bvalue", "http://api/contracts/upload",
+      "http://api/contracts/contract%2Fid/review?review_perspective=party_a",
+      "http://api/tasks/task%2Fid", "http://api/contracts/contract%2Fid/report",
+      "http://api/report/report%2Fid/export?format=docx",
+    ]);
+  });
   it("rejects list failures instead of silently returning an empty collection", async () => {
     vi.stubGlobal(
       "fetch",

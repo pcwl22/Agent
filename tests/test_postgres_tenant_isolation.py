@@ -100,6 +100,25 @@ def test_contracts_and_agent_executions_are_tenant_isolated(tenant_stores):
     assert tenant_a.get_contract_for_task(b_task) is None
     assert tenant_b.get_contract_for_task(a_task) is None
     assert tenant_b.get_contract_for_task(b_task) == b_id
+    assert tenant_a.get_latest_contract_task(a_id).job_id == a_task
+    assert tenant_b.get_latest_contract_task(a_id) is None
+    assert tenant_a.get_latest_contract_task(b_id) is None
+    item = tenant_a.list_contracts()["items"][0]
+    assert item["latest_task_id"] == a_task
+    assert item["status"] == "reviewing"
+    assert item["report_id"] is None
+
+    report = _report(f"report-contract-{uuid.uuid4().hex}", "tenant-a")
+    tenant_a.save_report(report)
+    newer = ReviewJob(job_id=f"job-latest-{uuid.uuid4().hex}", status=JobStatus.SUCCEEDED,
+                      filename="a.txt", report_id=report.report_id)
+    tenant_a.save_job(newer)
+    tenant_a.link_contract_task(a_id, newer.job_id)
+    assert tenant_a.get_latest_contract_task(a_id).job_id == newer.job_id
+    item = tenant_a.list_contracts()["items"][0]
+    assert item["status"] == "completed"
+    assert item["report_id"] == report.report_id
+    assert tenant_b.get_report(report.report_id) is None
 
 
 def _candidate(candidate_id: str, tenant_label: str) -> dict[str, object]:

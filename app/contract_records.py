@@ -25,6 +25,18 @@ class ContractListItem(BaseModel):
     contract_type: str
     status: str
     created_at: datetime
+    latest_task_id: str | None = None
+    task_status: str | None = None
+    report_id: str | None = None
+
+
+def contract_list_item(contract: ContractRecord, job=None) -> dict:
+    result = ContractListItem.model_validate(contract.model_dump()).model_dump(mode="json")
+    if job is not None:
+        result.update(latest_task_id=job.job_id, task_status=job.status.value, report_id=job.report_id)
+        result["status"] = ("completed" if job.status.value == "succeeded" else
+                            "reviewing" if job.status.value in {"queued", "running"} else "failed")
+    return result
 
 
 class AgentExecutionRecord(BaseModel):

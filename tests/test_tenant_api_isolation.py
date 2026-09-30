@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from app import api, dependencies
 from app.config import settings
 from app.models import ReviewReport
+from app.models import JobStatus, ReviewJob
+from app.contract_records import ContractRecord
 
 
 def _credential(credential_id: str, actor_id: str, tenant_id: str, key: str) -> dict:
@@ -79,6 +81,30 @@ def tenant_api(monkeypatch, inmemory_store):
 
 def _headers(key: str) -> dict[str, str]:
     return {"X-API-Key": key}
+
+
+def test_contract_report_exports_and_task_metadata_are_tenant_bound(tenant_api):
+    client, tenant_a, tenant_b = tenant_api
+    suffix = uuid.uuid4().hex
+    contract_id, task_id, report_id = f"contract-{suffix}", f"task-{suffix}", f"report-{suffix}"
+    tenant_a.create_contract(ContractRecord(
+        contract_id=contract_id, tenant_id=tenant_a.tenant_id, user_id="admin-a",
+        filename="a.txt", file_path="/private/a.txt", sha256="a" * 64,
+    ))
+    tenant_a.save_report(ReviewReport(report_id=report_id, contract_name="Tenant A", full_text="Private A"))
+    tenant_a.save_job(ReviewJob(job_id=task_id, filename="a.txt", status=JobStatus.SUCCEEDED, report_id=report_id))
+    tenant_a.link_contract_task(contract_id, task_id)
+    for format in ("json", "markdown", "docx", "pdf"):
+        path = f"/contracts/{contract_id}/report?format={format}"
+        assert client.get(path, headers=_headers("secret-a")).status_code == 200
+        assert client.get(path, headers=_headers("secret-b")).status_code == 404
+        if format != "json":
+            assert client.get(f"/report/{report_id}/export?format={format}", headers=_headers("secret-b")).status_code == 404
+    assert client.get(f"/tasks/{task_id}", headers=_headers("secret-b")).status_code == 404
+    assert client.get("/contracts", headers=_headers("secret-b")).json()["items"] == []
+    item = client.get("/contracts", headers=_headers("secret-a")).json()["items"][0]
+    assert item["report_id"] == report_id and item["latest_task_id"] == task_id
+    assert tenant_b.list_audit_logs() == []
 
 
 def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(

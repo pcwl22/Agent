@@ -12,6 +12,7 @@
         @new-review="startNewReview"
         @download-pdf="downloadPdf"
         @download-modified-contract="downloadModifiedContract"
+        @download-report="downloadReport"
       />
       <section v-else-if="!rulesPageActive" class="detail-header">
         <div class="breadcrumb">合同审查 / {{ pageTitle }}</div>
@@ -70,6 +71,12 @@
           @submit-job="submitJob"
           @refresh-job="refreshJob"
           @retry-job="retryJob"
+          @open-report="loadReportFromArchive"
+        />
+        <component
+          :is="Component"
+          v-else-if="activeMenu === 'contracts'"
+          :key="`${identity?.tenant_id}:${identity?.actor_id}`"
           @open-report="loadReportFromArchive"
         />
         <component
@@ -245,6 +252,7 @@ const filteredFindings = computed(() => {
 });
 
 const pageTitle = computed(() => {
+  if (activeMenu.value === "contracts") return "合同与任务";
   if (activeMenu.value === "reports") return "报告归档";
   if (activeMenu.value === "rules-library") return "规则库管理";
   if (activeMenu.value === "rules-test") return "测试文本";
@@ -265,6 +273,7 @@ const pageStatus = computed(() => {
 });
 
 const pageDescription = computed(() => {
+  if (activeMenu.value === "contracts") return "管理已上传的合同，查看各 Agent 的执行状态和最新审查报告。";
   if (activeMenu.value === "reports") return "集中查看已持久化的合同审查报告，快速回到复核现场。";
   if (activeMenu.value === "rules-library") return "查看、启停、编辑和分类管理当前运行时规则库。";
   if (activeMenu.value === "rules-test") return "粘贴合同条款文本，快速验证当前运行时规则命中情况。";
@@ -399,6 +408,26 @@ async function downloadModifiedContract() {
     globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
   } catch (err) {
     showGlobalError(scopeToken, err instanceof Error ? err.message : "导出修改稿失败");
+  }
+}
+
+async function downloadReport(format: "markdown" | "docx") {
+  const current = report.value;
+  if (!current) return;
+  const scopeToken = beginGlobalOperation();
+  try {
+    const blob = await client.value.downloadReport(current.report_id, format);
+    if (!navigationScope.accepts(scopeToken)) return;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${current.report_id}.${format === "markdown" ? "md" : "docx"}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  } catch (err) {
+    showGlobalError(scopeToken, err instanceof Error ? err.message : "导出报告失败");
   }
 }
 

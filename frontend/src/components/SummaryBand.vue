@@ -25,6 +25,7 @@
       <small>{{ metric.description }}</small>
     </article>
   </section>
+  <p class="risk-score-note"><strong>风险关注分：{{ report.risk_score == null ? '暂不评分' : `${report.risk_score}/100` }}</strong> · 分数越高越需关注。待复核/确认的高危计 25、中危计 10、低危计 3，封顶 100；误报和已处理项不计分。</p>
 </template>
 
 <script setup lang="ts">

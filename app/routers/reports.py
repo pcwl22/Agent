@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -181,6 +182,24 @@ def download_modified_contract_docx(
             )
         },
     )
+
+
+@router.get("/report/{report_id}/export")
+def download_report_export(
+    report_id: str,
+    format: Literal["markdown", "docx", "pdf"] = "markdown",
+    actor: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> Response:
+    try:
+        content, media_type = report_service.export_report(report_id, format, store, actor=actor)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    extension = "md" if format == "markdown" else format
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="{quote(report_id, safe="")}.{extension}"',
+        "Cache-Control": "no-store",
+    })
 
 
 @router.patch("/report/{report_id}/finding/{finding_id}", response_model=ReviewReport)

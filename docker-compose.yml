@@ -97,7 +97,7 @@ services:
     restart: unless-stopped
     environment: &backend-environment
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
-      APP_VERSION: ${APP_VERSION:-0.1.2}
+      APP_VERSION: ${APP_VERSION:-0.2.0}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-json}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}

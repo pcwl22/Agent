@@ -243,6 +243,21 @@ def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes
     return render_report_pdf(report)
 
 
+def export_report(report_id: str, format: str, store: Any, *, actor: Any | None = None) -> tuple[bytes, str]:
+    from app.tools.export_tools import render_report_docx, render_report_markdown
+    renderers = {
+        "markdown": (lambda report: render_report_markdown(report).encode("utf-8"), "text/markdown; charset=utf-8"),
+        "docx": (render_report_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "pdf": (render_report_pdf, "application/pdf"),
+    }
+    renderer, media_type = renderers[format]
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    audit(f"report.download_{format}", "report", report_id, store=store, actor=actor)
+    return renderer(report), media_type
+
+
 def modified_contract_docx(
     report_id: str,
     store: Any,
@@ -327,6 +342,7 @@ def add_manual_finding(
         clause_id=clause_id,
         evidence=Evidence(
             source_type=SourceType.MANUAL,
+            rule_id=None,
             reference="人工补充发现",
             quote=(body.quote.strip() if body.quote else None),
         ),

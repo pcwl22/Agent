@@ -18,6 +18,7 @@ import ReportsArchivePage from "./components/ReportsArchivePage.vue";
 import RulesModelPage from "./components/RulesModelPage.vue";
 import SystemSettingsPage from "./components/SystemSettingsPage.vue";
 import WorkbenchRoutePage from "./components/WorkbenchRoutePage.vue";
+import ContractsPage from "./components/ContractsPage.vue";
 
 export const RULES_SECTIONS = [
   "library",
@@ -32,11 +33,12 @@ export const RULES_SECTIONS = [
 export type RulesSection = (typeof RULES_SECTIONS)[number];
 
 const RULES_MENU_PREFIX = "rules-";
-const PLAIN_MENU_KEYS = new Set<SidebarMenuKey>(["workbench", "reports", "iterations", "settings"]);
+const PLAIN_MENU_KEYS = new Set<SidebarMenuKey>(["workbench", "reports", "contracts", "iterations", "settings"]);
 
 export const routes: RouteRecordRaw[] = [
   { path: "/", name: "workbench", component: WorkbenchRoutePage },
   { path: "/reports", name: "reports", component: ReportsArchivePage },
+  { path: "/contracts/:taskId?", name: "contracts", component: ContractsPage },
   { path: `/rules/:section(${RULES_SECTIONS.join("|")})`, name: "rules", component: RulesModelPage },
   { path: "/iterations", name: "iterations", component: IterationsConsolePage },
   { path: "/settings", name: "settings", component: SystemSettingsPage },

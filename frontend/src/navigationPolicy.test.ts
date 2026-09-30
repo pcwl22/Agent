@@ -78,6 +78,7 @@ describe("capability navigation", () => {
     expect(menus).toContain("rules-real-samples");
     expect(menus).toContain("iterations");
     expect(menus).not.toContain("workbench");
+    expect(menus).not.toContain("contracts");
     expect(menus).not.toContain("rules-library");
     expect(menus).toContain("settings");
   });
@@ -86,5 +87,10 @@ describe("capability navigation", () => {
     expect(visibleMenus(null)).toEqual(["settings"]);
     expect(canAccessMenu(null, "reports")).toBe(false);
     expect(canAccessMenu(null, "settings")).toBe(true);
+  });
+
+  it("permits the contract task page for reviewers", () => {
+    expect(canAccessMenu(identity({ contract_review: true }), "contracts")).toBe(true);
+    expect(canAccessMenu(null, "contracts")).toBe(false);
   });
 });

@@ -10,11 +10,12 @@
 
 ## 当前版本
 
-当前稳定发布为 [`v0.1.2`](https://github.com/pcwl22/Agent/releases/tag/v0.1.2)，上一版为
-[`v0.1.0`](https://github.com/pcwl22/Agent/releases/tag/v0.1.0)。`main` 分支的 CI、Release Quality、
-PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号流程均已通过。
+本分支开发版本为 **0.2.0**，完成四个 Agent 的编排、LlamaIndex/Milvus 检索、合同任务界面和报告导出。
+最近的稳定发布仍为 [`v0.1.2`](https://github.com/pcwl22/Agent/releases/tag/v0.1.2)。
+0.2.0 尚未发布：缺少真实人工标注并独立复核的私有 holdout，正式发布门禁保持关闭。
+公开评估及合成合同测试不能替代真实 holdout，准备方式见 [私有 holdout 文档](docs/private_holdout.md)。
 
-版本号统一由根目录 `VERSION` 提供，API 和 Docker 构建读取同一来源；前端 package 元数据与稳定发布同步。
+版本号由根目录 `VERSION` 提供，API、Docker 默认配置及前端 package 元数据同步更新。
 
 ## 核心能力
 
@@ -24,7 +25,8 @@ PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号�
 - **可选知识检索**：LlamaIndex + Milvus 按租户检索制度、法规和模板，可附加可核验的依据，并通过独立开关启用依据辅助判断；配置、导入和验证见 [RAG 文档](docs/rag.md)。
 - **条款级证据定位**：命中的发现显示在对应原文条款下方，包含问题说明、处理建议、整改建议文本和依据；未定位或人工补充的发现保留在补充发现区。
 - **人工审查闭环**：审查人员可确认风险、标记误报、直接修改合同原文，并补充机器未识别的风险。
-- **报告与合同导出**：持久化历史报告，导出 PDF 审查报告或修改后的 DOCX 合同文本。
+- **合同与任务**：上传并保存合同，查看最新任务和四个 Agent 的状态、耗时；刷新页面后可从任务链接继续查看。
+- **报告与合同导出**：导出 JSON、Markdown、PDF、报告 DOCX，以及独立的合同修改稿 DOCX；报告展示法律依据与随人工处理状态更新的风险关注分。
 - **持久化后台任务**：任务支持幂等创建、租约领取、指数退避重试、死信、重新入队和独立 worker；退避 jitter 不会突破最大延迟，过期死信删除与审计原子提交。
 - **真实样本治理**：采用 maker-checker 机制登记、修改、复核和删除真实样本，明确期望命中与禁止命中规则。
 - **规则迭代治理**：人工反馈可转真实样本或规则候选；候选通过隔离评估、质量门禁、审批、签名、灰度和回滚后才能进入运行规则库。
@@ -75,8 +77,11 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 | API | FastAPI、Pydantic；负责 HTTP 协议、鉴权、参数校验和依赖注入 |
 | 应用服务 | `app/services/`；封装报告、反馈、真实样本、规则和迭代用例 |
 | 审查领域 | LangGraph Supervisor 分派 Document、Clause、Risk、Report Agent；沿用规则引擎和角色化审查逻辑 |
+| 检索与缓存 | LlamaIndex + Milvus 按租户过滤知识；Redis 缓存执行进度，PostgreSQL 保存任务和 checkpoint |
 | 持久化 | PostgreSQL/psycopg、Alembic、仓储层；开发模式可回退到本地 JSON 报告存储 |
 | 交付 | Docker、Docker Compose、Nginx、GitHub Actions |
+
+完整执行链路、报告接口、评分定义及部署步骤见 [多 Agent 架构](docs/multi_agent_architecture.md)。
 
 主要目录：
 
@@ -237,7 +242,10 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `PDF_PARSE_TIMEOUT_SECONDS` | `30` | 隔离 PDF 解析进程的最大执行时间 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 空 | 覆盖 `DEEPSEEK_*`，接入其他 OpenAI 兼容模型 |
-| `EMBEDDING_*`、`MILVUS_*` | 空 | 后续 RAG 阶段使用；当前不发起向量检索 |
+| `EMBEDDING_*`、`MILVUS_*` | 见 `.env.example` | 向量服务与 Milvus 连接；按 [RAG 文档](docs/rag.md) 配置 |
+| `RAG_ENABLED` | `false` | 启用按租户检索并附加法律/制度依据 |
+| `RAG_LLM_ENABLED` | `false` | 在检索基础上启用依据辅助模型判断；遵循租户外发策略 |
+| `RAG_TOP_K` / `RAG_MAX_CLAUSES` | `3` / `50` | 单条款检索结果数与单次审查条款上限 |
 | `REDIS_PASSWORD` | 需设置 | Compose 内 Redis 的密码，使用 URL-safe 字符 |
 | `REDIS_URL` | 空 | 源码模式可选 Redis 地址；配置后共享合同审查结果缓存，未设置时使用进程内缓存 |
 | `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |

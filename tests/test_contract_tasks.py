@@ -47,6 +47,12 @@ def test_uploaded_contract_runs_through_agents_and_task_status(tmp_path, monkeyp
         assert [item["status"] for item in completed.json()["agents"]] == ["completed"] * 4
         assert len(store.list_agent_executions(task_id)) == 4
 
+        # An expired cache write must not regress durable terminal progress.
+        set_agent_run_status("default", task_id, agent_name="report_agent", status="running")
+        terminal = client.get(f"/tasks/{task_id}").json()
+        assert terminal["current_agent"] is None
+        assert [item["status"] for item in terminal["agents"]] == ["completed"] * 4
+
         assert client.get("/tasks/nonexistent").status_code == 404
 
 

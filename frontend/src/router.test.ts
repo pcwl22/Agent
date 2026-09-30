@@ -6,6 +6,7 @@ import type { SidebarMenuKey } from "./types";
 
 const MENU_KEYS: SidebarMenuKey[] = [
   "workbench",
+  "contracts",
   "reports",
   "rules-library",
   "rules-test",
@@ -23,6 +24,7 @@ describe("routeForMenu", () => {
     const paths = MENU_KEYS.map(routeForMenu);
     expect(paths).toEqual([
       "/",
+      "/contracts",
       "/reports",
       "/rules/library",
       "/rules/test",
@@ -39,7 +41,7 @@ describe("routeForMenu", () => {
 });
 
 describe("menuForRoute", () => {
-  it("round-trips all 11 menu keys through the real route table", () => {
+  it("round-trips every menu key through the real route table", () => {
     const router = createAppRouter(createMemoryHistory());
     for (const menu of MENU_KEYS) {
       expect(menuForRoute(router.resolve(routeForMenu(menu)))).toBe(menu);
@@ -70,5 +72,11 @@ describe("menuForRoute", () => {
     const router = createAppRouter(createMemoryHistory());
     await router.push("/rules/library");
     expect(menuForRoute(router.currentRoute.value)).toBe("rules-library");
+  });
+
+  it("resumes a task from a contract deep link", () => {
+    const route = createAppRouter(createMemoryHistory()).resolve("/contracts/task-123");
+    expect(menuForRoute(route)).toBe("contracts");
+    expect(route.params.taskId).toBe("task-123");
   });
 });

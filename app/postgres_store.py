@@ -154,14 +154,27 @@ class PostgresStore:
     def list_contracts(self, *, limit: int = 100, cursor: str | None = None) -> dict[str, Any]:
         page_limit = max(1, min(int(limit), 200))
         position = decode_cursor(cursor)
-        query = (
-            "SELECT contract_id, filename, contract_type, status, created_at FROM contracts"
-        )
+        query = """
+            SELECT c.contract_id, c.filename, c.contract_type,
+                CASE WHEN latest.status = 'succeeded' THEN 'completed'
+                     WHEN latest.status IN ('queued', 'running') THEN 'reviewing'
+                     WHEN latest.status IN ('failed', 'dead_letter') THEN 'failed'
+                     ELSE c.status END,
+                c.created_at, latest.job_id, latest.status, latest.report_id
+            FROM contracts c
+            LEFT JOIN LATERAL (
+                SELECT j.job_id, j.status, j.report_id
+                FROM contract_task_links l JOIN review_jobs j
+                    ON j.job_id = l.task_id AND j.tenant_id = l.tenant_id
+                WHERE l.contract_id = c.contract_id AND l.tenant_id = c.tenant_id
+                ORDER BY j.created_at DESC, j.job_id DESC LIMIT 1
+            ) latest ON true
+        """
         params: list[Any] = []
         if position is not None:
-            query += " WHERE (created_at, contract_id) < (%s::timestamptz, %s)"
+            query += " WHERE (c.created_at, c.contract_id) < (%s::timestamptz, %s)"
             params.extend(position)
-        query += " ORDER BY created_at DESC, contract_id DESC LIMIT %s"
+        query += " ORDER BY c.created_at DESC, c.contract_id DESC LIMIT %s"
         params.append(page_limit + 1)
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -170,7 +183,7 @@ class PostgresStore:
         visible = rows[:page_limit]
         return {
             "items": [
-                dict(zip(("contract_id", "filename", "contract_type", "status", "created_at"), row))
+                dict(zip(("contract_id", "filename", "contract_type", "status", "created_at", "latest_task_id", "task_status", "report_id"), row))
                 for row in visible
             ],
             "next_cursor": (
@@ -179,6 +192,18 @@ class PostgresStore:
             ),
             "has_more": len(rows) > page_limit,
         }
+
+    def get_latest_contract_task(self, contract_id: str) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT j.job_id FROM contract_task_links l JOIN review_jobs j
+                        ON j.job_id = l.task_id AND j.tenant_id = l.tenant_id
+                    WHERE l.contract_id = %s
+                    ORDER BY j.created_at DESC, j.job_id DESC LIMIT 1
+                """, (contract_id,))
+                row = cur.fetchone()
+        return self.get_job(row[0]) if row else None
 
     def save_agent_execution(self, record: AgentExecutionRecord) -> None:
         if record.tenant_id != self.tenant_id:
@@ -2102,6 +2127,7 @@ class PostgresStore:
                     snapshot = version.get("snapshot")
                     if not isinstance(snapshot, dict):
                         verify_rule_version_artifact(version, {})
+                        raise _RuleStateConflict()
                     verify_rule_version_artifact(version, snapshot)
                     cur.execute(
                         """

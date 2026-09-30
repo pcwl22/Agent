@@ -5,6 +5,8 @@
 
 import { authHeaders } from "./utils";
 import type {
+  AgentTask,
+  ContractItem,
   AuthMeResponse,
   ContractTypeOption,
   CursorPage,
@@ -97,6 +99,36 @@ function detailText(detail: unknown): string {
 
 export class ApiClient {
   constructor(public baseUrl: string, public legacyCredential = "") {}
+
+  listContracts(limit = 50, cursor?: string | null, signal?: AbortSignal): Promise<CursorPage<ContractItem>> {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set("cursor", cursor);
+    return this.request(`/contracts?${query}`, { signal });
+  }
+
+  uploadContract(file: File, signal?: AbortSignal): Promise<ContractItem> {
+    const body = new FormData();
+    body.append("file", file);
+    return this.request("/contracts/upload", { method: "POST", body, signal, timeoutMs: UPLOAD_TIMEOUT_MS });
+  }
+
+  reviewContract(contractId: string, perspective: ReviewPerspective, signal?: AbortSignal): Promise<{ task_id: string; status: string }> {
+    return this.request(`/contracts/${encodeURIComponent(contractId)}/review?review_perspective=${perspective}`, { method: "POST", signal });
+  }
+
+  getTask(taskId: string, signal?: AbortSignal): Promise<AgentTask> {
+    return this.request(`/tasks/${encodeURIComponent(taskId)}`, { signal });
+  }
+
+  getContractReport(contractId: string, signal?: AbortSignal): Promise<ReviewReport> {
+    return this.request(`/contracts/${encodeURIComponent(contractId)}/report`, { signal });
+  }
+
+  downloadReport(reportId: string, format: "markdown" | "docx", signal?: AbortSignal): Promise<Blob> {
+    return this.request(`/report/${encodeURIComponent(reportId)}/export?format=${format}`, {
+      responseType: "blob", signal, timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    });
+  }
 
   private url(path: string): string {
     return `${this.baseUrl.replace(/\/$/, "")}${path}`;
@@ -247,8 +279,8 @@ export class ApiClient {
     return this.request(`/review-jobs/${jobId}`, { signal });
   }
 
-  retryReviewJob(jobId: string): Promise<ReviewJob> {
-    return this.request(`/review-jobs/${jobId}/retry`, { method: "POST" });
+  retryReviewJob(jobId: string, signal?: AbortSignal): Promise<ReviewJob> {
+    return this.request(`/review-jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST", signal });
   }
 
   updateFindingStatus(

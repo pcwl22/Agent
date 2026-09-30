@@ -26,7 +26,7 @@ def get_task(
     if job is None:
         raise HTTPException(status_code=404, detail="任务不存在")
     latest = {record.agent_name: record for record in store.list_agent_executions(task_id)}
-    agents = [
+    agents: list[dict[str, Any]] = [
         {
             "name": name,
             "status": latest[name].status if name in latest else "waiting",
@@ -37,7 +37,8 @@ def get_task(
     try:
         for item in agents:
             live_step = get_agent_step_status(actor.tenant_id, task_id, item["name"])
-            if live_step and live_step.get("status") in {"waiting", "running", "completed", "failed"}:
+            if (live_step and live_step.get("status") in {"waiting", "running", "completed", "failed"}
+                    and (job.status.value == "running" or item["name"] not in latest)):
                 item["status"] = live_step["status"]
                 item["duration_ms"] = live_step.get("duration_ms")
     except Exception:  # noqa: BLE001
@@ -47,7 +48,9 @@ def get_task(
         live = get_agent_run_status(actor.tenant_id, task_id)
     except Exception:  # noqa: BLE001
         live = None
-    if live and live.get("agent_name") in _AGENTS:
+    if (live and live.get("agent_name") in _AGENTS
+            and live.get("status") in {"waiting", "running", "completed", "failed"}
+            and (job.status.value == "running" or live["agent_name"] not in latest)):
         for item in agents:
             if item["name"] == live["agent_name"]:
                 item["status"] = live.get("status", item["status"])

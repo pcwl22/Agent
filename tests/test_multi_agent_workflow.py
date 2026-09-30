@@ -62,6 +62,8 @@ def test_checkpoint_resumes_from_failed_risk_agent_without_repeating_document_or
     assert graph.get_state(config).next == ("risk_agent",)
     result = graph.invoke(None, config)
     assert result["report"].report_id.startswith("rpt-")
+    assert result["report"].report_id.replace("-", "\\-") in result["report_markdown"]
+    assert graph.get_state(config).values["report_markdown"] == result["report_markdown"]
     assert counts == {"document": 1, "clause": 1, "risk": 2}
     assert [item.step for item in result["trace"]][:4] == [
         "review_role", "parse", "split", "contract_type",

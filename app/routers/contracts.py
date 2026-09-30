@@ -4,9 +4,11 @@ from __future__ import annotations
 import hashlib
 import uuid
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from app.auth import ActorContext, require_api_key, require_scopes
@@ -17,6 +19,8 @@ from app.models import ReviewPerspective
 from app.schemas import CursorPage
 from app.services.job_execution import run_review_job
 from app.services.review_jobs import persist_review_job
+from app.services import reports as report_service
+from app.services.exceptions import NotFoundError
 from app.upload_utils import UploadedContract, read_contract_upload, save_contract_payload
 
 
@@ -101,3 +105,30 @@ async def review_uploaded_contract(
             False, review_perspective, store, agent,
         )
     return {"task_id": job.job_id, "status": job.status.value}
+
+
+@router.get("/contracts/{contract_id}/report", response_model=None)
+def get_contract_report(
+    contract_id: str,
+    format: Literal["json", "markdown", "pdf", "docx"] = "json",
+    actor: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> dict[str, Any] | Response:
+    if store.get_contract(contract_id) is None:
+        raise HTTPException(status_code=404, detail="合同不存在")
+    job = store.get_latest_contract_task(contract_id)
+    if job is None or job.status.value != "succeeded" or not job.report_id:
+        raise HTTPException(status_code=409, detail="最新审查尚未生成报告")
+    try:
+        if format != "json":
+            content, media_type = report_service.export_report(job.report_id, format, store, actor=actor)
+            extension = "md" if format == "markdown" else format
+            return Response(content, media_type=media_type, headers={
+                "Content-Disposition": f'attachment; filename="{quote(job.report_id, safe="")}.{extension}"',
+                "Cache-Control": "no-store",
+            })
+        report = report_service.get_report(job.report_id, store, actor=actor)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {**report.model_dump(mode="json"), "contract_id": contract_id,
+            "risks": [finding.model_dump(mode="json") for finding in report.sorted_findings()]}

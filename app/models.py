@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -272,6 +272,16 @@ class ReviewReport(BaseModel):
     def sorted_findings(self) -> list[Finding]:
         """按风险严重程度降序排列,方便前端优先展示高危项。"""
         return sorted(self.findings, key=lambda f: f.risk_level.weight, reverse=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def risk_score(self) -> int | None:
+        """Deterministic attention score, recalculated after human review edits."""
+        if self.pipeline_status != PipelineStatus.COMPLETE:
+            return None
+        weights = {RiskLevel.HIGH: 25, RiskLevel.MEDIUM: 10, RiskLevel.LOW: 3, RiskLevel.INFO: 0}
+        return min(100, sum(weights[f.risk_level] for f in self.findings
+                            if f.review_status in {ReviewStatus.PENDING, ReviewStatus.CONFIRMED}))
 
 
 class ReviewJob(BaseModel):
