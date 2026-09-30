@@ -75,6 +75,9 @@ def inmemory_store(monkeypatch):
     # 配置并使用独立的集成测试标记，避免开发机环境变量导致外部调用和费用。
     monkeypatch.setattr(settings, "deepseek_api_key", "")
     monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "rag_enabled", False)
+    monkeypatch.setattr(settings, "rag_llm_enabled", False)
+    monkeypatch.setattr(settings, "embedding_api_key", "")
     # 外部企业凭证不能改变默认单元测试的鉴权前提；需要鉴权的测试显式配置。
     monkeypatch.setattr(settings, "app_api_credentials_json", "")
     monkeypatch.setattr(settings, "app_users_json", "")

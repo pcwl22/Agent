@@ -80,6 +80,7 @@ class ContractReviewAgent:
         self.tenant_id = tenant_id
         self.rule_engine = RuleEngine(rules_path)
         self.llm_reviewer = LLMReviewer(tenant_id=tenant_id)
+        self.rag_retriever = None
         self.review_graph = self._build_workflow()
 
     def _build_workflow(self, *, store=None, checkpointer=None):
@@ -278,7 +279,7 @@ class ContractReviewAgent:
         summary = state.get("summary", RiskSummary())
         meta = state.get("llm_meta", {})
         report = ReviewReport(
-            report_id=state["report_id"], schema_version="1.3", contract_name=state["filename"],
+            report_id=state["report_id"], schema_version="1.4", contract_name=state["filename"],
             contract_type=state.get("contract_type_label", "通用商务合同"),
             review_perspective=state["perspective"],
             source_sha256=hashlib.sha256(Path(state["file_path"]).read_bytes()).hexdigest(),
@@ -349,6 +350,14 @@ class ContractReviewAgent:
                 target.metadata.setdefault("aggregated_findings", []).append(
                     _related_finding_payload(finding)
                 )
+                existing_basis = {
+                    (basis.source, basis.section, basis.excerpt) for basis in target.legal_basis
+                }
+                for basis in finding.legal_basis:
+                    identity = (basis.source, basis.section, basis.excerpt)
+                    if identity not in existing_basis:
+                        target.legal_basis.append(basis)
+                        existing_basis.add(identity)
                 if finding.risk_level.weight > target.risk_level.weight:
                     target.metadata.setdefault(
                         "aggregation_original_risk_level",

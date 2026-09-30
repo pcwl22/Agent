@@ -16,3 +16,7 @@ updates:
     directory: "/frontend"
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: "/deploy/minio"
+    schedule:
+      interval: weekly

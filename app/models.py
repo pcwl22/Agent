@@ -125,6 +125,14 @@ class Evidence(BaseModel):
     quote: Optional[str] = Field(None, description="命中的原文片段")
 
 
+class LegalBasis(BaseModel):
+    """Verified retrieval reference attached to a finding."""
+
+    source: str
+    section: str
+    excerpt: str
+
+
 class Finding(BaseModel):
     """一条审查发现。这是产出物的最小单元。"""
 
@@ -139,6 +147,7 @@ class Finding(BaseModel):
         None, description="关联条款 id;缺失条款类发现可为空"
     )
     evidence: Evidence = Field(..., description="依据来源,保证可审计")
+    legal_basis: list[LegalBasis] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(
         default_factory=dict,
         description="机器可读附加信息,如 Span 置信度、模型名、阈值判断等。",
@@ -210,7 +219,7 @@ class ReviewReport(BaseModel):
     """最终审查报告 —— 对外展示的产出物。"""
 
     report_id: str
-    schema_version: str = "1.3"
+    schema_version: str = "1.4"
     revision: int = 1
     contract_name: str
     contract_type: str = "通用商务合同"

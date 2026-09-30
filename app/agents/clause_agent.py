@@ -18,12 +18,12 @@ logger = get_logger(__name__)
 
 
 _CATEGORIES = {
-    "主体": ("甲方", "乙方", "当事人", "主体"),
     "付款": ("付款", "支付", "价款", "费用"),
     "交付": ("交付", "验收", "交货"),
     "违约": ("违约", "赔偿", "解除"),
     "保密": ("保密", "秘密", "披露"),
     "知识产权": ("知识产权", "著作权", "专利"),
+    "主体": ("甲方", "乙方", "当事人", "主体"),
 }
 
 
@@ -48,8 +48,9 @@ def classify_clauses(clauses: list[Clause]) -> list[dict[str, str]]:
             "id": clause.id,
             "name": clause.heading or clause.id,
             "category": next(
-                (category for category, keywords in _CATEGORIES.items()
-                 if any(keyword in clause.text for keyword in keywords)),
+                (category for text in (clause.heading or "", clause.text)
+                 for category, keywords in _CATEGORIES.items()
+                 if any(keyword in text for keyword in keywords)),
                 "其他",
             ),
             "text": clause.text,

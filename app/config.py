@@ -80,6 +80,11 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     milvus_uri: str = ""
     milvus_token: str = ""
+    rag_enabled: bool = False
+    rag_llm_enabled: bool = False
+    rag_collection_name: str = "contract_knowledge"
+    rag_top_k: int = 3
+    rag_max_clauses: int = 50
     redis_url: str = ""
     ocr_enabled: bool = False
     ocr_timeout_seconds: int = 120
@@ -278,6 +283,12 @@ class Settings(BaseSettings):
             raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
         if self.llm_max_review_clauses < 0:
             raise RuntimeError("LLM_MAX_REVIEW_CLAUSES must be >= 0")
+        if not self.rag_collection_name.isidentifier():
+            raise RuntimeError("RAG_COLLECTION_NAME must be an identifier")
+        if self.rag_top_k < 1 or self.rag_top_k > 20:
+            raise RuntimeError("RAG_TOP_K must be between 1 and 20")
+        if self.rag_max_clauses < 0 or self.rag_max_clauses > 1000:
+            raise RuntimeError("RAG_MAX_CLAUSES must be between 0 and 1000")
         if self.llm_max_output_tokens < 128:
             raise RuntimeError("LLM_MAX_OUTPUT_TOKENS must be >= 128")
         if self.max_pdf_pages < 1:

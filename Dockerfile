@@ -16,6 +16,7 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 COPY rules ./rules
+COPY knowledge ./knowledge
 COPY scripts ./scripts
 
 RUN useradd --create-home --uid 10001 contract-agent \
