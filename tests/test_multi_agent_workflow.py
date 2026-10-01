@@ -94,3 +94,29 @@ def test_postgres_checkpoint_resumes_across_agent_instances(tmp_path, monkeypatc
     assert [step.step for step in report.trace][:4] == [
         "review_role", "parse", "split", "contract_type",
     ]
+
+
+def test_postgres_checkpoint_runtime_cannot_access_another_tenant_or_create_tables(tmp_path, monkeypatch):
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Set TEST_DATABASE_URL for restricted checkpoint integration")
+    import psycopg
+    from app.graph.checkpoint import review_checkpointer
+
+    monkeypatch.setattr(settings, "database_url", database_url)
+    path = tmp_path / "tenant-contract.txt"
+    path.write_text("第一条 付款。双方应在十日内付款。", encoding="utf-8")
+    task_id = f"job-isolated-checkpoint-{uuid.uuid4().hex}"
+    agent = ContractReviewAgent(tenant_id="checkpoint-tenant-a")
+    agent.llm_reviewer.review_clauses = lambda *_args, **_kwargs: ([], {"degraded": False})
+    agent.review_task(task_id, str(path), path.name)
+    own_config = {"configurable": {"thread_id": f"checkpoint-tenant-a:{task_id}"}}
+    with review_checkpointer("checkpoint-tenant-a") as saver:
+        assert saver.get_tuple(own_config) is not None
+        assert saver.conn.execute("SELECT current_user AS role").fetchone()["role"] == "contract_agent_runtime"
+        assert not saver.conn.execute("SELECT has_schema_privilege(current_user, 'contract_checkpoints', 'CREATE') AS allowed").fetchone()["allowed"]
+    with review_checkpointer("checkpoint-tenant-b") as saver:
+        assert saver.get_tuple(own_config) is None
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            saver.conn.execute("INSERT INTO checkpoints(thread_id, checkpoint_id, checkpoint) VALUES (%s, %s, '{}'::jsonb)",
+                               (f"checkpoint-tenant-a:{task_id}", uuid.uuid4().hex))

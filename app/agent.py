@@ -125,9 +125,9 @@ class ContractReviewAgent:
         contract_id: str = "", user_id: str = "", store=None,
     ) -> ReviewReport:
         """Resume a queued task from its last completed checkpoint when available."""
-        with review_checkpointer() as saver:
+        with review_checkpointer(self.tenant_id) as saver:
             graph = self._build_workflow(store=store, checkpointer=saver)
-            config = {"configurable": {"thread_id": task_id}}
+            config = {"configurable": {"thread_id": f"{self.tenant_id}:{task_id}"}}
             snapshot = graph.get_state(config)
             if snapshot.values.get("report") is not None:
                 return snapshot.values["report"]

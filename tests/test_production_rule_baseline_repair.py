@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import json
+import sys
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -189,3 +191,35 @@ def test_repair_is_idempotent_after_a_verified_baseline_is_active():
     with pytest.raises(RuleBaselineRepairError, match="does not require repair"):
         repair_rule_baseline(second, store, config=config)
     assert store.writes == 1
+
+
+@pytest.mark.parametrize("audit_valid", [True, False])
+def test_cli_if_needed_preserves_verified_baseline_and_checks_audit(monkeypatch, capsys, audit_valid):
+    from scripts import repair_production_rule_baseline as cli
+
+    store = _Store()
+    config = _signing_config()
+    first = prepare_rule_baseline_repair(_Agent(_rules()), store, config=config)
+    repair_rule_baseline(first, store, config=config)
+    store.audit_valid = audit_valid
+    closed = []
+    store.close = lambda: closed.append(True)
+    config.database_url = "test-connection-unused"
+    config.database_pool_min_size = config.database_pool_max_size = 1
+    config.database_pool_timeout = 10
+    config.validate_security = lambda: None
+    monkeypatch.setattr(cli, "settings", config)
+    monkeypatch.setattr(cli, "PostgresStore", lambda *args, **kwargs: store)
+    monkeypatch.setattr(cli, "ContractReviewAgent", lambda: _Agent(_rules()))
+    monkeypatch.setattr(sys, "argv", ["repair", "--apply", "--if-needed"])
+
+    if audit_valid:
+        assert cli.main() == 0
+        assert json.loads(capsys.readouterr().out)["mode"] == "already-initialized"
+    else:
+        with pytest.raises(SystemExit) as error:
+            cli.main()
+        assert error.value.code == 2
+    assert store.writes == 1
+    assert store.state["revision"] == 8
+    assert closed == [True]
