@@ -5,7 +5,7 @@
 - Pilot default RPO: 24 hours.
 - Pilot default RTO: 4 hours.
 - A production owner must lower these values when contract volume or legal obligations require it.
-- A backup is not accepted until an isolated restore drill succeeds and both the SHA-256 digest and Alembic schema revision match the metadata.
+- A backup is not accepted until an isolated restore drill succeeds, the SHA-256 digest and Alembic schema revision match the metadata, and the restricted application role can read the restored data.
 
 ## Create a local backup
 
@@ -19,6 +19,26 @@ The script creates a PostgreSQL custom-format dump and metadata containing its S
 digest and current Alembic schema revision under
 `backups/postgres/`. The directory is ignored by Git. Copy both files to encrypted,
 versioned object storage after every run.
+
+Backups preserve table ACLs. The `contract_agent_runtime` permission role must exist
+in the target PostgreSQL cluster before restoration; custom-format database dumps
+do not create cluster-wide roles. Provision the roles through the application migrations
+in a separate bootstrap database when restoring to a new cluster. Avoid `--no-acl`:
+it removes the runtime grants even when row data and the schema revision match.
+Older ACL-free dumps need their grants restored from the corresponding migrations
+before application use; the restore script rejects a missing runtime schema grant.
+
+Starting with schema `20261001_0019`, include the `contract_checkpoints` schema as
+well as `public`. The scripts dump all application schemas by default. Restore
+validation must compare checkpoint rows and verify access as the runtime role
+with `app.tenant_id` set; an owner-only row count does not test tenant isolation.
+Checkpoint DDL is managed by Alembic. Workers must not run saver schema setup or
+receive schema CREATE privileges. Old checkpoint tables in `public` are retained
+but are not used by the new tenant-prefixed checkpoint threads.
+
+For an isolated container, pass `-ContainerName`, `-DatabaseUser`, and
+`-SourceDatabase` to the backup script. The restore script accepts the first two
+parameters and still restricts targets to `contract_agent_restore_*`.
 
 ## Isolated restore drill
 
@@ -36,6 +56,9 @@ After restore, run migrations and the PostgreSQL integration tests against the i
 database. Delete the drill database only after the evidence has been recorded.
 The restore script fails before reporting success when the restored `alembic_version`
 does not exactly match `schema_revision` from the backup metadata.
+It also checks schema access with `SET ROLE contract_agent_runtime`. Verify the
+actual application report reads and exports after restoration, including the
+contract/report filesystem stores; the database dump does not contain these files.
 
 For a repeatable verification run, provide the isolated database URL and execute:
 

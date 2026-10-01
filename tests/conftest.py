@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import threading
+from types import SimpleNamespace
 
 from dotenv import dotenv_values
 
@@ -89,3 +91,24 @@ def inmemory_store(monkeypatch):
     finally:
         dependencies.reset_overrides()
         dependencies._agent_singleton = None
+
+
+@pytest.fixture(autouse=True)
+def isolated_inline_retry_timers(monkeypatch):
+    """Keep real retry timers from firing against another test's monkeypatches."""
+    from app.services import job_execution
+
+    timers = []
+
+    def tracked_timer(*args, **kwargs):
+        timer = threading.Timer(*args, **kwargs)
+        timers.append(timer)
+        return timer
+
+    # Patch only this module's dependency, not the process-wide threading module.
+    monkeypatch.setattr(job_execution, "threading", SimpleNamespace(Timer=tracked_timer))
+    yield
+    for timer in timers:
+        timer.cancel()
+        if timer.ident is not None:
+            timer.join(timeout=1)

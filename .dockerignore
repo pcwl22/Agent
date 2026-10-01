@@ -13,3 +13,5 @@ tests
 requirements-dev.txt
 work
 artifacts
+outputs
+backups

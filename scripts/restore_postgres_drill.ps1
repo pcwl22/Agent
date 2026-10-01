@@ -5,6 +5,9 @@ param(
 
     [string]$TargetDatabase = "contract_agent_restore_drill",
 
+    [string]$ContainerName = "contract-agent-postgres",
+    [string]$DatabaseUser = "contract_agent",
+
     [switch]$ConfirmRestore
 )
 
@@ -45,35 +48,34 @@ Set-Location $root
 $containerPath = "/tmp/contract-agent-restore-$([guid]::NewGuid().ToString('N')).dump"
 
 try {
-    docker cp $source "contract-agent-postgres:$containerPath"
+    docker cp $source "${ContainerName}:$containerPath"
     if ($LASTEXITCODE -ne 0) { throw "docker cp failed" }
 
-    docker compose exec -T postgres psql `
-        --username contract_agent `
+    docker exec $ContainerName psql `
+        --username $DatabaseUser `
         --dbname postgres `
         --set ON_ERROR_STOP=1 `
         --command "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$TargetDatabase' AND pid <> pg_backend_pid();"
     if ($LASTEXITCODE -ne 0) { throw "failed to terminate restore database sessions" }
 
-    docker compose exec -T postgres dropdb `
-        --username contract_agent `
+    docker exec $ContainerName dropdb `
+        --username $DatabaseUser `
         --if-exists $TargetDatabase
     if ($LASTEXITCODE -ne 0) { throw "dropdb failed" }
 
-    docker compose exec -T postgres createdb `
-        --username contract_agent $TargetDatabase
+    docker exec $ContainerName createdb `
+        --username $DatabaseUser $TargetDatabase
     if ($LASTEXITCODE -ne 0) { throw "createdb failed" }
 
-    docker compose exec -T postgres pg_restore `
-        --username contract_agent `
+    docker exec $ContainerName pg_restore `
+        --username $DatabaseUser `
         --dbname $TargetDatabase `
         --no-owner `
-        --no-acl `
         --exit-on-error $containerPath
     if ($LASTEXITCODE -ne 0) { throw "pg_restore failed" }
 
-    $restoredSchemaRevision = docker compose exec -T postgres psql `
-        --username contract_agent `
+    $restoredSchemaRevision = docker exec $ContainerName psql `
+        --username $DatabaseUser `
         --dbname $TargetDatabase `
         --tuples-only `
         --no-align `
@@ -86,9 +88,17 @@ try {
             "expected '$expectedSchemaRevision', got '$restoredSchemaRevision'."
         )
     }
+    docker exec $ContainerName psql `
+        --username $DatabaseUser `
+        --dbname $TargetDatabase `
+        --set ON_ERROR_STOP=1 `
+        --command "SET ROLE contract_agent_runtime; SELECT version_num FROM alembic_version; RESET ROLE;" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Restored runtime permissions are missing. Use an ACL-preserving backup and provision the runtime role before restore."
+    }
 }
 finally {
-    docker compose exec -T postgres rm -f $containerPath 2>$null
+    docker exec $ContainerName rm -f $containerPath 2>$null
 }
 
 Write-Output "Restore drill completed: $TargetDatabase"

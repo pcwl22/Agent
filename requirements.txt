@@ -27,6 +27,7 @@ python-docx>=1.1
 # === Rules ===
 pyyaml>=6.0
 cryptography>=50.0
+urllib3>=2.8.0,<3  # HTTPS proxy policy and chunked-streaming security fixes.
 
 # === API ===
 fastapi>=0.110
