@@ -86,7 +86,9 @@ pwsh -NoProfile -File scripts/backup_postgres.ps1 `
 
 真人完整标注、合格独立 holdout 均为 0，数据授权声明尚未提供。
 本次正式模式评估实际退出 2：缺少私有 holdout。没有降低门禁，也没有用公开数据替代。
-仓库查询未发现 `PRIVATE_HOLDOUT_B64` Secret。基线提交远端 CI 成功，不能覆盖未提交的本轮修改。
+仓库查询未发现 `PRIVATE_HOLDOUT_B64` Secret。修复提交已获授权推送，候选审查为
+[草稿 PR #29](https://github.com/pcwl22/Agent/pull/29)。对应远端 CI 结果记录在
+`work/acceptance-20261001/release-readiness.json`；基线 CI 成功不能替代候选检查。
 独立数据和授权到位后，按 [私有 holdout 手册](private_holdout.md) 完成 validate 和受治理门禁，
 并固定修复提交、核对对应 CI，再作正式发布决定。
 LLM/RAG/OCR 的真实质量和性能仍需独立验证；本机规则候选验收不涵盖这些能力。
