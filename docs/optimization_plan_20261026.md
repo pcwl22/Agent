@@ -162,7 +162,7 @@ E:\Agent
 |---|---|---|---|
 | 1.1 | 持久层按聚合拆分 ✅ | 已把 `PostgresStore` 的 131 个方法拆到 `app/repositories/postgres/` 的 11 个 mixin + `rows.py`，`app/postgres_store.py` 收敛为 37 行门面；公开方法集合逐项比对一致 | 单文件 ≤ 800 行（最大 757）；门面 37 行 |
 | 1.2 | 定义 StorePort 并加契约测试 ✅ | `app/ports/` 定义 7 个 Protocol（Tenant/Report/Paged/Audit/VerifiableAudit/WorkQueue/Rule）；`tests/test_store_ports.py` 校验 Postgres 与两个本地实现的适配器一致性 | 契约测试全绿（含反例证明非空转） |
-| 1.3 | 实验子系统出产品包 | `app/verification/` → 顶层 `verification/`，更新 import（**134 处**：包内 40、`tests/verification` 60、`eval/contract_nli` 19、`scripts` 15）与 CI 的 ruff/pytest 路径；`Dockerfile` 只 `COPY app`（其余不变） | `docker build` 镜像内无 verification；CI 的 `verification-core` job 仍全绿 |
+| 1.3 | 实验子系统出产品包 ✅ | 已迁到顶层 `verification/`，改写 135 个文件的 import，修正两处按 `app/verification` 深度计算的仓库根目录；CI 的 ruff 路径同步更新 | `app/` 不再包含实验代码；生产镜像只 `COPY app`；`tests/verification` 911 passed |
 | 1.4 | 路由层去 SQL | `routers/postgres_evaluation.py` 的 SQL 下沉到 `repositories/evaluation.py` | router 文件 ≤ 6 KB |
 
 风险控制：1.1 只做"搬迁 + 转发"，不改逻辑；每迁一个聚合跑一次相关测试子集。
@@ -313,3 +313,41 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 2. 服务签名仍是 `store: Any`。协议已可被 `isinstance` 检查并有契约测试，但缺少 mypy，注解迁移的收益有限，未全量替换。
 3. 三个 mixin 仍然偏大（canary 757、rules 703、jobs 641 行），下一步可按"读/写"继续切。
 4. 分层没有强制门禁工具（import-linter），目前只有静态测试兜住三条最关键的方向约束。
+
+---
+
+## 11. 风险与债务修复记录（2026-10-26，第五部分）
+
+针对第 6 节列出的 6 条。**完成 4 条，2 条给出可执行方案**。
+
+| 债务 | 状态 | 做法 | 验证 |
+| --- | --- | --- | --- |
+| #3 实验包混入产品包 | ✅ 完成 | `app/verification/` → 顶层 `verification/`；改写 135 个文件的 import；修正两处按旧深度计算的仓库根目录（`parents[2]` → `parents[1]`）；CI 的 ruff 路径同步 | `tests/verification` 911 passed；产品镜像只 `COPY app` |
+| #4 同步审查无背压 | ✅ 完成 | 新增 `REVIEW_MAX_CONCURRENCY`（默认 4，0=不限）+ 非阻塞信号量；超限 `429` + `Retry-After`；新增 `review_inflight`、`review_admission_rejections_total` 指标 | 4 个新测试（含真实 HTTP 429） |
+| #2 双存储行为不等价 | 🟡 分页已对齐 | 本地 `JsonReportStore` / `InMemoryStore` 补上 `list_report_summaries`，与 PostgreSQL 同一套 keyset 语义与投影字段；审计链校验仍为 PostgreSQL 专属，协议已拆成 `VerifiableAuditStore` 并在文档中标注，不再假装等价 | 分页测试 ×2 + 端口契约测试 |
+| #6 PG 测试默认跳过 | ✅ 完成 | 新增 `scripts/run_postgres_tests.ps1`：一次性容器 → 迁移 → 跑测试 → 清理；并把 pytest 临时目录固定到工作区，规避本机 `%TEMP%` 的 ACL 损坏 | PG 子集 129 passed；全量 **1,754 passed / 5 skipped** |
+| #1 门面仍是 131 方法 | ⏸ 缓解未消除 | 已按聚合拆成 11 个模块并有端口契约，但类仍是聚合门面 | 见下方案 |
+| #5 worker 轮询/租约模型 | ⏸ 未做 | 需要 schema 与 claim 查询变更，当前规模不紧迫 | 见下方案 |
+
+### #1 注入式仓储：分阶段方案
+
+1. 服务层签名先引入窄参数：`reports: ReportStore, jobs: WorkQueueStore`，保留 `store` 兼容参数；先迁 `services/reports.py`、`services/rules.py`。
+2. 组合根 `for_tenant()` 返回带 `reports / jobs / rules / audit` 属性的容器（每个属性是一个只依赖 pool 的对象）。
+3. 按服务逐个迁移调用点（reports → rules → real_samples → iterations → job_execution）。
+4. 最后删除兼容参数与门面转发方法。
+
+风险控制：每一步都有 `tests/test_store_ports.py` 与 1,754 项全量套件兜底；第 2 步可先并存两种访问方式。
+
+### #5 任务调度：可选方案
+
+1. `review_jobs` 增加 `priority smallint` + `(tenant_id, status, priority DESC, created_at)` 索引。
+2. claim 查询按 `priority DESC, created_at` 排序，保留现有 `FOR UPDATE SKIP LOCKED` 语义。
+3. 需要公平性时按租户配额或轮转，而不是让单租户长任务占满 worker。
+4. 增加队列等待时长直方图（当前只有 `job_queue_size` 与处理时长）。
+
+### 本轮验证
+
+- 全量（含真实 PostgreSQL）：**1,754 passed / 5 skipped**，零失败（9 分 12 秒）。
+- 迁移后 `tests/verification` 单独跑：911 passed / 3 skipped。
+- 新增测试：`test_review_admission.py`（4）、`test_store_paging.py`（2），并扩展 `test_store_ports.py`。
+- 本机环境问题（非产品缺陷）：共享 `%TEMP%\pytest-of-*` 的 ACL 损坏会导致 setup error；测试入口已统一改用工作区临时目录。

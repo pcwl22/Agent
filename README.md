@@ -131,7 +131,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 结构约定：
 
-- `app/verification/` 是独立实验子系统（40 个模块）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证。它目前仍随生产镜像分发；迁移到独立顶层包需要同步修改 134 个 import 点，安排在计划的 Phase 1.3。
+- `verification/` 是独立实验子系统（40 个模块，已移出 `app/`）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证；生产镜像只 `COPY app`，因此不再包含实验代码。
 - 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/spec_layered_decoupling.md)。
 - `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
 - 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。
@@ -261,6 +261,7 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
 | `CONTRACT_STORE_DIR` | `data/contracts` | 已上传合同原文件目录；Compose 与 worker 共用数据卷 |
 | `MAX_PDF_PAGES` | `300` | 单个 PDF 最大页数 |
+| `REVIEW_MAX_CONCURRENCY` | `4` | 同步审查的进程内并发上限；超限返回 429 + Retry-After，`0` 表示不限制 |
 | `PDF_PARSE_TIMEOUT_SECONDS` | `30` | 隔离 PDF 解析进程的最大执行时间 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
 | `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 空 | 覆盖 `DEEPSEEK_*`，接入其他 OpenAI 兼容模型 |
@@ -390,6 +391,12 @@ python -m pytest -q
 ```
 
 默认测试命令要求显式提供隔离的 `TEST_DATABASE_URL`，避免集成测试被静默跳过。
+本机没有现成数据库时，用脚本起一个一次性容器（自动迁移、跑完即删）：
+
+```powershell
+pwsh scripts/run_postgres_tests.ps1
+pwsh scripts/run_postgres_tests.ps1 -TestPath "tests/test_postgres_*.py"
+```
 只运行不依赖 PostgreSQL 的单元/API 测试时，必须明确使用：
 
 ```powershell
@@ -430,7 +437,7 @@ python -m compileall app
 docker compose config --quiet
 ```
 
-验证实验子系统（`app/verification/`）使用独立锁文件与独立 CI job，不混入生产依赖：
+验证实验子系统（顶层 `verification/`）使用独立锁文件与独立 CI job，不混入生产依赖：
 
 ```powershell
 python -m pip install --require-hashes -r requirements-verification.lock.txt
