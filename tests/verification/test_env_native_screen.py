@@ -3,7 +3,13 @@
 import pytest
 
 from app.verification.provider import ProviderConfig
-from work import probe_env_native_candidates_20261010 as screen
+
+# The probe module is kept in the gitignored work/ scratch directory, so a clean
+# checkout cannot import it. Skip instead of failing collection.
+screen = pytest.importorskip(
+    "work.probe_env_native_candidates_20261010",
+    reason="probe module lives in the local-only work/ directory",
+)
 
 
 @pytest.fixture

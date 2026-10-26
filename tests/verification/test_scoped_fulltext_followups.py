@@ -3,7 +3,13 @@
 import pytest
 
 from app.verification.durable_runner import atomic_json
-from work import run_scoped_fulltext_followups_20261012 as follow
+
+# The probe script is kept in the gitignored work/ scratch directory, so a clean
+# checkout cannot import it. Skip instead of failing collection.
+follow = pytest.importorskip(
+    "work.run_scoped_fulltext_followups_20261012",
+    reason="probe module lives in the local-only work/ directory",
+)
 
 
 @pytest.mark.parametrize(
