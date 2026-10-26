@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from app.ports import (
     AuditStore,
+    PagedReportStore,
     ReportStore,
     RuleStore,
     TenantStore,
@@ -38,8 +39,12 @@ def test_postgres_store_satisfies_persistence_ports():
         assert not missing, f"PostgresStore is missing {proto.__name__} methods: {missing}"
 
 
-def test_local_json_store_satisfies_report_port():
-    assert _missing(JsonReportStore, ReportStore) == []
+def test_local_stores_satisfy_report_and_queue_ports():
+    from app.storage import InMemoryStore
+
+    for adapter in (JsonReportStore, InMemoryStore):
+        for proto in (ReportStore, PagedReportStore, AuditStore, WorkQueueStore):
+            assert _missing(adapter, proto) == [], f"{adapter.__name__} / {proto.__name__}"
 
 
 def test_port_check_is_not_vacuous():

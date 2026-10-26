@@ -13,7 +13,7 @@ import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import TypedDict, NotRequired
+from typing import Any, TypedDict, NotRequired
 
 from app.contract_records import AgentExecutionRecord, ContractRecord, contract_list_item
 from app.logger import get_logger
@@ -22,6 +22,23 @@ from app.pagination import paginate_items
 from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
+
+
+def _report_summary_row(report: ReviewReport) -> dict[str, Any]:
+    """Archive-list projection, mirroring the PostgreSQL ``summary`` column."""
+    created_at = report.created_at
+    summary = report.summary
+    return {
+        "report_id": report.report_id,
+        "contract_name": report.contract_name,
+        "contract_type": report.contract_type,
+        "created_at": (
+            created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at)
+        ),
+        "summary": (
+            summary.model_dump() if hasattr(summary, "model_dump") else dict(summary or {})
+        ),
+    }
 
 
 class _PayloadCleanup(TypedDict):
@@ -202,6 +219,19 @@ class JsonReportStore:
 
     def list_reports(self) -> builtins.list[ReviewReport]:
         return self.list()
+
+    def list_report_summaries(
+        self, limit: int = 100, cursor: str | None = None
+    ) -> dict[str, Any]:
+        """Keyset-paginated archive projection, same shape as the PostgreSQL store."""
+        rows = [_report_summary_row(report) for report in self.list()]
+        return paginate_items(
+            rows,
+            limit=limit,
+            cursor=cursor,
+            id_key="report_id",
+            descending=True,
+        )
 
     def delete_report(self, report_id: str) -> bool:
         return self.delete(report_id)
@@ -658,6 +688,19 @@ class InMemoryStore:
         with self._lock:
             reports = [r.model_copy(deep=True) for r in self._reports.values()]
         return sorted(reports, key=lambda r: r.created_at, reverse=True)
+
+    def list_report_summaries(
+        self, limit: int = 100, cursor: str | None = None
+    ) -> dict[str, Any]:
+        """Keyset-paginated archive projection, same shape as the PostgreSQL store."""
+        rows = [_report_summary_row(report) for report in self.list_reports()]
+        return paginate_items(
+            rows,
+            limit=limit,
+            cursor=cursor,
+            id_key="report_id",
+            descending=True,
+        )
 
     def delete_report(self, report_id: str) -> bool:
         with self._lock:
