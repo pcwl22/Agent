@@ -71,7 +71,7 @@ def _store_attr_nodes():
 
 
 def test_services_and_routers_reach_the_store_only_through_views():
-    """`store.save_report(...)` must fail here rather than silently couple layers."""
+    """`store.views.reports.save_report(...)` must fail here rather than silently couple layers."""
     offenders = [
         f"{path.relative_to(APP.parent)}:{node.lineno} {node.value.id}.{node.attr}"
         for path, node in _store_attr_nodes()

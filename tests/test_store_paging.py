@@ -29,14 +29,14 @@ def test_list_report_summaries_paginates(stores, store_index):
     base = datetime(2026, 10, 26, 8, 0, tzinfo=timezone.utc)
     reports = [_report(i, base + timedelta(minutes=i)) for i in range(3)]
     for report in reports:
-        store.save_report(report)
+        store.views.reports.save_report(report)
 
-    first = store.list_report_summaries(limit=2)
+    first = store.views.reports.list_report_summaries(limit=2)
     assert len(first["items"]) == 2
     assert first["has_more"] is True
     assert first["next_cursor"]
 
-    second = store.list_report_summaries(limit=2, cursor=first["next_cursor"])
+    second = store.views.reports.list_report_summaries(limit=2, cursor=first["next_cursor"])
     assert len(second["items"]) == 1
     assert second["has_more"] is False
     assert second["next_cursor"] is None

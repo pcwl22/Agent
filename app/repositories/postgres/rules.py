@@ -13,10 +13,10 @@ from app.rule_artifacts import verify_rule_version_artifact
 class RuleMixin:
     """Rule candidates, runtime state, version records and activation."""
 
-    def create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
+    def _create_rule_candidate(self, candidate: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_rule_candidate(candidate)
 
-    def create_rule_candidate_with_audit(
+    def _create_rule_candidate_with_audit(
         self,
         candidate: dict[str, Any],
         audit: dict[str, Any],
@@ -25,7 +25,7 @@ class RuleMixin:
             candidate, audit
         )
 
-    def list_rule_candidates(
+    def _list_rule_candidates(
         self,
         status: str = "all",
         *,
@@ -38,7 +38,7 @@ class RuleMixin:
             offset=offset,
         )
 
-    def list_rule_candidates_page(
+    def _list_rule_candidates_page(
         self,
         status: str = "all",
         *,
@@ -51,7 +51,7 @@ class RuleMixin:
             cursor=cursor,
         )
 
-    def transition_rule_candidate(
+    def _transition_rule_candidate(
         self,
         candidate_id: str,
         expected_status: str,
@@ -61,7 +61,7 @@ class RuleMixin:
             candidate_id, expected_status, new_status
         )
 
-    def transition_rule_candidate_with_audit(
+    def _transition_rule_candidate_with_audit(
         self,
         candidate_id: str,
         expected_status: str,
@@ -72,10 +72,10 @@ class RuleMixin:
             candidate_id, expected_status, new_status, audit
         )
 
-    def delete_rule_candidate(self, candidate_id: str) -> bool:
+    def _delete_rule_candidate(self, candidate_id: str) -> bool:
         return self._evaluation_repository.delete_rule_candidate(candidate_id)
 
-    def get_rule_runtime_revision(self, scope: str = "default") -> int | None:
+    def _get_rule_runtime_revision(self, scope: str = "default") -> int | None:
         """轻量读取当前规则 revision,供热路径在版本未变时短路全量同步。"""
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -86,7 +86,7 @@ class RuleMixin:
                 row = cur.fetchone()
         return int(row[0]) if row else None
 
-    def get_rule_runtime_state(self, scope: str = "default") -> dict[str, Any] | None:
+    def _get_rule_runtime_state(self, scope: str = "default") -> dict[str, Any] | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -101,7 +101,7 @@ class RuleMixin:
         payload["active_version_id"] = row[2]
         return payload
 
-    def save_rule_runtime_state(
+    def _save_rule_runtime_state(
         self,
         snapshot: dict[str, Any],
         *,
@@ -143,7 +143,7 @@ class RuleMixin:
         payload["active_version_id"] = active_version_id
         return payload
 
-    def save_rule_runtime_state_with_audit(
+    def _save_rule_runtime_state_with_audit(
         self,
         snapshot: dict[str, Any],
         *,
@@ -216,7 +216,7 @@ class RuleMixin:
         payload["active_version_id"] = active_version_id
         return payload
 
-    def save_rule_version_record(
+    def _save_rule_version_record(
         self,
         version_id: str,
         payload: dict[str, Any],
@@ -240,7 +240,7 @@ class RuleMixin:
                     ),
                 )
 
-    def get_rule_version_record(self, version_id: str) -> dict[str, Any] | None:
+    def _get_rule_version_record(self, version_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -284,13 +284,13 @@ class RuleMixin:
         ) != _canonical_json(version):
             raise _RuleStateConflict()
 
-    def list_rule_version_records(
+    def _list_rule_version_records(
         self,
         *,
         limit: int | None = None,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        active = self.get_rule_runtime_state()
+        active = self._get_rule_runtime_state()
         active_version_id = active.get("active_version_id") if active else None
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -308,7 +308,7 @@ class RuleMixin:
             versions.append(payload)
         return versions
 
-    def list_rule_version_records_page(
+    def _list_rule_version_records_page(
         self,
         *,
         limit: int,
@@ -316,7 +316,7 @@ class RuleMixin:
     ) -> dict[str, Any]:
         page_limit = max(1, min(int(limit), 200))
         position = decode_cursor(cursor)
-        active = self.get_rule_runtime_state()
+        active = self._get_rule_runtime_state()
         active_version_id = active.get("active_version_id") if active else None
         sql = "SELECT payload, created_at, version_id FROM rule_versions"
         params: list[Any] = []
@@ -347,7 +347,7 @@ class RuleMixin:
             next_cursor = encode_cursor(created_text, str(visible[-1][2]))
         return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
 
-    def save_rule_version_and_activate(
+    def _save_rule_version_and_activate(
         self,
         version: dict[str, Any],
         snapshot: dict[str, Any],
@@ -407,7 +407,7 @@ class RuleMixin:
         except _RuleStateConflict:
             return None
 
-    def save_rule_version_and_activate_with_audit(
+    def _save_rule_version_and_activate_with_audit(
         self,
         version: dict[str, Any],
         snapshot: dict[str, Any],
@@ -490,7 +490,7 @@ class RuleMixin:
         except _RuleStateConflict:
             return None
 
-    def delete_rule_version_record(
+    def _delete_rule_version_record(
         self, version_id: str, scope: str = "default"
     ) -> bool:
         with self._connect() as conn:
@@ -507,7 +507,7 @@ class RuleMixin:
                 )
                 return bool(cur.rowcount)
 
-    def delete_rule_version_record_with_audit(
+    def _delete_rule_version_record_with_audit(
         self,
         version_id: str,
         *,
@@ -558,7 +558,7 @@ class RuleMixin:
                 )
                 return True
 
-    def rollback_rule_runtime_with_audit(
+    def _rollback_rule_runtime_with_audit(
         self,
         version_id: str,
         *,
@@ -626,7 +626,7 @@ class RuleMixin:
         except _RuleStateConflict:
             return None
 
-    def accept_rule_candidate_and_activate(
+    def _accept_rule_candidate_and_activate(
         self,
         candidate_id: str,
         version: dict[str, Any],

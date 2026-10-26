@@ -210,7 +210,7 @@ def client():
     from app.api import app
     from app import dependencies
 
-    dependencies.get_store().save_report(_sample_report())
+    dependencies.get_store().views.reports.save_report(_sample_report())
     return TestClient(app)
 
 

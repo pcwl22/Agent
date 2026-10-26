@@ -46,7 +46,7 @@ def main() -> int:
             print(json.dumps(plan.public_summary(), ensure_ascii=False, indent=2))
             return 0
         if args.if_needed and not plan.repair_required:
-            chain = store.verify_audit_chain()
+            chain = store.views.audit.verify_audit_chain()
             if not chain.get("valid"):
                 raise RuleBaselineRepairError("existing baseline audit chain verification failed")
             print(json.dumps({"mode": "already-initialized", "revision": plan.current_revision,

@@ -358,7 +358,7 @@ def test_patch_real_changes_rotate_label_identity_but_display_and_same_values_do
             scopes={"evaluation:write", "evaluation:verify"},
         ),
     )
-    store.create_real_sample(_verified_payload("real-edit"))
+    store.views.samples.create_real_sample(_verified_payload("real-edit"))
     try:
         original = RealSampleItem.model_validate(store.samples["real-edit"]).model_dump()
         original_provenance = original["label_provenance"]
@@ -404,7 +404,7 @@ def test_real_sample_rejects_overlapping_positive_and_negative_rule_labels():
             scopes={"evaluation:write", "evaluation:verify"},
         ),
     )
-    store.create_real_sample(_verified_payload("real-overlap"))
+    store.views.samples.create_real_sample(_verified_payload("real-overlap"))
     try:
         created = client.post(
             "/evaluation/real-samples",
@@ -490,7 +490,7 @@ def test_name_only_patch_preserves_a_concurrent_verification():
 
 def test_regular_writer_cannot_mutate_or_delete_verified_gate_sample():
     store = GovernanceStore()
-    store.create_real_sample(_verified_payload("protected", split="holdout"))
+    store.views.samples.create_real_sample(_verified_payload("protected", split="holdout"))
     client = _client(
         store,
         _actor("writer-1", roles={"contract_reviewer"}, scopes={"evaluation:write"}),
@@ -509,8 +509,8 @@ def test_regular_writer_cannot_mutate_or_delete_verified_gate_sample():
 
 def test_holdout_is_hidden_from_regular_list_but_visible_to_curator_and_admin():
     store = GovernanceStore()
-    store.create_real_sample(_verified_payload("validation", split="validation"))
-    store.create_real_sample(_verified_payload("holdout", split="holdout"))
+    store.views.samples.create_real_sample(_verified_payload("validation", split="validation"))
+    store.views.samples.create_real_sample(_verified_payload("holdout", split="holdout"))
     client = _client(
         store,
         _actor("reviewer", roles={"contract_reviewer"}, scopes={"evaluation:read"}),
@@ -553,8 +553,8 @@ def test_real_sample_summary_excludes_holdout_details(monkeypatch):
     from app.routers import real_samples as real_samples_router
 
     store = GovernanceStore()
-    store.create_real_sample(_verified_payload("validation", split="validation"))
-    store.create_real_sample(_verified_payload("holdout", split="holdout"))
+    store.views.samples.create_real_sample(_verified_payload("validation", split="validation"))
+    store.views.samples.create_real_sample(_verified_payload("holdout", split="holdout"))
     captured: list[dict] = []
 
     def fake_summary(samples, *, trend, agent):
@@ -588,8 +588,8 @@ def test_real_sample_summary_excludes_holdout_details(monkeypatch):
 
 def test_evaluation_dashboard_excludes_holdout_and_holdout_endpoint_is_aggregate_only():
     store = GovernanceStore()
-    store.create_real_sample(_verified_payload("validation", split="validation"))
-    store.create_real_sample(_verified_payload("holdout", split="holdout"))
+    store.views.samples.create_real_sample(_verified_payload("validation", split="validation"))
+    store.views.samples.create_real_sample(_verified_payload("holdout", split="holdout"))
     client = _client(
         store,
         _actor("reviewer", roles={"contract_reviewer"}, scopes={"evaluation:read"}),

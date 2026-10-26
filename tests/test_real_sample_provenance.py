@@ -226,7 +226,7 @@ def test_verify_requires_role_and_scope_and_records_authenticated_actor():
             "labeled_at": labeled_at,
         },
     )
-    store.create_real_sample(sample.model_dump())
+    store.views.samples.create_real_sample(sample.model_dump())
     try:
         role_only = _client(
             store,
@@ -287,7 +287,7 @@ def test_prediction_derived_sample_cannot_be_verified_and_patch_invalidates_veri
             "derived_from_prediction": True,
         },
     )
-    store.create_real_sample(feedback.model_dump())
+    store.views.samples.create_real_sample(feedback.model_dump())
     curator = _client(
         store,
         _actor(
@@ -328,7 +328,7 @@ def test_prediction_derived_sample_cannot_be_verified_and_patch_invalidates_veri
                 "verified_at": datetime.now(timezone.utc).isoformat(),
             },
         )
-        store.create_real_sample(manual.model_dump())
+        store.views.samples.create_real_sample(manual.model_dump())
         renamed = curator.patch(
             "/evaluation/real-samples/real-edit", json={"name": "renamed"}
         )

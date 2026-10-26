@@ -12,7 +12,7 @@ from app.repositories.postgres.rows import _job_from_row
 class JobMixin:
     """Async job queue: claims, leases, retries, dead letters and payload cleanup."""
 
-    def save_job(self, job: ReviewJob) -> None:
+    def _save_job(self, job: ReviewJob) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -67,7 +67,7 @@ class JobMixin:
                     ),
                 )
 
-    def get_job(self, job_id: str) -> ReviewJob | None:
+    def _get_job(self, job_id: str) -> ReviewJob | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -85,7 +85,7 @@ class JobMixin:
             return None
         return _job_from_row(row)
 
-    def delete_dead_letter_job(self, job_id: str) -> bool:
+    def _delete_dead_letter_job(self, job_id: str) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 self._payload_cleanup_repository.enqueue_dead_letter_with_cursor(
@@ -97,7 +97,7 @@ class JobMixin:
                 )
                 return bool(cur.rowcount)
 
-    def delete_dead_letter_job_with_audit(
+    def _delete_dead_letter_job_with_audit(
         self,
         job_id: str,
         audit: dict[str, Any],
@@ -116,7 +116,7 @@ class JobMixin:
                 self._append_audit_record_with_cursor(cur, audit)
                 return True
 
-    def purge_expired_dead_letter_jobs(
+    def _purge_expired_dead_letter_jobs(
         self,
         before: datetime,
     ) -> list[tuple[str, str | None]]:
@@ -136,7 +136,7 @@ class JobMixin:
                 )
                 return [(str(row[0]), row[1]) for row in cur.fetchall()]
 
-    def purge_expired_dead_letter_jobs_with_audit(
+    def _purge_expired_dead_letter_jobs_with_audit(
         self,
         before: datetime,
         audit_template: dict[str, Any],
@@ -163,7 +163,7 @@ class JobMixin:
                     self._append_audit_record_with_cursor(cur, audit)
                 return rows
 
-    def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
+    def _list_jobs(self, status: str | None = None) -> list[ReviewJob]:
         sql = """
             SELECT job_id, status, filename, payload_path, use_span_extraction,
                    review_perspective, report_id, error, attempts, max_attempts,
@@ -182,38 +182,38 @@ class JobMixin:
                 rows = cur.fetchall()
         return [_job_from_row(row) for row in rows]
 
-    def count_jobs_by_status(self) -> dict[str, int]:
+    def _count_jobs_by_status(self) -> dict[str, int]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT status, COUNT(*) FROM review_jobs GROUP BY status")
                 rows = cur.fetchall()
         return {str(status): int(count) for status, count in rows}
 
-    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+    def _list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
         """Return terminal job payload paths visible to the current tenant."""
         return self._payload_cleanup_repository.list_terminal_job_payloads(limit)
 
-    def mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
+    def _mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
         """Clear a terminal job's payload reference after unlink or confirmed absence."""
         return self._payload_cleanup_repository.mark_terminal_job_payload_cleaned(
             job_id, payload_path
         )
 
-    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+    def _list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
         """Return durable payload cleanup work that is due for this tenant."""
         return self._payload_cleanup_repository.list_cleanups(limit)
 
-    def complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
+    def _complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
         return self._payload_cleanup_repository.complete_cleanup(cleanup_id)
 
-    def complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
+    def _complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
         return self._payload_cleanup_repository.complete_cleanup_by_path(payload_path)
 
-    def fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
+    def _fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
         """Record a bounded diagnostic and exponentially defer the next retry."""
         return self._payload_cleanup_repository.fail_cleanup(cleanup_id, error)
 
-    def claim_job(
+    def _claim_job(
         self, job_id: str, worker_id: str, lease_seconds: int = 300
     ) -> ReviewJob | None:
         with self._connect() as conn:
@@ -251,7 +251,7 @@ class JobMixin:
                 row = cur.fetchone()
         return _job_from_row(row) if row else None
 
-    def claim_jobs(
+    def _claim_jobs(
         self, limit: int, worker_id: str, lease_seconds: int = 300
     ) -> list[ReviewJob]:
         with self._connect() as conn:
@@ -301,7 +301,7 @@ class JobMixin:
             (_job_from_row(row) for row in rows), key=lambda item: item.created_at
         )
 
-    def sweep_exhausted_jobs(self) -> int:
+    def _sweep_exhausted_jobs(self) -> int:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -335,7 +335,7 @@ class JobMixin:
                     )
                 return len(rows)
 
-    def create_job_with_audit(
+    def _create_job_with_audit(
         self,
         job: ReviewJob,
         audit: dict[str, Any],
@@ -378,14 +378,14 @@ class JobMixin:
                 )
                 self._append_audit_record_with_cursor(cur, audit)
 
-    def create_job_idempotently(
+    def _create_job_idempotently(
         self,
         job: ReviewJob,
         key_hash: str,
         fingerprint: str,
         scope: str = "global",
     ) -> tuple[ReviewJob, bool]:
-        return self._create_job_idempotently(
+        return self._insert_job_idempotently(
             job,
             key_hash,
             fingerprint,
@@ -393,7 +393,7 @@ class JobMixin:
             audit=None,
         )
 
-    def create_job_idempotently_with_audit(
+    def _create_job_idempotently_with_audit(
         self,
         job: ReviewJob,
         key_hash: str,
@@ -401,7 +401,7 @@ class JobMixin:
         audit: dict[str, Any],
         scope: str = "global",
     ) -> tuple[ReviewJob, bool]:
-        return self._create_job_idempotently(
+        return self._insert_job_idempotently(
             job,
             key_hash,
             fingerprint,
@@ -409,7 +409,7 @@ class JobMixin:
             audit=audit,
         )
 
-    def _create_job_idempotently(
+    def _insert_job_idempotently(
         self,
         job: ReviewJob,
         key_hash: str,
@@ -485,7 +485,7 @@ class JobMixin:
                     raise ValueError("idempotency key conflicts with another request")
                 return _job_from_row(row[1:]), False
 
-    def requeue_job(
+    def _requeue_job(
         self, job_id: str, additional_attempts: int = 3
     ) -> ReviewJob | None:
         with self._connect() as conn:
@@ -512,7 +512,7 @@ class JobMixin:
                 row = cur.fetchone()
         return _job_from_row(row) if row else None
 
-    def requeue_job_with_audit(
+    def _requeue_job_with_audit(
         self,
         job_id: str,
         additional_attempts: int,
@@ -545,7 +545,7 @@ class JobMixin:
                 self._append_audit_record_with_cursor(cur, audit)
                 return _job_from_row(row)
 
-    def heartbeat_job(
+    def _heartbeat_job(
         self, job_id: str, worker_id: str, lease_seconds: int = 300
     ) -> bool:
         """Renew a running job lease only while ``worker_id`` still owns it."""
@@ -566,13 +566,13 @@ class JobMixin:
                 )
                 return bool(cur.rowcount)
 
-    def update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
+    def _update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
         """Persist a worker result only if the current running lease is still owned."""
         with self._connect() as conn:
             with conn.cursor() as cur:
                 return self._update_job_if_owner_with_cursor(cur, job, worker_id)
 
-    def update_job_if_owner_with_audit(
+    def _update_job_if_owner_with_audit(
         self,
         job: ReviewJob,
         worker_id: str,

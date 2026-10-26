@@ -1,8 +1,9 @@
 """Contract tests for the persistence ports.
 
 `app/ports` is the seam between the service layer and the storage adapters. These
-tests fail when an adapter drifts away from the protocol it claims to implement,
-which keeps `store: ReportStore`-style annotations honest without mypy.
+tests fail when an adapter (or one of its aggregate views) drifts away from the
+protocol it claims to implement, which keeps service annotations honest without
+mypy.
 """
 from __future__ import annotations
 
@@ -14,8 +15,9 @@ from app.ports import (
     TenantStore,
     WorkQueueStore,
 )
+from app.ports.views import attach_aggregate_views
 from app.postgres_store import PostgresStore
-from app.storage import JsonReportStore
+from app.storage import InMemoryStore, JsonReportStore
 
 
 def _protocol_methods(proto: type) -> list[str]:
@@ -25,7 +27,7 @@ def _protocol_methods(proto: type) -> list[str]:
     return sorted(name for name in names if not name.startswith("_"))
 
 
-def _missing(adapter: type, proto: type) -> list[str]:
+def _missing(adapter: object, proto: type) -> list[str]:
     return [
         name
         for name in _protocol_methods(proto)
@@ -33,18 +35,22 @@ def _missing(adapter: type, proto: type) -> list[str]:
     ]
 
 
-def test_postgres_store_satisfies_persistence_ports():
-    for proto in (TenantStore, AuditStore, ReportStore, WorkQueueStore, RuleStore):
-        missing = _missing(PostgresStore, proto)
-        assert not missing, f"PostgresStore is missing {proto.__name__} methods: {missing}"
+def test_postgres_views_satisfy_persistence_ports():
+    # Views resolve the private implementations, so no pool or database is needed.
+    store = attach_aggregate_views(object.__new__(PostgresStore))
+
+    assert _missing(store, TenantStore) == []
+    assert _missing(store.views.audit, AuditStore) == []
+    assert _missing(store.views.reports, PagedReportStore) == []
+    assert _missing(store.views.jobs, WorkQueueStore) == []
+    assert _missing(store.views.rules, RuleStore) == []
 
 
-def test_local_stores_satisfy_report_and_queue_ports():
-    from app.storage import InMemoryStore
-
-    for adapter in (JsonReportStore, InMemoryStore):
-        for proto in (ReportStore, PagedReportStore, AuditStore, WorkQueueStore):
-            assert _missing(adapter, proto) == [], f"{adapter.__name__} / {proto.__name__}"
+def test_local_store_views_satisfy_persistence_ports(tmp_path):
+    for store in (InMemoryStore(), JsonReportStore(tmp_path / "reports")):
+        assert _missing(store.views.reports, PagedReportStore) == [], type(store).__name__
+        assert _missing(store.views.audit, AuditStore) == [], type(store).__name__
+        assert _missing(store.views.jobs, WorkQueueStore) == [], type(store).__name__
 
 
 def test_port_check_is_not_vacuous():
@@ -56,8 +62,12 @@ def test_port_check_is_not_vacuous():
 
 
 def test_protocols_are_runtime_checkable():
-    # isinstance() on the protocols is what adapter code can use at runtime.
-    from app.storage import InMemoryStore
+    # Protocol isinstance uses the class dict, so it applies to the adapter (which
+    # declares for_tenant/close) but not to the dynamic AggregateView; views are
+    # checked with _missing() instead.
+    assert isinstance(object.__new__(PostgresStore), TenantStore) is True
 
-    assert isinstance(JsonReportStore.__new__(JsonReportStore), ReportStore) is True
-    assert isinstance(InMemoryStore(), ReportStore) is True
+    class NotAStore:
+        pass
+
+    assert isinstance(NotAStore(), TenantStore) is False

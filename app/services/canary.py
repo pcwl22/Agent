@@ -11,6 +11,7 @@ from typing import Any
 from app.services.store_access import audit, audit_record
 from app.contract_taxonomy import infer_contract_type
 from app.logger import get_logger
+from app.ports.views import view_for
 from app.models import Finding, PipelineStatus, ReviewReport, RiskLevel, SourceType
 from app.rule_engine import RuleEngine
 from app.services.exceptions import ConflictError
@@ -297,5 +298,10 @@ def _snapshot_digest(snapshot: dict[str, Any]) -> str:
 
 
 def _require_store(store: Any, method: str) -> None:
-    if not hasattr(store.views.iterations, "get_iteration_run") or not hasattr(store, method):
+    view = view_for(store, method)
+    if (
+        not hasattr(store.views.iterations, "get_iteration_run")
+        or view is None
+        or not hasattr(view, method)
+    ):
         raise CanaryError("Canary 需要 PostgreSQL 控制平面")

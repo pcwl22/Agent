@@ -12,7 +12,7 @@ from app.repositories.postgres.rows import _json, _maybe_json, _optional_text
 class AuditMixin:
     """Append-only audit chain."""
 
-    def add_audit(
+    def _add_audit(
         self,
         action: str,
         resource_type: str,
@@ -20,7 +20,7 @@ class AuditMixin:
         detail: dict[str, Any] | None = None,
     ) -> AuditLogEntry:
         payload = detail or {}
-        return self.append_audit(
+        return self._append_audit(
             action,
             resource_type,
             resource_id,
@@ -32,7 +32,7 @@ class AuditMixin:
             request_path=_optional_text(payload.get("request_path")),
         )
 
-    def append_audit(
+    def _append_audit(
         self,
         action: str,
         resource_type: str,
@@ -147,7 +147,7 @@ class AuditMixin:
             created_at=row[14],
         )
 
-    def list_audit_logs(self, limit: int = 50) -> list[AuditLogEntry]:
+    def _list_audit_logs(self, limit: int = 50) -> list[AuditLogEntry]:
         limit = max(1, min(int(limit), 500))
         with self._connect() as conn:
             with conn.cursor() as cur:
@@ -183,7 +183,7 @@ class AuditMixin:
             for row in rows
         ]
 
-    def verify_audit_chain(self) -> dict[str, Any]:
+    def _verify_audit_chain(self) -> dict[str, Any]:
         """Recompute this tenant's full chain and compare its locked head."""
         with self._connect() as conn:
             with conn.cursor() as cur:

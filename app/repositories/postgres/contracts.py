@@ -12,7 +12,7 @@ from app.pagination import decode_cursor, encode_cursor
 class ContractMixin:
     """Contract records, task links and per-agent execution records."""
 
-    def create_contract(self, contract: ContractRecord) -> None:
+    def _create_contract(self, contract: ContractRecord) -> None:
         if contract.tenant_id != self.tenant_id:
             raise ValueError("contract tenant mismatch")
         with self._connect() as conn:
@@ -34,7 +34,7 @@ class ContractMixin:
                     ),
                 )
 
-    def get_contract(self, contract_id: str) -> ContractRecord | None:
+    def _get_contract(self, contract_id: str) -> ContractRecord | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -49,7 +49,7 @@ class ContractMixin:
             else None
         )
 
-    def link_contract_task(self, contract_id: str, task_id: str) -> None:
+    def _link_contract_task(self, contract_id: str, task_id: str) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -58,7 +58,7 @@ class ContractMixin:
                     (task_id, self.tenant_id, contract_id),
                 )
 
-    def get_contract_for_task(self, task_id: str) -> str | None:
+    def _get_contract_for_task(self, task_id: str) -> str | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -68,7 +68,7 @@ class ContractMixin:
                 row = cur.fetchone()
         return str(row[0]) if row else None
 
-    def list_contracts(
+    def _list_contracts(
         self, *, limit: int = 100, cursor: str | None = None
     ) -> dict[str, Any]:
         page_limit = max(1, min(int(limit), 200))
@@ -127,7 +127,7 @@ class ContractMixin:
             "has_more": len(rows) > page_limit,
         }
 
-    def get_latest_contract_task(self, contract_id: str) -> ReviewJob | None:
+    def _get_latest_contract_task(self, contract_id: str) -> ReviewJob | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -140,9 +140,9 @@ class ContractMixin:
                     (contract_id,),
                 )
                 row = cur.fetchone()
-        return self.get_job(row[0]) if row else None
+        return self._get_job(row[0]) if row else None
 
-    def save_agent_execution(self, record: AgentExecutionRecord) -> None:
+    def _save_agent_execution(self, record: AgentExecutionRecord) -> None:
         if record.tenant_id != self.tenant_id:
             raise ValueError("execution tenant mismatch")
         with self._connect() as conn:
@@ -155,7 +155,7 @@ class ContractMixin:
                     tuple(record.model_dump().values()),
                 )
 
-    def list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
+    def _list_agent_executions(self, task_id: str) -> list[AgentExecutionRecord]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

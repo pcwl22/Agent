@@ -9,6 +9,7 @@ from app.services.store_access import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.ports.errors import AuditWriteError
+from app.ports.views import view_for
 from app.schemas import (
     CanaryCreateRequest,
     IterationApprovalRequest,
@@ -310,7 +311,8 @@ def rollback_iteration(
 
 
 def _require_control_plane(store: Any, method: str) -> None:
-    if not hasattr(store, method):
+    view = view_for(store, method)
+    if view is None or not hasattr(view, method):
         raise HTTPException(status_code=503, detail="自主迭代需要 PostgreSQL 控制平面")
 
 

@@ -43,24 +43,24 @@ def test_iteration_status_compare_and_set_and_event_stream(store):
         "created_at": datetime.now(timezone.utc).isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
-    store.create_iteration_run(run)
+    store.views.iterations.create_iteration_run(run)
 
-    updated = store.update_iteration_run_if_status(
+    updated = store.views.iterations.update_iteration_run_if_status(
         iteration_id,
         "pending",
         {"status": "evaluating"},
     )
-    stale = store.update_iteration_run_if_status(
+    stale = store.views.iterations.update_iteration_run_if_status(
         iteration_id,
         "pending",
         {"status": "failed"},
     )
-    store.add_iteration_event(iteration_id, "iteration.evaluating", {"actor": "system"})
+    store.views.iterations.add_iteration_event(iteration_id, "iteration.evaluating", {"actor": "system"})
 
     assert updated is not None
     assert updated["status"] == "evaluating"
     assert stale is None
-    events = store.list_iteration_events(iteration_id)
+    events = store.views.iterations.list_iteration_events(iteration_id)
     assert events[-1]["event_type"] == "iteration.evaluating"
 
 
@@ -88,7 +88,7 @@ def test_iteration_creation_rolls_back_run_and_event_when_audit_fails(
 
     monkeypatch.setattr(store, "_append_audit_record_with_cursor", fail_audit)
     with pytest.raises(AuditWriteError, match="forced iteration create audit failure"):
-        store.create_iteration_run_with_event_and_audit(
+        store.views.iterations.create_iteration_run_with_event_and_audit(
             run,
             "iteration.created",
             {"mode": "manual"},
@@ -100,8 +100,8 @@ def test_iteration_creation_rolls_back_run_and_event_when_audit_fails(
             },
         )
 
-    assert store.get_iteration_run(iteration_id) is None
-    assert store.list_iteration_events(iteration_id) == []
+    assert store.views.iterations.get_iteration_run(iteration_id) is None
+    assert store.views.iterations.list_iteration_events(iteration_id) == []
 
 
 def test_terminal_iteration_delete_is_atomic_and_running_iteration_is_protected(store):
@@ -109,7 +109,7 @@ def test_terminal_iteration_delete_is_atomic_and_running_iteration_is_protected(
     terminal_id = f"iter-terminal-{uuid.uuid4().hex[:10]}"
     now = datetime.now(timezone.utc).isoformat()
     for iteration_id, status in ((running_id, "evaluating"), (terminal_id, "failed")):
-        store.create_iteration_run(
+        store.views.iterations.create_iteration_run(
             {
                 "iteration_id": iteration_id,
                 "candidate_id": f"cand-{iteration_id}",
@@ -122,30 +122,30 @@ def test_terminal_iteration_delete_is_atomic_and_running_iteration_is_protected(
                 "updated_at": now,
             }
         )
-        store.add_iteration_event(iteration_id, f"iteration.{status}", {})
+        store.views.iterations.add_iteration_event(iteration_id, f"iteration.{status}", {})
 
     with pytest.raises(ValueError, match="运行中的迭代不能删除"):
-        store.delete_iteration_run(running_id)
-    assert store.get_iteration_run(running_id) is not None
+        store.views.iterations.delete_iteration_run(running_id)
+    assert store.views.iterations.get_iteration_run(running_id) is not None
 
-    deleted = store.delete_iteration_run(
+    deleted = store.views.iterations.delete_iteration_run(
         terminal_id,
         audit_detail={"reason": "operator cleanup"},
         actor_id="admin-1",
         credential_id="credential-admin-1",
     )
     assert deleted is not None
-    assert store.get_iteration_run(terminal_id) is None
-    assert store.list_iteration_events(terminal_id) == []
+    assert store.views.iterations.get_iteration_run(terminal_id) is None
+    assert store.views.iterations.list_iteration_events(terminal_id) == []
     audits = [
-        item for item in store.list_audit_logs(limit=100)
+        item for item in store.views.audit.list_audit_logs(limit=100)
         if item.action == "iteration.delete" and item.resource_id == terminal_id
     ]
     assert len(audits) == 1
     assert audits[0].actor_id == "admin-1"
 
-    store.update_iteration_run_if_status(running_id, "evaluating", {"status": "failed"})
-    store.delete_iteration_run(running_id)
+    store.views.iterations.update_iteration_run_if_status(running_id, "evaluating", {"status": "failed"})
+    store.views.iterations.delete_iteration_run(running_id)
 
 
 def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
@@ -156,9 +156,9 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
 
     iteration_id = f"iter-{uuid.uuid4().hex[:12]}"
     candidate_id = f"cand-{uuid.uuid4().hex[:12]}"
-    current = store.get_rule_runtime_state()
+    current = store.views.rules.get_rule_runtime_state()
     baseline_revision = current["revision"] if current else 0
-    store.create_rule_candidate(
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-TEST",
@@ -194,7 +194,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
         "candidate_snapshot_sha256": artifact_sha256,
     }
     evaluation_artifact_sha256 = canonical_sha256(evaluation_artifact)
-    store.create_iteration_run(
+    store.views.iterations.create_iteration_run(
         {
             "iteration_id": iteration_id,
             "candidate_id": candidate_id,
@@ -239,7 +239,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
     version["artifact_attestation"] = create_rule_artifact_attestation(manifest)
 
     unrelated_candidate_id = f"cand-unrelated-{uuid.uuid4().hex[:10]}"
-    store.create_rule_candidate(
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": unrelated_candidate_id,
             "rule_id": "R-UNRELATED",
@@ -253,7 +253,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
             "created_at": now,
         }
     )
-    assert store.promote_iteration_and_candidate(
+    assert store.views.canary.promote_iteration_and_candidate(
         iteration_id,
         expected_status="awaiting_approval",
         candidate_id=unrelated_candidate_id,
@@ -264,12 +264,12 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
         artifact_sha256=artifact_sha256,
     ) is None
     unrelated = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == unrelated_candidate_id
     )
     assert unrelated["status"] == "open"
 
-    promoted = store.promote_iteration_and_candidate(
+    promoted = store.views.canary.promote_iteration_and_candidate(
         iteration_id,
         expected_status="awaiting_approval",
         candidate_id=candidate_id,
@@ -282,7 +282,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
 
     assert promoted is None
     candidate = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == candidate_id
     )
     assert candidate["status"] == "open"
@@ -292,7 +292,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
     from app.rule_artifacts import RuleArtifactError
 
     with pytest.raises(RuleArtifactError, match="no explicit"):
-        store.promote_iteration_and_candidate(
+        store.views.canary.promote_iteration_and_candidate(
             iteration_id,
             expected_status="awaiting_approval",
             candidate_id=candidate_id,
@@ -302,12 +302,12 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
             actor="approver-1",
             artifact_sha256=artifact_sha256,
         )
-    assert store.get_rule_version_record(version_id) is None
-    assert store.list_iteration_approvals(iteration_id) == []
+    assert store.views.rules.get_rule_version_record(version_id) is None
+    assert store.views.iterations.list_iteration_approvals(iteration_id) == []
 
     tampered_snapshot = dict(snapshot, rules=[{"id": "R-TAMPERED"}])
     tampered_version = dict(version, snapshot=tampered_snapshot)
-    assert store.promote_iteration_and_candidate(
+    assert store.views.canary.promote_iteration_and_candidate(
         iteration_id,
         expected_status="awaiting_approval",
         candidate_id=candidate_id,
@@ -317,10 +317,10 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
         actor="approver-1",
         artifact_sha256=artifact_sha256,
     ) is None
-    assert store.list_iteration_approvals(iteration_id) == []
+    assert store.views.iterations.list_iteration_approvals(iteration_id) == []
 
-    runtime_before_audit_failure = store.get_rule_runtime_state()
-    audit_chain_before_failure = store.verify_audit_chain()
+    runtime_before_audit_failure = store.views.rules.get_rule_runtime_state()
+    audit_chain_before_failure = store.views.audit.verify_audit_chain()
     with monkeypatch.context() as patch:
         patch.setattr(
             store,
@@ -330,7 +330,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
             ),
         )
         with pytest.raises(AuditWriteError, match="injected audit failure"):
-            store.promote_iteration_and_candidate(
+            store.views.canary.promote_iteration_and_candidate(
                 iteration_id,
                 expected_status="awaiting_approval",
                 candidate_id=candidate_id,
@@ -342,18 +342,18 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
                 artifact_sha256=artifact_sha256,
             )
 
-    assert store.get_iteration_run(iteration_id)["status"] == "awaiting_approval"
+    assert store.views.iterations.get_iteration_run(iteration_id)["status"] == "awaiting_approval"
     candidate_after_failure = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == candidate_id
     )
     assert candidate_after_failure["status"] == "open"
-    assert store.list_iteration_approvals(iteration_id) == []
-    assert store.get_rule_version_record(version_id) is None
-    assert store.get_rule_runtime_state() == runtime_before_audit_failure
-    assert store.verify_audit_chain() == audit_chain_before_failure
+    assert store.views.iterations.list_iteration_approvals(iteration_id) == []
+    assert store.views.rules.get_rule_version_record(version_id) is None
+    assert store.views.rules.get_rule_runtime_state() == runtime_before_audit_failure
+    assert store.views.audit.verify_audit_chain() == audit_chain_before_failure
 
-    promoted = store.promote_iteration_and_candidate(
+    promoted = store.views.canary.promote_iteration_and_candidate(
         iteration_id,
         expected_status="awaiting_approval",
         candidate_id=candidate_id,
@@ -368,8 +368,8 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
     assert promoted is not None
     assert promoted["iteration"]["status"] == "promoted"
     assert promoted["candidate"]["status"] == "accepted"
-    assert store.get_rule_runtime_state()["active_version_id"] == version_id
-    approvals = store.list_iteration_approvals(iteration_id)
+    assert store.views.rules.get_rule_runtime_state()["active_version_id"] == version_id
+    approvals = store.views.iterations.list_iteration_approvals(iteration_id)
     assert approvals == [
         {
             "actor_id": "approver-1",
@@ -378,7 +378,7 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
         }
     ]
     approval_audits = [
-        entry for entry in store.list_audit_logs(limit=500)
+        entry for entry in store.views.audit.list_audit_logs(limit=500)
         if entry.action == "iteration.approve" and entry.resource_id == iteration_id
     ]
     assert len(approval_audits) == 1
@@ -386,4 +386,4 @@ def test_iteration_promotion_is_atomic_with_candidate_runtime_and_audit(
     assert approval_audit.actor_id == "approver-1"
     assert approval_audit.credential_id == "credential-approver-1"
     assert approval_audit.detail["target_version_id"] == version_id
-    assert store.verify_audit_chain()["valid"] is True
+    assert store.views.audit.verify_audit_chain()["valid"] is True

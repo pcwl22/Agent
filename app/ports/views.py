@@ -195,7 +195,22 @@ class AggregateView:
                 f"{self._aggregate} view does not expose {name!r}; "
                 f"use the aggregate that owns it (allowed: {', '.join(sorted(self._allowed))})"
             )
-        return getattr(self._owner, name)
+        # An override declared on the concrete class wins, so test doubles that
+        # subclass a real adapter keep intercepting calls. Production adapters
+        # declare aggregate methods privately (``_save_report``).
+        owner_cls = type(self._owner)
+        override = owner_cls.__dict__.get(name)
+        if override is not None:
+            return override.__get__(self._owner, owner_cls)
+        implementation = getattr(self._owner, "_" + name, None)
+        if implementation is None:
+            implementation = getattr(self._owner, name, None)
+        if implementation is None:
+            raise AttributeError(
+                f"{type(self._owner).__name__} does not implement {name!r} "
+                f"for the {self._aggregate} aggregate"
+            )
+        return implementation
 
     def __dir__(self) -> list[str]:
         return sorted(self._allowed)
@@ -213,15 +228,15 @@ class StoreViews:
 
     def __init__(self, owner: Any) -> None:
         object.__setattr__(self, "_owner", owner)
+        for aggregate in AGGREGATE_METHODS:
+            object.__setattr__(self, aggregate, AggregateView(owner, aggregate))
 
     def __getattr__(self, name: str) -> AggregateView:
         if name.startswith("_"):
             raise AttributeError(name)
-        if name not in AGGREGATE_METHODS:
-            raise AttributeError(
-                f"unknown store aggregate {name!r}; expected one of {', '.join(sorted(AGGREGATE_METHODS))}"
-            )
-        return AggregateView(self._owner, name)
+        raise AttributeError(
+            f"unknown store aggregate {name!r}; expected one of {', '.join(sorted(AGGREGATE_METHODS))}"
+        )
 
     def __dir__(self) -> list[str]:
         return sorted(AGGREGATE_METHODS)
@@ -234,3 +249,14 @@ def attach_aggregate_views(store: Any) -> Any:
     """Attach the ``views`` namespace to ``store`` and return it."""
     setattr(store, "views", StoreViews(store))
     return store
+
+
+def view_for(store: Any, method: str) -> "AggregateView | None":
+    """Return the aggregate view that owns ``method``, or ``None`` if unknown."""
+    views = getattr(store, "views", None)
+    if views is None:
+        return None
+    for aggregate, methods in AGGREGATE_METHODS.items():
+        if method in methods:
+            return getattr(views, aggregate)
+    return None

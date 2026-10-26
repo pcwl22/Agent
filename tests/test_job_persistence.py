@@ -93,13 +93,13 @@ def test_dead_letter_job_can_be_deleted_with_its_payload(monkeypatch, tmp_path):
         filename="contract.txt",
         payload_path=str(payload),
     )
-    store.save_job(job)
+    store.views.jobs.save_job(job)
     api_state.JOBS[job.job_id] = job
 
     response = TestClient(api.app).delete(f"/review-jobs/{job.job_id}")
 
     assert response.status_code == 200
-    assert store.get_job(job.job_id) is None
+    assert store.views.jobs.get_job(job.job_id) is None
     assert not payload.exists()
     assert job.job_id not in api_state.JOBS
 
@@ -116,7 +116,7 @@ def test_terminal_job_read_does_not_retain_process_cache(monkeypatch):
         filename="contract.txt",
         report_id="rpt-terminal",
     )
-    store.save_job(job)
+    store.views.jobs.save_job(job)
 
     response = TestClient(api.app).get(f"/review-jobs/{job.job_id}")
 
@@ -131,7 +131,7 @@ def test_worker_purges_expired_dead_letter_job_and_payload(monkeypatch, tmp_path
     monkeypatch.setattr(settings, "job_dead_letter_retention_days", 30)
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload = save_job_payload("job-expired-dead", "contract.txt", b"contract")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-expired-dead",
             status=JobStatus.DEAD_LETTER,
@@ -142,7 +142,7 @@ def test_worker_purges_expired_dead_letter_job_and_payload(monkeypatch, tmp_path
     )
 
     assert run_queued_jobs_once(limit=0, store=store, agent=object()) == 0
-    assert store.get_job("job-expired-dead") is None
+    assert store.views.jobs.get_job("job-expired-dead") is None
     assert not payload.exists()
 
 
@@ -170,11 +170,11 @@ def test_worker_prefers_atomic_dead_letter_purge_with_audit(monkeypatch, tmp_pat
 
 def test_jsonstore_persists_jobs_across_restart(tmp_path):
     store = JsonReportStore(tmp_path)
-    store.save_job(ReviewJob(job_id="job-x", status=JobStatus.RUNNING, filename="a.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id="job-x", status=JobStatus.RUNNING, filename="a.txt"))
 
     # 新实例 = 模拟进程重启:任务应从磁盘恢复
     reopened = JsonReportStore(tmp_path)
-    loaded = reopened.get_job("job-x")
+    loaded = reopened.views.jobs.get_job("job-x")
     assert loaded is not None
     assert loaded.job_id == "job-x"
     assert loaded.status == JobStatus.RUNNING
@@ -182,41 +182,41 @@ def test_jsonstore_persists_jobs_across_restart(tmp_path):
 
 def test_jsonstore_persists_audit_log(tmp_path):
     store = JsonReportStore(tmp_path)
-    store.add_audit("job.create", "job", "job-x", {"filename": "a.txt"})
-    store.add_audit("report.create", "report", "rpt-1", {})
+    store.views.audit.add_audit("job.create", "job", "job-x", {"filename": "a.txt"})
+    store.views.audit.add_audit("report.create", "report", "rpt-1", {})
 
     reopened = JsonReportStore(tmp_path)
-    logs = reopened.list_audit_logs()
+    logs = reopened.views.audit.list_audit_logs()
     assert [e.action for e in logs] == ["report.create", "job.create"]  # 最新在前
 
 
 def test_jsonstore_delete_jobs_for_report(tmp_path):
     store = JsonReportStore(tmp_path)
-    store.save_job(ReviewJob(job_id="j1", status=JobStatus.SUCCEEDED, filename="a", report_id="rpt-1"))
-    store.save_job(ReviewJob(job_id="j2", status=JobStatus.SUCCEEDED, filename="b", report_id="rpt-2"))
-    assert store.delete_jobs_for_report("rpt-1") == 1
-    assert store.get_job("j1") is None
-    assert store.get_job("j2") is not None
+    store.views.jobs.save_job(ReviewJob(job_id="j1", status=JobStatus.SUCCEEDED, filename="a", report_id="rpt-1"))
+    store.views.jobs.save_job(ReviewJob(job_id="j2", status=JobStatus.SUCCEEDED, filename="b", report_id="rpt-2"))
+    assert store.views.reports.delete_jobs_for_report("rpt-1") == 1
+    assert store.views.jobs.get_job("j1") is None
+    assert store.views.jobs.get_job("j2") is not None
 
 
 def test_inmemory_job_claim_prevents_duplicate_and_reclaims_expired_lease():
     store = InMemoryStore()
-    store.save_job(ReviewJob(job_id="job-claim", status=JobStatus.QUEUED, filename="claim.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id="job-claim", status=JobStatus.QUEUED, filename="claim.txt"))
 
-    first = store.claim_job("job-claim", "worker-a", lease_seconds=60)
-    duplicate = store.claim_job("job-claim", "worker-b", lease_seconds=60)
+    first = store.views.jobs.claim_job("job-claim", "worker-a", lease_seconds=60)
+    duplicate = store.views.jobs.claim_job("job-claim", "worker-b", lease_seconds=60)
 
     assert first is not None
     assert first.attempts == 1
     assert first.lease_owner == "worker-a"
     assert duplicate is None
 
-    expired = store.get_job("job-claim")
+    expired = store.views.jobs.get_job("job-claim")
     assert expired is not None
     expired.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    store.save_job(expired)
+    store.views.jobs.save_job(expired)
 
-    reclaimed = store.claim_job("job-claim", "worker-b", lease_seconds=60)
+    reclaimed = store.views.jobs.claim_job("job-claim", "worker-b", lease_seconds=60)
     assert reclaimed is not None
     assert reclaimed.attempts == 2
     assert reclaimed.lease_owner == "worker-b"
@@ -225,15 +225,15 @@ def test_inmemory_job_claim_prevents_duplicate_and_reclaims_expired_lease():
 @pytest.mark.parametrize("store_kind", ["memory", "json"])
 def test_job_heartbeat_requires_owner_and_extends_lease(tmp_path, store_kind):
     store = InMemoryStore() if store_kind == "memory" else JsonReportStore(tmp_path)
-    store.save_job(ReviewJob(job_id="job-heartbeat", status=JobStatus.QUEUED, filename="a.txt"))
-    claimed = store.claim_job("job-heartbeat", "worker-a", lease_seconds=30)
+    store.views.jobs.save_job(ReviewJob(job_id="job-heartbeat", status=JobStatus.QUEUED, filename="a.txt"))
+    claimed = store.views.jobs.claim_job("job-heartbeat", "worker-a", lease_seconds=30)
     assert claimed is not None
     old_expiry = claimed.lease_expires_at
 
-    assert store.heartbeat_job("job-heartbeat", "worker-b", lease_seconds=60) is False
-    assert store.heartbeat_job("job-heartbeat", "worker-a", lease_seconds=60) is True
+    assert store.views.jobs.heartbeat_job("job-heartbeat", "worker-b", lease_seconds=60) is False
+    assert store.views.jobs.heartbeat_job("job-heartbeat", "worker-a", lease_seconds=60) is True
 
-    renewed = store.get_job("job-heartbeat")
+    renewed = store.views.jobs.get_job("job-heartbeat")
     assert renewed is not None
     assert renewed.lease_owner == "worker-a"
     assert renewed.heartbeat_at is not None
@@ -245,44 +245,44 @@ def test_job_heartbeat_requires_owner_and_extends_lease(tmp_path, store_kind):
 @pytest.mark.parametrize("store_kind", ["memory", "json"])
 def test_expired_owner_cannot_heartbeat_or_complete_job(tmp_path, store_kind):
     store = InMemoryStore() if store_kind == "memory" else JsonReportStore(tmp_path)
-    store.save_job(ReviewJob(job_id="job-expired", status=JobStatus.QUEUED, filename="a.txt"))
-    claimed = store.claim_job("job-expired", "worker-a", lease_seconds=30)
+    store.views.jobs.save_job(ReviewJob(job_id="job-expired", status=JobStatus.QUEUED, filename="a.txt"))
+    claimed = store.views.jobs.claim_job("job-expired", "worker-a", lease_seconds=30)
     assert claimed is not None
 
-    expired = store.get_job("job-expired")
+    expired = store.views.jobs.get_job("job-expired")
     assert expired is not None
     expired.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    store.save_job(expired)
+    store.views.jobs.save_job(expired)
 
-    assert store.heartbeat_job("job-expired", "worker-a", lease_seconds=60) is False
+    assert store.views.jobs.heartbeat_job("job-expired", "worker-a", lease_seconds=60) is False
     claimed.status = JobStatus.SUCCEEDED
     claimed.report_id = "rpt-expired"
     claimed.lease_owner = None
     claimed.lease_expires_at = None
-    assert store.update_job_if_owner(claimed, "worker-a") is False
+    assert store.views.jobs.update_job_if_owner(claimed, "worker-a") is False
 
 
 @pytest.mark.parametrize("store_kind", ["memory", "json"])
 def test_stale_worker_cannot_complete_reclaimed_job(tmp_path, store_kind):
     store = InMemoryStore() if store_kind == "memory" else JsonReportStore(tmp_path)
-    store.save_job(ReviewJob(job_id="job-stale", status=JobStatus.QUEUED, filename="a.txt"))
-    stale = store.claim_job("job-stale", "worker-a", lease_seconds=30)
+    store.views.jobs.save_job(ReviewJob(job_id="job-stale", status=JobStatus.QUEUED, filename="a.txt"))
+    stale = store.views.jobs.claim_job("job-stale", "worker-a", lease_seconds=30)
     assert stale is not None
 
-    expired = store.get_job("job-stale")
+    expired = store.views.jobs.get_job("job-stale")
     assert expired is not None
     expired.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    store.save_job(expired)
-    replacement = store.claim_job("job-stale", "worker-b", lease_seconds=30)
+    store.views.jobs.save_job(expired)
+    replacement = store.views.jobs.claim_job("job-stale", "worker-b", lease_seconds=30)
     assert replacement is not None
 
     stale.status = JobStatus.SUCCEEDED
     stale.report_id = "rpt-stale"
     stale.lease_owner = None
     stale.lease_expires_at = None
-    assert store.update_job_if_owner(stale, "worker-a") is False
+    assert store.views.jobs.update_job_if_owner(stale, "worker-a") is False
 
-    current = store.get_job("job-stale")
+    current = store.views.jobs.get_job("job-stale")
     assert current is not None
     assert current.status == JobStatus.RUNNING
     assert current.lease_owner == "worker-b"
@@ -296,7 +296,7 @@ def test_api_job_status_survives_memory_cache_clear(monkeypatch):
     monkeypatch.setattr(_deps, "_store_override", store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-mem",
             status=JobStatus.SUCCEEDED,
@@ -325,7 +325,7 @@ def test_api_job_status_prefers_persisted_worker_state_over_stale_cache(monkeypa
     persisted = cached.model_copy(deep=True)
     persisted.status = JobStatus.SUCCEEDED
     persisted.report_id = "rpt-worker"
-    store.save_job(persisted)
+    store.views.jobs.save_job(persisted)
 
     response = TestClient(api.app).get("/review-jobs/job-stale-cache")
 
@@ -373,7 +373,7 @@ def test_review_job_can_be_enqueue_only_for_dedicated_worker(monkeypatch, tmp_pa
 
     assert response.status_code == 200
     assert response.json()["status"] == "queued"
-    persisted = store.get_job(response.json()["job_id"])
+    persisted = store.views.jobs.get_job(response.json()["job_id"])
     assert persisted is not None
     assert persisted.status == JobStatus.QUEUED
 
@@ -382,7 +382,7 @@ def test_api_job_status_uses_fastapi_dependency_override():
     import app.api as api
 
     store = InMemoryStore()
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-di",
             status=JobStatus.SUCCEEDED,
@@ -410,7 +410,7 @@ def test_persisted_payload_job_can_be_recovered_by_worker(monkeypatch, tmp_path)
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
 
     payload_path = save_job_payload("job-recover", "recover.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-recover",
             status=JobStatus.QUEUED,
@@ -456,7 +456,7 @@ def test_persisted_payload_job_can_be_recovered_by_worker(monkeypatch, tmp_path)
     monkeypatch.setattr(_deps.get_agent(), "review", fake_review)
 
     assert run_queued_jobs_once() == 1
-    job = store.get_job("job-recover")
+    job = store.views.jobs.get_job("job-recover")
     assert job is not None
     assert job.status == JobStatus.SUCCEEDED
     assert job.report_id == "rpt-recovered"
@@ -477,7 +477,7 @@ def test_run_review_job_heartbeats_while_review_is_running(monkeypatch, tmp_path
             attach_aggregate_views(self)
 
         def heartbeat_job(self, job_id, worker_id, lease_seconds=300):
-            renewed = super().heartbeat_job(job_id, worker_id, lease_seconds)
+            renewed = super()._heartbeat_job(job_id, worker_id, lease_seconds)
             if renewed:
                 self.heartbeat_seen.set()
             return renewed
@@ -485,7 +485,7 @@ def test_run_review_job_heartbeats_while_review_is_running(monkeypatch, tmp_path
     store = RecordingStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-heartbeat-run", "heartbeat.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-heartbeat-run",
             status=JobStatus.QUEUED,
@@ -511,7 +511,7 @@ def test_run_review_job_heartbeats_while_review_is_running(monkeypatch, tmp_path
         agent=SlowAgent(),
     )
 
-    finished = store.get_job("job-heartbeat-run")
+    finished = store.views.jobs.get_job("job-heartbeat-run")
     assert finished is not None
     assert finished.status == JobStatus.SUCCEEDED
     assert finished.report_id == "rpt-heartbeat"
@@ -524,7 +524,7 @@ def test_run_review_job_masks_internal_failure_details(monkeypatch, tmp_path):
     store = InMemoryStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-fail", "fail.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-fail",
             status=JobStatus.QUEUED,
@@ -539,14 +539,14 @@ def test_run_review_job_masks_internal_failure_details(monkeypatch, tmp_path):
 
     run_review_job("job-fail", None, "fail.txt", store=store, agent=FailingAgent())
 
-    failed = store.get_job("job-fail")
+    failed = store.views.jobs.get_job("job-fail")
     assert failed is not None
     assert failed.status == JobStatus.QUEUED
     assert failed.error is None
     assert failed.last_error_code == "temporary_internal_error"
     assert payload_path.exists()
     failed_audit = next(
-        entry for entry in store.list_audit_logs() if entry.action == "job.retry_scheduled"
+        entry for entry in store.views.audit.list_audit_logs() if entry.action == "job.retry_scheduled"
     )
     assert "secret-provider-token" not in str(failed_audit.detail)
 
@@ -565,7 +565,7 @@ def test_atomic_completion_audit_failure_requeues_job_immediately(monkeypatch, t
     store = AuditFailingStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-audit-fail", "audit.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-audit-fail",
             status=JobStatus.QUEUED,
@@ -590,11 +590,11 @@ def test_atomic_completion_audit_failure_requeues_job_immediately(monkeypatch, t
         agent=SuccessfulAgent(),
     )
 
-    persisted = store.get_job("job-audit-fail")
+    persisted = store.views.jobs.get_job("job-audit-fail")
     assert persisted is not None
     assert persisted.status == JobStatus.QUEUED
     assert persisted.next_run_at is not None
-    assert store.get_report("rpt-audit-fail") is None
+    assert store.views.reports.get_report("rpt-audit-fail") is None
 
 
 def test_run_review_job_removes_report_when_final_owner_update_fails(monkeypatch, tmp_path):
@@ -610,7 +610,7 @@ def test_run_review_job_removes_report_when_final_owner_update_fails(monkeypatch
     store = LostOwnerStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-lost-owner", "lost.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-lost-owner",
             status=JobStatus.QUEUED,
@@ -629,7 +629,7 @@ def test_run_review_job_removes_report_when_final_owner_update_fails(monkeypatch
 
     run_review_job("job-lost-owner", None, "lost.txt", store=store, agent=SuccessfulAgent())
 
-    assert store.get_report("rpt-lost-owner") is None
+    assert store.views.reports.get_report("rpt-lost-owner") is None
     assert payload_path.exists()
 
 
@@ -646,7 +646,7 @@ def test_run_review_job_removes_report_when_final_owner_update_raises(monkeypatc
     store = UnavailableStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-store-error", "store-error.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-store-error",
             status=JobStatus.QUEUED,
@@ -665,9 +665,9 @@ def test_run_review_job_removes_report_when_final_owner_update_raises(monkeypatc
 
     run_review_job("job-store-error", None, "store-error.txt", store=store, agent=SuccessfulAgent())
 
-    assert store.get_report("rpt-store-error") is None
+    assert store.views.reports.get_report("rpt-store-error") is None
     assert payload_path.exists()
-    current = store.get_job("job-store-error")
+    current = store.views.jobs.get_job("job-store-error")
     assert current is not None
     assert current.status == JobStatus.RUNNING
 
@@ -678,7 +678,7 @@ def test_payload_cleanup_failure_does_not_change_successful_job(monkeypatch, tmp
     store = InMemoryStore()
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload_path = save_job_payload("job-cleanup-warning", "cleanup.txt", b"hello")
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-cleanup-warning",
             status=JobStatus.QUEUED,
@@ -708,10 +708,10 @@ def test_payload_cleanup_failure_does_not_change_successful_job(monkeypatch, tmp
         agent=SuccessfulAgent(),
     )
 
-    finished = store.get_job("job-cleanup-warning")
+    finished = store.views.jobs.get_job("job-cleanup-warning")
     assert finished is not None
     assert finished.status == JobStatus.SUCCEEDED
-    assert any(entry.action == "job.succeeded" for entry in store.list_audit_logs())
+    assert any(entry.action == "job.succeeded" for entry in store.views.audit.list_audit_logs())
 
 
 def test_worker_reconciles_terminal_payloads_after_cleanup_failure(tmp_path):
@@ -741,7 +741,7 @@ def test_worker_reconciliation_advances_past_old_missing_payloads(tmp_path):
         payload = tmp_path / f"payload-{index}.txt"
         if index == 100:
             payload.write_text("contract", encoding="utf-8")
-        store.save_job(
+        store.views.jobs.save_job(
             ReviewJob(
                 job_id=f"job-cleanup-{index}",
                 status=JobStatus.SUCCEEDED,
@@ -756,7 +756,7 @@ def test_worker_reconciliation_advances_past_old_missing_payloads(tmp_path):
     assert tmp_path.joinpath("payload-100.txt").exists()
     assert _reconcile_terminal_job_payloads(store, limit=100) == 1
     assert not tmp_path.joinpath("payload-100.txt").exists()
-    assert all(job.payload_path is None for job in store.list_jobs())
+    assert all(job.payload_path is None for job in store.views.jobs.list_jobs())
 
 
 def test_report_delete_enqueues_payload_cleanup_for_file_retry(tmp_path):
@@ -775,8 +775,8 @@ def test_report_delete_enqueues_payload_cleanup_for_file_retry(tmp_path):
     )
     payload = tmp_path / "queued-payload.txt"
     payload.write_text("contract", encoding="utf-8")
-    store.save_report(report)
-    store.save_job(
+    store.views.reports.save_report(report)
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-report-cleanup",
             status=JobStatus.SUCCEEDED,
@@ -789,7 +789,7 @@ def test_report_delete_enqueues_payload_cleanup_for_file_retry(tmp_path):
     result = report_service.delete_report(report.report_id, store)
 
     assert result["status"] == "deleted"
-    assert store.list_job_payload_cleanups() == [
+    assert store.views.jobs.list_job_payload_cleanups() == [
         ("job-report-cleanup", str(payload))
     ]
 
@@ -919,7 +919,7 @@ def test_worker_does_not_preclaim_jobs_waiting_for_sequential_execution(monkeypa
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     for job_id in ("job-first", "job-second"):
         payload_path = save_job_payload(job_id, f"{job_id}.txt", job_id.encode())
-        store.save_job(
+        store.views.jobs.save_job(
             ReviewJob(
                 job_id=job_id,
                 status=JobStatus.QUEUED,
@@ -933,7 +933,7 @@ def test_worker_does_not_preclaim_jobs_waiting_for_sequential_execution(monkeypa
     class SequentialAgent:
         def review(self, _data, filename, **_kwargs):
             if filename == "job-first.txt":
-                second = store.get_job("job-second")
+                second = store.views.jobs.get_job("job-second")
                 assert second is not None
                 observed["second_status"] = second.status
             return ReviewReport(

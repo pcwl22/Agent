@@ -8,17 +8,17 @@ from typing import Any
 class SampleMixin:
     """Governed real-sample CRUD."""
 
-    def create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
+    def _create_real_sample(self, sample: dict[str, Any]) -> dict[str, Any]:
         return self._evaluation_repository.create_real_sample(sample)
 
-    def create_real_sample_with_audit(
+    def _create_real_sample_with_audit(
         self,
         sample: dict[str, Any],
         audit: dict[str, Any],
     ) -> dict[str, Any]:
         return self._evaluation_repository.create_real_sample_with_audit(sample, audit)
 
-    def list_real_samples(
+    def _list_real_samples(
         self,
         *,
         limit: int | None = None,
@@ -31,7 +31,7 @@ class SampleMixin:
             include_holdout=include_holdout,
         )
 
-    def list_real_samples_page(
+    def _list_real_samples_page(
         self,
         *,
         limit: int,
@@ -44,14 +44,14 @@ class SampleMixin:
             include_holdout=include_holdout,
         )
 
-    def update_real_sample(
+    def _update_real_sample(
         self,
         sample_id: str,
         updates: dict[str, Any],
     ) -> dict[str, Any] | None:
         return self._evaluation_repository.update_real_sample(sample_id, updates)
 
-    def update_real_sample_if_label_fingerprint(
+    def _update_real_sample_if_label_fingerprint(
         self,
         sample_id: str,
         expected_label_fingerprint: str,
@@ -64,7 +64,7 @@ class SampleMixin:
             updates,
         )
 
-    def update_real_sample_with_audit(
+    def _update_real_sample_with_audit(
         self,
         sample_id: str,
         updates: dict[str, Any],
@@ -85,10 +85,10 @@ class SampleMixin:
             expected_label_status=expected_label_status,
         )
 
-    def delete_real_sample(self, sample_id: str) -> bool:
+    def _delete_real_sample(self, sample_id: str) -> bool:
         return self._evaluation_repository.delete_real_sample(sample_id)
 
-    def delete_real_sample_with_audit(
+    def _delete_real_sample_with_audit(
         self,
         sample_id: str,
         audit: dict[str, Any],

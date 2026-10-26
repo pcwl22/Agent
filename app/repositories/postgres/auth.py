@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 class AuthMixin:
     """Login rate limiting and server-side session revocation."""
 
-    def login_rate_limit_retry_after(
+    def _login_rate_limit_retry_after(
         self,
         key: str,
         *,
@@ -37,7 +37,7 @@ class AuthMixin:
                     )
                 return None
 
-    def login_rate_limit_record_failure(
+    def _login_rate_limit_record_failure(
         self,
         key: str,
         *,
@@ -89,7 +89,7 @@ class AuthMixin:
                     (key, retention),
                 )
 
-    def login_rate_limit_record_success(self, key: str) -> None:
+    def _login_rate_limit_record_success(self, key: str) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -97,7 +97,7 @@ class AuthMixin:
                     (key,),
                 )
 
-    def create_auth_session(
+    def _create_auth_session(
         self, session_id: str, username: str, expires_at: int
     ) -> None:
         with self._connect() as conn:
@@ -108,7 +108,7 @@ class AuthMixin:
                     (session_id, username, expires_at),
                 )
 
-    def revoke_auth_session(self, session_id: str) -> None:
+    def _revoke_auth_session(self, session_id: str) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -116,7 +116,7 @@ class AuthMixin:
                     (session_id,),
                 )
 
-    def is_auth_session_active(self, session_id: str) -> bool:
+    def _is_auth_session_active(self, session_id: str) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

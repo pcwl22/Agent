@@ -87,13 +87,13 @@ def test_contract_report_exports_and_task_metadata_are_tenant_bound(tenant_api):
     client, tenant_a, tenant_b = tenant_api
     suffix = uuid.uuid4().hex
     contract_id, task_id, report_id = f"contract-{suffix}", f"task-{suffix}", f"report-{suffix}"
-    tenant_a.create_contract(ContractRecord(
+    tenant_a.views.contracts.create_contract(ContractRecord(
         contract_id=contract_id, tenant_id=tenant_a.tenant_id, user_id="admin-a",
         filename="a.txt", file_path="/private/a.txt", sha256="a" * 64,
     ))
-    tenant_a.save_report(ReviewReport(report_id=report_id, contract_name="Tenant A", full_text="Private A"))
-    tenant_a.save_job(ReviewJob(job_id=task_id, filename="a.txt", status=JobStatus.SUCCEEDED, report_id=report_id))
-    tenant_a.link_contract_task(contract_id, task_id)
+    tenant_a.views.reports.save_report(ReviewReport(report_id=report_id, contract_name="Tenant A", full_text="Private A"))
+    tenant_a.views.jobs.save_job(ReviewJob(job_id=task_id, filename="a.txt", status=JobStatus.SUCCEEDED, report_id=report_id))
+    tenant_a.views.contracts.link_contract_task(contract_id, task_id)
     for format in ("json", "markdown", "docx", "pdf"):
         path = f"/contracts/{contract_id}/report?format={format}"
         assert client.get(path, headers=_headers("secret-a")).status_code == 200
@@ -104,7 +104,7 @@ def test_contract_report_exports_and_task_metadata_are_tenant_bound(tenant_api):
     assert client.get("/contracts", headers=_headers("secret-b")).json()["items"] == []
     item = client.get("/contracts", headers=_headers("secret-a")).json()["items"][0]
     assert item["report_id"] == report_id and item["latest_task_id"] == task_id
-    assert tenant_b.list_audit_logs() == []
+    assert tenant_b.views.audit.list_audit_logs() == []
 
 
 def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
@@ -120,14 +120,14 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
     iteration_b_id = f"iter-tenant-b-{token}"
     now = datetime.now(timezone.utc).isoformat()
 
-    tenant_a.save_report(
+    tenant_a.views.reports.save_report(
         ReviewReport(
             report_id=report_a_id,
             contract_name="Tenant A contract",
             full_text="Tenant A text",
         )
     )
-    tenant_b.save_report(
+    tenant_b.views.reports.save_report(
         ReviewReport(
             report_id=report_b_id,
             contract_name="Tenant B contract",
@@ -138,7 +138,7 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
         (tenant_a, candidate_a_id, iteration_a_id, "A"),
         (tenant_b, candidate_b_id, iteration_b_id, "B"),
     ):
-        store.create_rule_candidate(
+        store.views.rules.create_rule_candidate(
             {
                 "candidate_id": candidate_id,
                 "rule_id": f"R-TENANT-{label}",
@@ -152,7 +152,7 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
                 "created_at": now,
             }
         )
-        store.create_iteration_run(
+        store.views.iterations.create_iteration_run(
             {
                 "iteration_id": iteration_id,
                 "candidate_id": candidate_id,
@@ -212,7 +212,7 @@ def test_reports_candidates_and_iterations_are_isolated_by_authenticated_tenant(
         assert iteration_a_id in iteration_ids_a and iteration_b_id not in iteration_ids_a
         assert iteration_b_id in iteration_ids_b and iteration_a_id not in iteration_ids_b
     finally:
-        tenant_a.delete_report(report_a_id)
-        tenant_b.delete_report(report_b_id)
-        tenant_a.delete_rule_candidate(candidate_a_id)
-        tenant_b.delete_rule_candidate(candidate_b_id)
+        tenant_a.views.reports.delete_report(report_a_id)
+        tenant_b.views.reports.delete_report(report_b_id)
+        tenant_a.views.rules.delete_rule_candidate(candidate_a_id)
+        tenant_b.views.rules.delete_rule_candidate(candidate_b_id)

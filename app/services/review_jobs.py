@@ -177,7 +177,7 @@ def delete_dead_letter_job(
     )
     atomic_delete = getattr(store.views.jobs, "delete_dead_letter_job_with_audit", None)
     delete_job = atomic_delete if callable(atomic_delete) else getattr(
-        store, "delete_dead_letter_job", None
+        store.views.jobs, "delete_dead_letter_job", None
     )
     if not callable(delete_job):
         raise ServiceError("当前存储不支持删除死信任务")

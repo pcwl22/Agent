@@ -27,8 +27,8 @@ def store():
 def _claimed_job(store, suffix: str) -> tuple[ReviewJob, str]:
     job_id = f"job-audit-{suffix}-{uuid.uuid4().hex[:10]}"
     worker_id = f"worker-{uuid.uuid4().hex[:8]}"
-    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="audit.txt"))
-    claimed = store.claim_job(job_id, worker_id, lease_seconds=60)
+    store.views.jobs.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="audit.txt"))
+    claimed = store.views.jobs.claim_job(job_id, worker_id, lease_seconds=60)
     assert claimed is not None
     claimed.status = JobStatus.FAILED
     claimed.error = "审查失败，请稍后重试"
@@ -49,11 +49,11 @@ def test_worker_failure_state_and_audit_commit_together(store):
         "credential_id": "internal",
     }
 
-    assert store.update_job_if_owner_with_audit(job, worker_id, audit) is True
-    assert store.get_job(job.job_id).status == JobStatus.FAILED
+    assert store.views.jobs.update_job_if_owner_with_audit(job, worker_id, audit) is True
+    assert store.views.jobs.get_job(job.job_id).status == JobStatus.FAILED
     matching = [
         item
-        for item in store.list_audit_logs(limit=100)
+        for item in store.views.audit.list_audit_logs(limit=100)
         if item.action == "job.failed" and item.resource_id == job.job_id
     ]
     assert len(matching) == 1
@@ -68,7 +68,7 @@ def test_worker_failure_rolls_back_when_audit_append_fails(store, monkeypatch):
     monkeypatch.setattr(store, "_append_audit_record_with_cursor", fail_audit)
 
     with pytest.raises(RuntimeError, match="audit unavailable"):
-        store.update_job_if_owner_with_audit(
+        store.views.jobs.update_job_if_owner_with_audit(
             job,
             worker_id,
             {
@@ -79,7 +79,7 @@ def test_worker_failure_rolls_back_when_audit_append_fails(store, monkeypatch):
             },
         )
 
-    persisted = store.get_job(job.job_id)
+    persisted = store.views.jobs.get_job(job.job_id)
     assert persisted is not None
     assert persisted.status == JobStatus.RUNNING
     assert persisted.lease_owner == worker_id

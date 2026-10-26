@@ -11,13 +11,13 @@ from app.repositories.postgres.rows import _json, _maybe_json
 class IterationMixin:
     """Autonomous iteration runs, events and approvals."""
 
-    def create_iteration_run(self, run: dict[str, Any]) -> dict[str, Any]:
+    def _create_iteration_run(self, run: dict[str, Any]) -> dict[str, Any]:
         payload = dict(run)
         with self._connect() as conn:
             with conn.cursor() as cur:
                 return self._insert_iteration_run_with_cursor(cur, payload)
 
-    def create_iteration_run_with_event_and_audit(
+    def _create_iteration_run_with_event_and_audit(
         self,
         run: dict[str, Any],
         event_type: str,
@@ -67,7 +67,7 @@ class IterationMixin:
         )
         return _maybe_json(cur.fetchone()[0])
 
-    def get_iteration_run(self, iteration_id: str) -> dict[str, Any] | None:
+    def _get_iteration_run(self, iteration_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -77,7 +77,7 @@ class IterationMixin:
                 row = cur.fetchone()
         return _maybe_json(row[0]) if row else None
 
-    def list_iteration_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def _list_iteration_runs(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -87,7 +87,7 @@ class IterationMixin:
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
 
-    def delete_iteration_run(
+    def _delete_iteration_run(
         self,
         iteration_id: str,
         *,
@@ -143,7 +143,7 @@ class IterationMixin:
                 )
                 return _maybe_json(deleted[0])
 
-    def update_iteration_run_if_status(
+    def _update_iteration_run_if_status(
         self,
         iteration_id: str,
         expected_status: str,
@@ -187,7 +187,7 @@ class IterationMixin:
                 result = cur.fetchone()
                 return _maybe_json(result[0]) if result else None
 
-    def add_iteration_event(
+    def _add_iteration_event(
         self,
         iteration_id: str,
         event_type: str,
@@ -214,7 +214,7 @@ class IterationMixin:
             (iteration_id, event_type, _json(detail)),
         )
 
-    def list_iteration_events(self, iteration_id: str) -> list[dict[str, Any]]:
+    def _list_iteration_events(self, iteration_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -237,7 +237,7 @@ class IterationMixin:
             for row in rows
         ]
 
-    def list_iteration_approvals(self, iteration_id: str) -> list[dict[str, Any]]:
+    def _list_iteration_approvals(self, iteration_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(

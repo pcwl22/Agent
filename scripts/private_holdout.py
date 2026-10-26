@@ -194,7 +194,7 @@ def main(argv=None) -> int:
             from app.postgres_store import PostgresStore
             store = PostgresStore(settings.database_url, tenant_id=args.tenant_id)
             try:
-                samples = store.list_real_samples(include_holdout=True)
+                samples = store.views.samples.list_real_samples(include_holdout=True)
             finally:
                 store.close()
             payload = export_payload(samples, attestation=json.loads(Path(args.attestation).read_bytes()),

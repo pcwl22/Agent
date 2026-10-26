@@ -313,7 +313,7 @@ def test_autonomous_candidate_is_redacted_before_store_write(monkeypatch):
 
     store = DlpStore()
     store.runs = []
-    store.list_iteration_runs = lambda limit=50: list(store.runs[:limit])
+    store.views.iterations.list_iteration_runs = lambda limit=50: list(store.runs[:limit])
     monkeypatch.setattr(
         iterations.feedback_service,
         "rule_improvements",

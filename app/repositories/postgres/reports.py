@@ -14,12 +14,12 @@ from app.services.exceptions import ConflictError
 class ReportMixin:
     """Report persistence, optimistic revisions and report/job transactions."""
 
-    def save_report(self, report: ReviewReport) -> None:
+    def _save_report(self, report: ReviewReport) -> None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 self._save_report_with_cursor(cur, report)
 
-    def save_report_with_audit(
+    def _save_report_with_audit(
         self,
         report: ReviewReport,
         audit: dict[str, Any],
@@ -57,7 +57,7 @@ class ReportMixin:
         if cur.fetchone() is None:
             raise ConflictError("报告 ID 已存在，拒绝覆盖已有报告")
 
-    def complete_job_with_report(
+    def _complete_job_with_report(
         self,
         job: ReviewJob,
         report: ReviewReport,
@@ -120,7 +120,7 @@ class ReportMixin:
                 self._save_report_with_cursor(cur, report)
                 return True
 
-    def complete_job_with_report_and_audit(
+    def _complete_job_with_report_and_audit(
         self,
         job: ReviewJob,
         report: ReviewReport,
@@ -174,7 +174,7 @@ class ReportMixin:
                     self._append_audit_record_with_cursor(cur, audit)
                 return True
 
-    def save_report_if_revision(
+    def _save_report_if_revision(
         self, report: ReviewReport, expected_revision: int
     ) -> bool:
         with self._connect() as conn:
@@ -220,7 +220,7 @@ class ReportMixin:
         )
         return bool(cur.rowcount)
 
-    def save_report_if_revision_with_audit(
+    def _save_report_if_revision_with_audit(
         self,
         report: ReviewReport,
         expected_revision: int,
@@ -252,7 +252,7 @@ class ReportMixin:
                 )
                 return True
 
-    def get_report(self, report_id: str) -> ReviewReport | None:
+    def _get_report(self, report_id: str) -> ReviewReport | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -263,14 +263,14 @@ class ReportMixin:
             return None
         return ReviewReport.model_validate(_maybe_json(row[0]))
 
-    def list_reports(self) -> list[ReviewReport]:
+    def _list_reports(self) -> list[ReviewReport]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT payload FROM reports ORDER BY created_at DESC")
                 rows = cur.fetchall()
         return [ReviewReport.model_validate(_maybe_json(row[0])) for row in rows]
 
-    def list_report_summaries(
+    def _list_report_summaries(
         self,
         limit: int = 100,
         cursor: str | None = None,
@@ -316,13 +316,13 @@ class ReportMixin:
             next_cursor = encode_cursor(created_text, str(visible[-1][0]))
         return {"items": items, "next_cursor": next_cursor, "has_more": has_more}
 
-    def delete_report(self, report_id: str) -> bool:
+    def _delete_report(self, report_id: str) -> bool:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM reports WHERE report_id = %s", (report_id,))
                 return bool(cur.rowcount)
 
-    def delete_jobs_for_report(self, report_id: str) -> int:
+    def _delete_jobs_for_report(self, report_id: str) -> int:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -330,7 +330,7 @@ class ReportMixin:
                 )
                 return int(cur.rowcount)
 
-    def delete_report_with_jobs(
+    def _delete_report_with_jobs(
         self,
         report_id: str,
         *,
@@ -344,7 +344,7 @@ class ReportMixin:
         且 report.delete 的审计走 best-effort,可静默丢失。这里三者同事务:
         审计写入失败时删除一并回滚(与规则治理的 *_with_audit 语义一致)。
         """
-        deleted, _payload_paths = self.delete_report_with_jobs_and_payloads(
+        deleted, _payload_paths = self._delete_report_with_jobs_and_payloads(
             report_id,
             audit_detail=audit_detail,
             actor_id=actor_id,
@@ -352,7 +352,7 @@ class ReportMixin:
         )
         return deleted
 
-    def delete_report_with_jobs_and_payloads(
+    def _delete_report_with_jobs_and_payloads(
         self,
         report_id: str,
         *,

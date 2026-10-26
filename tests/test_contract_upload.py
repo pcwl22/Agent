@@ -28,7 +28,7 @@ def test_upload_and_list_contracts(tmp_path, monkeypatch, inmemory_store):
         }
         assert "file_path" not in first.json()
         assert "sha256" not in first.json()
-        record = get_store().get_contract(first.json()["contract_id"])
+        record = get_store().views.contracts.get_contract(first.json()["contract_id"])
         assert record is not None
         assert Path(record.file_path).read_bytes() == b"contract A"
 
@@ -42,7 +42,7 @@ def test_local_stores_reject_non_default_tenant(tmp_path):
     )
     for store in (InMemoryStore(), JsonReportStore(tmp_path / "reports")):
         try:
-            store.create_contract(record)
+            store.views.contracts.create_contract(record)
         except ValueError:
             pass
         else:

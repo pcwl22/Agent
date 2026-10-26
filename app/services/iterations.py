@@ -16,6 +16,7 @@ from typing import Any
 
 from app import evaluation
 from app.config import settings
+from app.ports.views import view_for
 from app.rule_engine import RuleEngine
 from app.schemas import RuleCandidateItem
 from app.services import feedback as feedback_service
@@ -883,15 +884,20 @@ def _require_iteration_store(store: Any) -> None:
         "add_iteration_event",
         "promote_iteration_and_candidate",
     )
-    if any(not hasattr(store, name) for name in required):
-        raise IterationError("自主迭代需要 PostgreSQL 控制平面")
+    for name in required:
+        view = view_for(store, name)
+        if view is None or not hasattr(view, name):
+            raise IterationError("自主迭代需要 PostgreSQL 控制平面")
 
 
 def _require_autonomous_store(store: Any) -> None:
     required = (
-        "list_rule_candidates",
-        "create_rule_candidate",
-        "list_iteration_runs",
+        ("rules", "list_rule_candidates"),
+        ("rules", "create_rule_candidate"),
+        ("iterations", "list_iteration_runs"),
     )
-    if any(not hasattr(store, name) for name in required):
+    if any(
+        not hasattr(getattr(store.views, aggregate), name)
+        for aggregate, name in required
+    ):
         raise IterationError("自主循环需要 PostgreSQL 控制平面")

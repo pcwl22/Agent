@@ -52,7 +52,7 @@ class BaseAgent:
             contract_id = state.get("contract_id", "")
             if self.store is not None and task_id and contract_id:
                 try:
-                    self.store.save_agent_execution(AgentExecutionRecord(
+                    self.store.views.contracts.save_agent_execution(AgentExecutionRecord(
                         execution_id=str(uuid.uuid4()),
                         tenant_id=tenant_id,
                         contract_id=contract_id,

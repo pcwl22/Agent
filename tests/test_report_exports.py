@@ -90,14 +90,14 @@ def export_store(request, tmp_path):
 
 
 def attach_report(store):
-    store.create_contract(ContractRecord(contract_id="contract-export", tenant_id="default", user_id="tester",
+    store.views.contracts.create_contract(ContractRecord(contract_id="contract-export", tenant_id="default", user_id="tester",
                                          filename="contract.txt", file_path="private.txt", sha256="a" * 64))
     report = sample_report()
-    store.save_report(report)
+    store.views.reports.save_report(report)
     now = datetime.now(timezone.utc)
-    store.save_job(ReviewJob(job_id="job-old", filename="contract.txt", status=JobStatus.SUCCEEDED,
+    store.views.jobs.save_job(ReviewJob(job_id="job-old", filename="contract.txt", status=JobStatus.SUCCEEDED,
                             report_id=report.report_id, created_at=now - timedelta(seconds=5)))
-    store.link_contract_task("contract-export", "job-old")
+    store.views.contracts.link_contract_task("contract-export", "job-old")
     return report
 
 
@@ -124,7 +124,7 @@ def test_contract_report_formats_use_latest_saved_edits_and_are_audited(export_s
                     assert "13/100" in downloaded.text
         assert client.get("/contracts/contract-export/report?format=html").status_code == 422
         assert client.get("/report/missing/export?format=docx").status_code == 404
-    actions = {entry.action for entry in export_store.list_audit_logs()}
+    actions = {entry.action for entry in export_store.views.audit.list_audit_logs()}
     assert {"report.download_markdown", "report.download_docx", "report.download_pdf", "report.view"} <= actions
 
 
@@ -136,11 +136,11 @@ def test_newer_task_blocks_old_report_and_drives_contract_list(export_store):
         assert item["status"] == "completed"
         assert not {"tenant_id", "user_id", "file_path", "sha256"} & item.keys()
         newer = ReviewJob(job_id="job-new", filename="contract.txt", status=JobStatus.QUEUED)
-        export_store.save_job(newer)
-        export_store.link_contract_task("contract-export", newer.job_id)
+        export_store.views.jobs.save_job(newer)
+        export_store.views.contracts.link_contract_task("contract-export", newer.job_id)
         for status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.DEAD_LETTER, JobStatus.FAILED):
             newer.status = status
-            export_store.save_job(newer)
+            export_store.views.jobs.save_job(newer)
             for format in ("json", "markdown", "pdf", "docx"):
                 assert client.get("/contracts/contract-export/report", params={"format": format}).status_code == 409
             item = client.get("/contracts").json()["items"][0]
@@ -148,6 +148,6 @@ def test_newer_task_blocks_old_report_and_drives_contract_list(export_store):
             assert item["task_status"] == status.value
             assert item["report_id"] is None
         newer.status, newer.report_id = JobStatus.SUCCEEDED, "missing-report"
-        export_store.save_job(newer)
+        export_store.views.jobs.save_job(newer)
         assert client.get("/contracts/contract-export/report").status_code == 404
         assert client.get("/contracts/missing/report").status_code == 404

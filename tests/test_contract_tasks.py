@@ -32,7 +32,7 @@ def test_uploaded_contract_runs_through_agents_and_task_status(tmp_path, monkeyp
         created = client.post(f"/contracts/{contract_id}/review")
         assert created.status_code == 202
         task_id = created.json()["task_id"]
-        assert store.get_contract_for_task(task_id) == contract_id
+        assert store.views.contracts.get_contract_for_task(task_id) == contract_id
 
         queued = client.get(f"/tasks/{task_id}")
         assert queued.status_code == 200
@@ -45,7 +45,7 @@ def test_uploaded_contract_runs_through_agents_and_task_status(tmp_path, monkeyp
         assert completed.json()["status"] == "succeeded"
         assert completed.json()["report_id"]
         assert [item["status"] for item in completed.json()["agents"]] == ["completed"] * 4
-        assert len(store.list_agent_executions(task_id)) == 4
+        assert len(store.views.contracts.list_agent_executions(task_id)) == 4
 
         # An expired cache write must not regress durable terminal progress.
         set_agent_run_status("default", task_id, agent_name="report_agent", status="running")
@@ -59,7 +59,7 @@ def test_uploaded_contract_runs_through_agents_and_task_status(tmp_path, monkeyp
 def test_legacy_review_job_exposes_agent_progress_from_runtime_cache(inmemory_store):
     store = get_store()
     task_id = f"job-{uuid.uuid4().hex}"
-    store.save_job(ReviewJob(job_id=task_id, status=JobStatus.RUNNING, filename="legacy.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id=task_id, status=JobStatus.RUNNING, filename="legacy.txt"))
     set_agent_run_status("default", task_id, agent_name="document_agent", status="completed", duration_ms=8.0)
     set_agent_run_status("default", task_id, agent_name="clause_agent", status="running")
     with TestClient(app) as client:

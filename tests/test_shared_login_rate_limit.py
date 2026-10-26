@@ -86,7 +86,7 @@ def test_postgres_login_failure_budget_is_shared_across_store_instances():
         with ThreadPoolExecutor(max_workers=8) as executor:
             futures = [
                 executor.submit(
-                    stores[index % len(stores)].login_rate_limit_record_failure,
+                    stores[index % len(stores)].views.auth.login_rate_limit_record_failure,
                     limiter_key,
                     **policy,
                 )
@@ -95,19 +95,19 @@ def test_postgres_login_failure_budget_is_shared_across_store_instances():
             for future in futures:
                 future.result()
 
-        assert stores[1].login_rate_limit_retry_after(
+        assert stores[1].views.auth.login_rate_limit_retry_after(
             limiter_key,
             window_seconds=policy["window_seconds"],
         ) is not None
 
-        stores[0].login_rate_limit_record_success(limiter_key)
-        assert stores[1].login_rate_limit_retry_after(
+        stores[0].views.auth.login_rate_limit_record_success(limiter_key)
+        assert stores[1].views.auth.login_rate_limit_retry_after(
             limiter_key,
             window_seconds=policy["window_seconds"],
         ) is None
     finally:
         for store in stores:
             try:
-                store.login_rate_limit_record_success(limiter_key)
+                store.views.auth.login_rate_limit_record_success(limiter_key)
             finally:
                 store.close()

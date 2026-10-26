@@ -19,7 +19,7 @@ from app.services.exceptions import ConflictError
 class CanaryMixin:
     """Canary deployments, shadow observations and iteration promotion/rollback."""
 
-    def create_canary_deployment(self, deployment: dict[str, Any]) -> dict[str, Any]:
+    def _create_canary_deployment(self, deployment: dict[str, Any]) -> dict[str, Any]:
         payload = dict(deployment)
         try:
             with self._connect() as conn:
@@ -30,7 +30,7 @@ class CanaryMixin:
                 raise ConflictError("该迭代已有活动 Canary") from exc
             raise
 
-    def create_canary_deployment_with_event_and_audit(
+    def _create_canary_deployment_with_event_and_audit(
         self,
         deployment: dict[str, Any],
         event_type: str,
@@ -94,7 +94,7 @@ class CanaryMixin:
         )
         return _maybe_json(cur.fetchone()[0])
 
-    def get_canary_deployment(self, deployment_id: str) -> dict[str, Any] | None:
+    def _get_canary_deployment(self, deployment_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -104,7 +104,7 @@ class CanaryMixin:
                 row = cur.fetchone()
         return _maybe_json(row[0]) if row else None
 
-    def list_canary_deployments(self, limit: int = 50) -> list[dict[str, Any]]:
+    def _list_canary_deployments(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -114,7 +114,7 @@ class CanaryMixin:
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
 
-    def list_active_canary_deployments(self) -> list[dict[str, Any]]:
+    def _list_active_canary_deployments(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -127,7 +127,7 @@ class CanaryMixin:
                 rows = cur.fetchall()
         return [_maybe_json(row[0]) for row in rows]
 
-    def list_shadow_observations(
+    def _list_shadow_observations(
         self,
         deployment_id: str,
         limit: int = 100,
@@ -169,7 +169,7 @@ class CanaryMixin:
             for row in rows
         ]
 
-    def record_shadow_observation(
+    def _record_shadow_observation(
         self,
         deployment_id: str,
         observation: dict[str, Any],
@@ -311,7 +311,7 @@ class CanaryMixin:
                     "observation": payload,
                 }
 
-    def get_iteration_canary_gate(self, iteration_id: str) -> dict[str, Any]:
+    def _get_iteration_canary_gate(self, iteration_id: str) -> dict[str, Any]:
         with self._connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -327,7 +327,7 @@ class CanaryMixin:
             "statuses": statuses,
         }
 
-    def promote_iteration_and_candidate(
+    def _promote_iteration_and_candidate(
         self,
         iteration_id: str,
         *,
@@ -591,7 +591,7 @@ class CanaryMixin:
         except _RuleStateConflict:
             return None
 
-    def rollback_iteration_run(
+    def _rollback_iteration_run(
         self,
         iteration_id: str,
         *,
