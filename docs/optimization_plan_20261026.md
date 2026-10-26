@@ -1,0 +1,218 @@
+# 项目结构与优化计划
+
+生成时间：2026-10-26  
+审查方式：静态结构盘点 + 仓库状态检查 + 运行时/CI 配置核对（未运行全量测试，仅做可行性验证）
+
+---
+
+## 0. 一页结论
+
+**这个仓库的工程质量明显高于它的"可维护性"。**
+
+- 能力层很扎实：14 个 router / 66 个端点、14 个 service、21 个迁移、PostgreSQL RLS + 追加式审计链 + 多租户、LangGraph 编排、1139 个测试函数、7 个 CI job、哈希锁定依赖。安全与可靠性设计是可用的。
+- 但仓库作为一个"可交付的工作区"已经失控：README 描述的是另一个不存在的项目，116 个文件未提交（含 66 篇文档、20 个脚本），根目录堆了 303 MB 一次性实验目录，本地 `.venv` 装不上依赖，持久层是一个 139 KB / 131 方法的上帝对象。
+- 因此**当前最大的风险不是功能缺失，而是"没人能接手"**：换一个人（或换一台机器）无法从仓库判断哪个是正式产品、怎么跑起来、哪些代码是实验。
+
+优化主线一句话：**先用 1 天把仓库收敛成"一个产品、一条启动路径、一份文档入口"，再用 1 周拆掉持久层和实验包这两个结构性债务，最后才是发布与观测。**
+
+---
+
+## 1. 现状盘点
+
+### 1.1 真实结构
+
+```
+E:\Agent
+├─ app/                 FastAPI 服务（26,730 行 / 141 文件）
+│  ├─ routers/          14 个路由模块，66 个端点
+│  ├─ services/         14 个业务服务（reports / rules / iterations / real_samples / review_jobs ...）
+│  ├─ repositories/     3 个模块，仅覆盖评估与 payload 清理
+│  ├─ graph/ agents/ llm/ rag/ tools/ cache/ middleware/
+│  ├─ verification/     40 模块 / 7,569 行 —— 独立实验子系统（占 app 代码 28%）
+│  └─ 根级 app/*.py     26 个模块，含 postgres_store.py(139 KB)、storage.py(42 KB)、rule_engine.py(39 KB)
+├─ frontend/            Vue 3 + Vite（src 11,658 行 / 67 文件，含 vitest + playwright）
+├─ tests/               139 文件 / 27,438 行 / 1,139 个 test 函数
+├─ eval/                评估套件（29 文件 / 6,358 行）
+├─ migrations/          21 个 Alembic 迁移
+├─ scripts/             32 个运维/实验脚本（其中 20 个未提交）
+├─ docs/                107 篇文档（52 篇一次性实验日志 + 34 篇 spec）
+├─ 根目录               data 472 MB、artifacts 544 MB、backups 26 MB、临时实验目录 303 MB
+└─ .git                 636 个跟踪文件，48 MB
+```
+
+运行时：`docker compose` 编排 10 个服务（backend / worker / frontend / postgres / redis / milvus×3 / migrate / volume-init），当前 `agent-local-rc-*` 栈在跑，后端 18080 → 宿主 18082。
+
+### 1.2 关键度量
+
+| 指标 | 数值 | 判断 |
+|---|---|---|
+| 后端核心代码 | 19,161 行 | 规模合理 |
+| 实验子系统 `app/verification` | 7,569 行（28%） | 侵入产品包 |
+| 测试代码 | 27,438 行 / 1,139 个 test | 覆盖意愿强，但体量与 CI 时长未知 |
+| 最大单文件 | `app/postgres_store.py` 139 KB / 131 方法 | 结构性债务 |
+| 提交状态 | 8 改 + 116 未跟踪 | 单点丢失风险 |
+| 文档 | 107 篇，无索引 | 知识资产不可检索 |
+| 本地可测性 | `.venv` 缺 fastapi，pytest 无法启动 | 仅 Docker 路径可用 |
+| 非代码占盘 | 约 1.35 GB（data+artifacts+scratch） | 工作区污染 |
+
+---
+
+## 2. 按影响排序的问题
+
+### P0-1 产品叙事二义性（最严重）
+
+- `README.md` 现在写的是「WorkDesk：企业工单处理 Agent」，要求 `cd workdesk && ./start.ps1`、打开 `127.0.0.1:8765`。
+- **`workdesk/` 目录不存在**，且 `git log --all -- workdesk` 为空——该项目从未进过版本库。
+- 同时 `.github/workflows/workdesk.yml` 还在为一个不存在的 `workdesk/**` 路径跑 CI。
+- 而 `VERSION`=0.2.0、`CHANGELOG.md`、`app/api.py` 的 title、`frontend/package.json` 全部仍是「合同智能审查 Agent」。
+- 旧的 470 行正式 README 被这次未提交的改动整个删掉了（`git diff --stat README.md`：−457 行）。
+
+后果：任何外部读者（招聘方、接手同事、评审）打开仓库看到的第一屏就是错的，且正式产品的使用说明已经丢失。
+
+### P0-2 大量工作只存在于本地
+
+116 个未跟踪文件 + 8 个已修改文件，其中 66 篇 `docs/`（包括 34 篇 `spec_*` 设计文档、评估/验证实验记录）、20 个 `scripts/`、`app/verification/` 整个目录、`tests/verification/`、`eval/` 改动。当前分支是 `codex/local-release-candidate-20261001`，与 `main` 的关系不明。
+
+后果：磁盘故障、误清理或切分支就会永久丢失；同时"哪些是已评审、哪些是草稿"无法区分。
+
+### P0-3 根目录被实验产物污染
+
+根目录有 20+ 个一次性目录（`od21-*`、`nc21*`、`w21*`、`rc-*`、`rp-wire21`、`repopilot-*`、`outputs`、`pytest-review-temp`），共 303 MB，里面是成百上千个 `test_xxx_0/1/2/3` 临时用例目录。它们：
+
+- **未被 `.gitignore` 覆盖**，因此 `git status` 永远有噪音；
+- 命名无规则，无法判断哪些是验收证据、哪些是垃圾；
+- 和 `data/`(472 MB)、`artifacts/`(544 MB) 一起把工作区推到 1.35 GB。
+
+后果：新人第一眼看到的是 40 个同级目录，分辨不出项目边界；日常 `git status` 失去信号价值。
+
+### P1-4 持久层上帝对象 + 三套并行实现
+
+- `app/postgres_store.py`：139 KB、131 个方法，一个类同时承担任务、报告、规则、租户、审计、评估、幂等清理。
+- `app/storage.py`：另有 `InMemoryStore` + `JsonReportStore` 两套本地实现，共 42 KB。
+- `app/routers/postgres_evaluation.py`：19 KB，路由层直接持有 SQL。
+- `app/repositories/` 只有 3 个模块，实际没有承担仓储职责。
+
+后果：任何持久化改动都要在 3,000 行的类里定位；三套实现行为不一致时没有契约测试兜底；`repositories/` 这个分层是名义上的。
+
+### P1-5 实验子系统混入产品包
+
+`app/verification/` 有 40 个模块 / 7,569 行，覆盖 adjudication、cross-model、streaming、controller comparison、citation 变体等一次性研究。它确实与生产路由解耦（生产代码没有 import 它），CI 也单独跑 `tests/verification`，这点做得对；但它：
+
+- 位于 `app/` 包内，`Dockerfile` 的 `COPY app ./app` 会把它打进生产镜像；
+- 让 `app/` 的模块边界和代码度量失真（28% 的 app 代码其实不是 app）；
+- 与 `docs/` 里 52 篇实验日志、`scripts/` 里 10+ 个 probe/pilot 脚本构成同一批"研究资产"，却散落三处。
+
+### P1-6 本地开发不可复现
+
+- 根 `.venv` 是残缺的（`import fastapi` 失败，pytest 直接崩），但 `.gitignore` 里它是"正常"目录，暗示可用。
+- 唯一可用路径是 `docker compose up`，而 README 现在讲的是另一套不存在的启动方式。
+- 1,139 个测试函数没有本机能跑的入口，也没有覆盖率基线，无法回答"我这次改动破坏了什么"。
+
+### P2-7 文档膨胀且无入口
+
+107 篇文档里 52 篇是一次性实验记录（`verification_p*`、`*_pilot`、`*_smoke`、`streaming_*`），34 篇是 spec，只有不到 20 篇是长期有效的架构/运维/验收文档。没有 `docs/README.md` 索引，没有"哪些已过期"的标记。
+
+### P2-8 前端两个巨型文件
+
+`styles.css` 65.7 KB 单文件、`RulesModelPage.vue` 56.1 KB 单组件。其余组件都在 5–18 KB 的正常区间，说明问题集中在两处，改造收益明确。
+
+### 已确认的好消息（不要在优化中破坏）
+
+- 无密钥泄漏：`git grep` 未发现私钥/`sk-` 密钥；`.env` 从未进入版本库（仅本地，已被忽略）。
+- 依赖供应链做得很认真：`--require-hashes` + 锁文件 + `pip check` + SBOM + `npm audit`。
+- 安全边界（PDF 子进程、DOCX 资源限制、LLM 输出上限、RLS、审计链）有对应 spec 和回归测试。
+- 生产入口未 import 实验代码，分层方向正确。
+
+---
+
+## 3. 优化方向
+
+按"投入产出比"排序，五个方向对应下面的阶段：
+
+| 方向 | 目标 | 对应问题 | 优先级 |
+|---|---|---|---|
+| A. 仓库收敛与发布工程 | 一个产品、一条启动路径、干净的工作区 | P0-1/2/3 | P0 |
+| B. 架构收敛 | 拆掉上帝对象，让 `app/` 只装产品代码 | P1-4/5 | P1 |
+| C. 质量可复现 | 本机一条命令跑测试，有覆盖率基线 | P1-6 | P1 |
+| D. 文档资产化 | 一份入口 + 归档实验日志 | P2-7 | P2 |
+| E. 前端与可观测性 | 拆巨文件，补运维盲区 | P2-8 | P2 |
+
+---
+
+## 4. 分阶段计划
+
+### Phase 0 — 止血（0.5–1 天，先做，影响最大）
+
+| # | 任务 | 具体动作 | 验收 |
+|---|---|---|---|
+| 0.1 | **拍板产品叙事** | 二选一并写进 README：① 以现有合同审查 Agent 为唯一产品，删掉 WorkDesk 叙事；② 恢复 `workdesk/` 作为新项目（需从备份恢复）。默认建议 ① | README 里不再出现不存在的路径；`workdesk.yml` 删除或随项目恢复 |
+| 0.2 | 恢复正式 README | 用 `git show HEAD:README.md` 取回 470 行原版，只做"当前状态/快速开始"两处更新 | 新机器按 README 能起服务 |
+| 0.3 | 提交本地工作 | 按主题分 3 个 commit：`docs:`（66 篇文档+索引）、`scripts:`（20 个脚本）、`test/eval:`（3 个测试 + eval 改动 + app/verification） | `git status` 无 `??` |
+| 0.4 | 清理临时目录 | 先压缩归档 `od21-* nc21* w21* rc-* rp-wire21 repopilot-* outputs pytest-review-temp` 到 `backups/scratch-20261026.7z`，确认后再删 | 根目录只剩标准目录；腾出约 300 MB |
+| 0.5 | 补 `.gitignore` | 增加 `/od21*`、`/nc21*`、`/w21*`、`/rc-*`、`/rp-*`、`/repopilot-*`、`/outputs/`、`/pytest-review-temp/`、`/.venv*` | `git status` 在跑完测试后仍然干净 |
+| 0.6 | 处理残缺 `.venv` | 删除或改名，README 明确"本地开发用 Docker，或运行 `scripts/bootstrap_dev.ps1`" | 不再误导 |
+
+产出：一个 5 条命令能从零跑起来的仓库。
+
+### Phase 1 — 结构收敛（3–5 天）
+
+| # | 任务 | 具体动作 | 验收 |
+|---|---|---|---|
+| 1.1 | 持久层按聚合拆分 | 在现有 `app/repositories/` 下建 `jobs.py / reports.py / rules.py / tenants.py / audit.py / evaluation.py / payload_cleanup.py`，把 `PostgresStore` 的 131 个方法按归属迁出；`PostgresStore` 保留为薄 facade 转发，先不改调用方 | 单文件 ≤ 800 行；`PostgresStore` ≤ 120 行 |
+| 1.2 | 定义 StorePort 并加契约测试 | `Protocol` 声明仓储接口；同一套契约测试对 Postgres / InMemory / Json 三个实现参数化运行 | 3 个实现同一份契约测试全绿 |
+| 1.3 | 实验子系统出产品包 | `app/verification/` → 顶层 `verification/`（或 `experiments/verification/`），更新 import、CI 的 ruff/pytest 路径；`Dockerfile` 只 `COPY app`（其余不变） | `docker build` 镜像内无 verification；CI 的 `verification-core` job 仍全绿 |
+| 1.4 | 路由层去 SQL | `routers/postgres_evaluation.py` 的 SQL 下沉到 `repositories/evaluation.py` | router 文件 ≤ 6 KB |
+
+风险控制：1.1 只做"搬迁 + 转发"，不改逻辑；每迁一个聚合跑一次相关测试子集。
+
+### Phase 2 — 质量可复现（5–8 天）
+
+| # | 任务 | 具体动作 | 验收 |
+|---|---|---|---|
+| 2.1 | 本机测试入口 | `docker compose --profile test run --rm test`，或 `scripts/bootstrap_dev.ps1` 建 venv + 装 `requirements-dev.lock.txt` | 一条命令跑完 1,139 个测试 |
+| 2.2 | 覆盖率基线 | 引入 `pytest-cov`，先只报告不设卡；记录各层当前覆盖率 | 产出基线报告并写入 docs |
+| 2.3 | 分层测试门禁 | CI 拆 `fast`（单元，无 PG，<5 min）与 `slow`（PG 集成 + e2e），PR 默认跑 fast | CI 时长目标 <15 min |
+| 2.4 | 清理测试噪声 | 把 `test_platform_upgrade.py`(56 KB)、`test_job_persistence.py`(32 KB) 等超大测试按场景拆分 | 单测试文件 ≤ 15 KB |
+
+### Phase 3 — 发布与观测（2–3 周，可与 Phase 2 并行）
+
+| # | 任务 | 具体动作 | 验收 |
+|---|---|---|---|
+| 3.1 | 0.2.0 发布决策 | 私有 holdout 门禁要么补齐，要么明确降级为 `0.2.0-beta` 并写清"未经真实样本校准" | 发布说明与门禁状态一致 |
+| 3.2 | 把 v0.2.0 变更落成 release notes | 从 34 篇 spec 里提炼 8–10 条用户可见变化 | CHANGELOG 可对外 |
+| 3.3 | 运维盲区 | 补 DB 连接池等待指标、worker 租约过期告警、审计链校验失败告警；演练 `backup_postgres.ps1`/`restore_postgres_drill.ps1` | 指标可在 `/metrics` 看到；演练留记录 |
+| 3.4 | 文档归档 | 建 `docs/README.md` 索引（架构/接口/部署/运维/评估/安全/roadmap 七类）；52 篇实验日志移到 `docs/archive/2026/` 并在文件名保留日期 | docs 根目录 ≤ 25 篇 |
+| 3.5 | 前端拆巨文件 | `styles.css` → `tokens.css` + `base.css` + 组件 scoped；`RulesModelPage.vue`(56 KB) 拆成 3–4 个子组件 | 单文件 ≤ 20 KB；`npm run build` 通过 |
+
+---
+
+## 5. 验收 KPI
+
+| 指标 | 现状 | 目标 |
+|---|---|---|
+| `git status` 未跟踪文件 | 116 | 0 |
+| 根目录同级目录数 | 40+ | ≤ 15 |
+| 非代码占盘 | ≈1.35 GB | ≤ 1.0 GB（可归档） |
+| 最大 Python 文件 | 139 KB | ≤ 25 KB |
+| 最大前端文件 | 65.7 KB | ≤ 20 KB |
+| 本机跑全量测试 | 不可行 | 一条命令 |
+| docs 根目录文档 | 107 | ≤ 25（其余归档） |
+| README 准确性 | 指向不存在的项目 | 与产品一致 |
+| CI 最长 job | 未知 | <15 min（fast 门禁） |
+
+---
+
+## 6. 风险与取舍
+
+1. **拆持久层的回归风险最高**。缓解：只搬迁不改逻辑、facade 过渡、契约测试先行；不要在同一周内同时改 schema 和拆类。
+2. **删除 303 MB 临时目录可能删掉"验收证据"**。缓解：先 7z 归档进 `backups/`（已 gitignore），观察两周再物理删除。
+3. **恢复旧 README 会丢掉 WorkDesk 的岗位叙事**。如果 WorkDesk 是刻意面向求职的作品集项目，那是"产品决策"而不是"文档 bug"——需要拍板，而不是技术清理能解决。
+4. **不建议现在做**：替换任务队列（Celery/Temporal）、引入新框架、重写前端。当前瓶颈是结构清晰度，不是吞吐。
+
+---
+
+## 7. 建议的下一步
+
+先做 Phase 0 的 0.1 + 0.2 + 0.4：**拍板产品、修好 README、清掉 303 MB 噪音**。这三件事合计半天，能让仓库从"看不懂"变成"能看懂"。
+
+在 0.1 拍板之前，Phase 1 及之后的优先级都不稳定，因为"要不要保留 WorkDesk 这条线"会决定 `app/` 与 `workdesk/` 谁是主体。

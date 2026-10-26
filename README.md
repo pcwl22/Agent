@@ -464,6 +464,7 @@ runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据�
 - 企业发布加固补充：`docs/spec_enterprise_hardening_followup.md`
 - 修改后合同导出：`docs/spec_modified_contract_export.md`
 - 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
+- 项目结构与优化计划：`docs/optimization_plan_20261026.md`
 
 ## License
 
