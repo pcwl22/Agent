@@ -50,24 +50,31 @@ _CN_CHARS = set(_CN_DIGITS) | set(_CN_UNITS) | set(_CN_BIG) | {"点"}
 
 
 def parse_cn_number(s: str) -> Optional[float]:
-    """把中文数字串解析为数值。支持 十/百/千/万/亿 与 X点Y 小数。"""
+    """中文数值解析。支持单位式、逐位数字(一二〇)与 X点Y 小数。"""
     s = s.strip()
     if not s:
         return None
+
+    # Digit-by-digit spellings (一二〇、二〇二六) have no multiplier units.
+    # The unit algorithm below would otherwise keep only their final digit.
+    if all(ch in _CN_DIGITS for ch in s):
+        return float("".join(str(_CN_DIGITS[ch]) for ch in s))
 
     if "点" in s:  # 小数:整数部分.小数部分(逐位)
         left, right = s.split("点", 1)
         base = parse_cn_number(left) if left.strip() else 0.0
         if base is None:
             return None
-        frac, scale = 0.0, 0.1
+        # Accumulate digits as integers; repeated floating-point additions can
+        # turn 零点零五 into 0.05000000000000001 and falsely exceed a 0.05 gate.
+        frac, scale = 0, 1
         for ch in right:
             if ch in _CN_DIGITS:
-                frac += _CN_DIGITS[ch] * scale
-                scale *= 0.1
+                frac = frac * 10 + _CN_DIGITS[ch]
+                scale *= 10
             else:
                 break
-        return base + frac
+        return base + frac / scale
 
     total = 0          # 已结算的"万/亿"大节
     section = 0        # 当前万以内的累加
@@ -184,22 +191,27 @@ def parse_number(text: str) -> Optional[float]:
 
 
 # 负向后顾排除日期形态:「6月30日」的 30 是日号不是天数(前邻是「月」);
-# 同时排除数字/中文数字前邻,防止匹配从数值中段开始(如「31日」回退成「1日」)。
+# 同时排除数字/小数点前邻,防止从数值中段开始(如「90.5日」回退成「5日」)。
 _DAYS_RE = re.compile(
-    r"(?<![月0-9零〇一二两三四五六七八九十百])"
-    r"([0-9零〇一二两三四五六七八九十百]+)\s*(?:个工作日|天|日)"
+    r"(?<![月0-9零〇一二两三四五六七八九十百千点.])"
+    r"([0-9]+(?:\.[0-9]+)?|[零〇一二两三四五六七八九十百千]+(?:点[零〇一二两三四五六七八九]+)?)"
+    r"\s*(?:(?:个)?(?:工作|自然)日|天|日)"
 )
 
 
 def parse_duration_days(text: str) -> Optional[float]:
-    """取**直接挂在"天/日/个工作日"上的数值**,忽略年份/月份/日期等无关数字。
+    """取直接挂在天/日、工作日、自然日上的整数或小数,忽略日期。
+
+    返回条款写明的天数,不把工作日换算为自然日。
 
     为什么不用 parse_number:付款条款常含日期(如「2027年6月30日」),
     parse_number 会取到最靠前的 2027(年份)误判为 2027 天;这里锚定到日单位,
     并排除「X月N日」的日期形态,只认真正的期限天数。取不到时返回 None,
     由调用方走「降级 + 人工确认」路径,而不是拿日号当天数误判阈值。
     """
-    m = _DAYS_RE.search(text)
-    if m:
+    for m in _DAYS_RE.finditer(text):
+        # OCR/formatting can insert whitespace in a date, e.g. 10月 2日.
+        if re.search(r"月\s*$", text[:m.start()]):
+            continue
         return _parse_any_number(m.group(1))
     return None

@@ -22,7 +22,7 @@ import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import yaml
 
@@ -81,7 +81,9 @@ def _near_patterns(near: dict, rule_id: str = "") -> list[str]:
     if len(terms) > _NEAR_MAX_TERMS:
         raise ValueError(f"规则 {rule_id} 的 near.terms 最多支持 {_NEAR_MAX_TERMS} 个词项")
     window = max(0, int(near.get("window", 24)))
-    gap = _IN_SENTENCE_DOT + "{0," + str(window) + "}"
+    # Prefer the nearest terms: greedy gaps can swallow a second obligation,
+    # leaving the numeric extractor attached to the first (safe) percentage.
+    gap = _IN_SENTENCE_DOT + "{0," + str(window) + "}?"
     orders = (
         itertools.permutations(terms) if near.get("unordered") else [tuple(terms)]
     )
@@ -574,68 +576,98 @@ class RuleEngine:
         value_kind = rule.get("value_kind")
 
         for clause, norm in zip(clauses, norm_texts):
-            matched = self._match_clause(rule, clause.text, norm)
-            if matched is None:
-                continue
-            # matched = (原文命中片段, 规范化命中片段)。数值判断用规范化片段,
-            # 展示/引用用原文片段,保证报告忠实于合同原文。
-            orig_text, norm_text = matched
-            impacted_side = _party_impact_side(f"{norm_text}。{norm}", role)
-            if not _role_allows_pattern_hit(rule, role, impacted_side):
-                continue
-
-            risk_level = RiskLevel(rule.get("risk_level", "medium"))
-            metadata: dict[str, Any] = {
-                "review_role": role.role_code,
-                "role_label": role.label,
-                "impacted_side": impacted_side,
-                "role_adjusted": role.perspective != ReviewPerspective.NEUTRAL,
-            }
-
-            # 若配置了数值阈值,做进一步判断(如付款周期 > 60 天才算风险)
-            if threshold is not None:
-                value = self._extract_value(rule, capture, value_kind, norm_text)
-                if value is None:
-                    # 命中模式但取不到数值 -> 保守起见仍报,但降一级并标记待人工确认
-                    risk_level = _downgrade_risk(risk_level)
-                    metadata["threshold_undetermined"] = True
-                    detail = (
-                        f"命中风险表述,但未能自动提取数值做阈值判断,建议人工确认。"
-                        f"命中内容:{_snippet(orig_text)}"
-                    )
-                elif not _threshold_hit(value, threshold, compare):
-                    continue  # 未超阈值,不算风险
-                else:
-                    risk_level = _banded_risk(rule, value, risk_level)
-                    metadata["threshold_value"] = value
-                    unit = rule.get("unit_label", "")
-                    detail = (
-                        f"检测到数值 {_fmt_num(value)}{unit},{_compare_desc(compare)}"
-                        f"阈值 {_fmt_num(threshold)}{unit},存在风险。"
-                        f"命中内容:{_snippet(orig_text)}"
-                    )
-            else:
-                detail = f"命中风险表述:{_snippet(orig_text)}"
-
-            out.append(
-                Finding(
-                    id=seq.next(),
-                    finding_type=FindingType(rule.get("finding_type", "risky_clause")),
-                    risk_level=risk_level,
-                    title=rule.get("name", "风险条款"),
-                    detail=detail,
-                    suggestion=rule.get("suggestion", ""),
-                    clause_id=clause.id,
-                    evidence=Evidence(
-                        source_type=SourceType.RULE,
-                        rule_id=rule.get("id"),
-                        reference=rule.get("reference"),
-                        quote=_snippet(orig_text, limit=120),
-                    ),
-                    metadata=metadata,
+            strongest: Finding | None = None
+            strongest_priority: tuple[int, bool, float, int] | None = None
+            for start, end in self._iter_clause_matches(rule, norm):
+                if threshold is None and strongest is not None and start >= strongest.metadata["match_start"]:
+                    continue
+                finding = self._evaluate_pattern_match(
+                    rule, clause, norm, start, end, role,
+                    threshold=threshold, compare=compare, capture=capture,
+                    value_kind=value_kind,
                 )
-            )
+                if finding is None:
+                    continue
+                value = finding.metadata.get("threshold_value")
+                priority = (
+                    finding.risk_level.weight,
+                    not finding.metadata.get("threshold_undetermined", False),
+                    abs(value - threshold) if value is not None and threshold is not None else 0.0,
+                    -start,
+                )
+                if strongest_priority is None or priority > strongest_priority:
+                    strongest, strongest_priority = finding, priority
+            # Multiple occurrences or alternate regexes must not inflate the score.
+            if strongest is not None:
+                strongest.id = seq.next()
+                out.append(strongest)
         return out
+
+    def _evaluate_pattern_match(
+        self, rule: dict, clause: Clause, norm: str, start: int, end: int,
+        role: ReviewRoleProfile, *, threshold: float | None,
+        compare: str | None, capture: Optional[re.Pattern], value_kind: str | None,
+    ) -> Finding | None:
+        # 数值判断使用规范化片段，证据和偏移使用原始条款。
+        orig_text, norm_text = clause.text[start:end], norm[start:end]
+        impacted_side = None
+        if role.perspective != ReviewPerspective.NEUTRAL:
+            left, right = _sentence_span(norm, start, end)
+            impacted_side = _party_impact_side(norm[left:right], role)
+        if not _role_allows_pattern_hit(rule, role, impacted_side):
+            return None
+
+        risk_level = RiskLevel(rule.get("risk_level", "medium"))
+        metadata: dict[str, Any] = {
+            "review_role": role.role_code,
+            "role_label": role.label,
+            "impacted_side": impacted_side,
+            "role_adjusted": role.perspective != ReviewPerspective.NEUTRAL,
+            "match_start": start,
+            "match_end": end,
+        }
+
+        # 若配置了数值阈值,做进一步判断(如付款周期 > 60 天才算风险)
+        if threshold is not None:
+            value = self._extract_value(rule, capture, value_kind, norm_text)
+            if value is None:
+                # 命中模式但取不到数值 -> 保守起见仍报,但降一级并标记待人工确认
+                risk_level = _downgrade_risk(risk_level)
+                metadata["threshold_undetermined"] = True
+                detail = (
+                    f"命中风险表述,但未能自动提取数值做阈值判断,建议人工确认。"
+                    f"命中内容:{_snippet(orig_text)}"
+                )
+            elif not _threshold_hit(value, threshold, compare):
+                return None  # 未超阈值,继续检查本条款内的其他命中
+            else:
+                risk_level = _banded_risk(rule, value, risk_level)
+                metadata["threshold_value"] = value
+                unit = rule.get("unit_label", "")
+                detail = (
+                    f"检测到数值 {_fmt_num(value)}{unit},{_compare_desc(compare)}"
+                    f"阈值 {_fmt_num(threshold)}{unit},存在风险。"
+                    f"命中内容:{_snippet(orig_text)}"
+                )
+        else:
+            detail = f"命中风险表述:{_snippet(orig_text)}"
+
+        return Finding(
+            id="",  # Assign an ID only to the selected clause/rule finding.
+            finding_type=FindingType(rule.get("finding_type", "risky_clause")),
+            risk_level=risk_level,
+            title=rule.get("name", "风险条款"),
+            detail=detail,
+            suggestion=rule.get("suggestion", ""),
+            clause_id=clause.id,
+            evidence=Evidence(
+                source_type=SourceType.RULE,
+                rule_id=rule.get("id"),
+                reference=rule.get("reference"),
+                quote=_snippet(orig_text, limit=120),
+            ),
+            metadata=metadata,
+        )
 
     def snapshot(self) -> dict:
         """Return a serializable snapshot suitable for shared persistence."""
@@ -702,27 +734,58 @@ class RuleEngine:
             规则声明 none_of_scope: sentence 时,只在 any_of 命中所在句子内判断
             排除——用于同一条款里"交付期限"与"付款账期"并存的场景,排除交付句
             不应连带否决付款句的命中。
+            none_of_scope: match 时,只排除命中片段内的反例,用于同句并列义务。
         """
-        if norm is None:
-            norm = normalize_for_match(text)
+        norm = normalize_for_match(text) if norm is None else norm
+        match = next(RuleEngine._iter_clause_matches(rule, norm), None)
+        if match is None:
+            return None
+        start, end = match
+        return text[start:end], norm[start:end]
 
+    @staticmethod
+    def _iter_clause_matches(rule: dict, norm: str) -> Iterator[tuple[int, int]]:
+        """Yield distinct spans after clause/sentence/match exclusions.
+
+        Threshold rules search overlapping starts so that a safe or excluded
+        match cannot consume a later risk. Fixed-severity rules keep finditer.
+        """
         antis = rule.get("_none_of", [])
         sentence_scope = rule.get("none_of_scope") == "sentence"
-        if antis and not sentence_scope:
+        match_scope = rule.get("none_of_scope") == "match"
+        if antis and not (sentence_scope or match_scope):
             for anti in antis:
                 if anti.search(norm):
-                    return None
+                    return
+
+        seen: set[tuple[int, int]] = set()
+
+        def candidates(pat: re.Pattern) -> Iterator[re.Match]:
+            if rule.get("threshold") is None:
+                yield from pat.finditer(norm)
+                return
+            pos = 0
+            while (m := pat.search(norm, pos)) is not None:
+                yield m
+                # Advance even on empty patterns and at the end of the clause.
+                pos = m.start() + 1
+                if pos > len(norm):
+                    return
 
         for pat in rule.get("_compiled", []):
-            for m in pat.finditer(norm):
+            for m in candidates(pat):
+                s, e = m.start(), m.end()
+                if s == e or (s, e) in seen:
+                    continue
+                seen.add((s, e))
                 if antis and sentence_scope:
-                    left, right = _sentence_span(norm, m.start(), m.end())
+                    left, right = _sentence_span(norm, s, e)
                     segment = norm[left:right]
                     if any(anti.search(segment) for anti in antis):
                         continue
-                s, e = m.start(), m.end()
-                return text[s:e], m.group(0)
-        return None
+                if antis and match_scope and any(anti.search(norm[s:e]) for anti in antis):
+                    continue
+                yield s, e
 
     @staticmethod
     def _extract_value(
