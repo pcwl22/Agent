@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.verification.durable_runner import atomic_json
+from verification.durable_runner import atomic_json
 
 # The probe script is kept in the gitignored work/ scratch directory, so a clean
 # checkout cannot import it. Skip instead of failing collection.

@@ -11,9 +11,9 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
-from app.verification.baseline import digest
-from app.verification.durable_runner import atomic_json
-from app.verification.request_journal import fingerprint, writer_lock
+from verification.baseline import digest
+from verification.durable_runner import atomic_json
+from verification.request_journal import fingerprint, writer_lock
 
 
 def read(path):

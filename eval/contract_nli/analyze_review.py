@@ -6,8 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification.baseline import digest, read_inputs
-from app.verification.models import GoldLabel, VerificationDecision
+from verification.baseline import digest, read_inputs
+from verification.models import GoldLabel, VerificationDecision
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.retrieval_audit import (
@@ -97,7 +97,7 @@ def analyze_reviews(dataset: Path, experiment: Path, output: Path):
         ):
             raise ValueError("execution differs from frozen protocol")
         for name, expected in protocol["inference_sources"].items():
-            if digest(run / "code/app/verification" / name) != expected:
+            if digest(run / "code/verification" / name) != expected:
                 raise ValueError("inference snapshot differs from protocol")
         tasks = read_inputs(run / "inputs.jsonl")
         if [t.case_id for t in tasks] != protocol["case_ids"]:

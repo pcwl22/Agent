@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.verification.provider import ProviderConfig
+from verification.provider import ProviderConfig
 
 # The probe module is kept in the gitignored work/ scratch directory, so a clean
 # checkout cannot import it. Skip instead of failing collection.

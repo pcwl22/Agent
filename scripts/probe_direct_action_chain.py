@@ -9,22 +9,22 @@ from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from app.verification import bound_adjudication as bound
-from app.verification import completion_guidance as guided
-from app.verification import controller_coverage as covered
-from app.verification import coordinate_citations as coordinates
-from app.verification import staged_actions as staged
-from app.verification.agent import AgentConfig
-from app.verification.baseline import RunConfig, digest
-from app.verification.controller_comparison import ServiceBudget
-from app.verification.durable_runner import atomic_json
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.native_actions import NativeActionProvider
-from app.verification.provider import (
+from verification import bound_adjudication as bound
+from verification import completion_guidance as guided
+from verification import controller_coverage as covered
+from verification import coordinate_citations as coordinates
+from verification import staged_actions as staged
+from verification.agent import AgentConfig
+from verification.baseline import RunConfig, digest
+from verification.controller_comparison import ServiceBudget
+from verification.durable_runner import atomic_json
+from verification.models import EvidenceSpan, VerificationInput
+from verification.native_actions import NativeActionProvider
+from verification.provider import (
     NATIVE_DIAGNOSTICS_VERSION,
     native_rejection_reasons,
 )
-from app.verification.request_journal import (
+from verification.request_journal import (
     JournalProvider,
     RequestJournal,
     fingerprint,
@@ -53,7 +53,7 @@ def read(path):
 
 def sources():
     paths = [
-        *PROJECT.joinpath("app/verification").glob("*.py"),
+        *PROJECT.joinpath("verification").glob("*.py"),
         *PROJECT.joinpath("eval/contract_nli").glob("*.py"),
         Path(__file__),
         PROJECT / "scripts/check_direct_provider.py",

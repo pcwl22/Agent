@@ -8,11 +8,11 @@ import time
 from itertools import pairwise
 from pathlib import Path
 
-from app.verification.baseline import digest, read_inputs
-from app.verification.controller_comparison import circuit_trigger
-from app.verification.durable_runner import atomic_json
-from app.verification.models import VerificationInput
-from app.verification.tools import DocumentTools, ToolLimits
+from verification.baseline import digest, read_inputs
+from verification.controller_comparison import circuit_trigger
+from verification.durable_runner import atomic_json
+from verification.models import VerificationInput
+from verification.tools import DocumentTools, ToolLimits
 from eval.contract_nli.analyze_durable import require
 from eval.contract_nli.retrieval_audit import trace_coverage
 from scripts import probe_direct_action_chain as chain
@@ -370,7 +370,7 @@ def audit(root, output):
         state["elapsed_seconds"] <= plan["max_seconds"] + 60, "batch deadline exceeded"
     )
     # Only now is evaluator-owned gold opened, after all chain audits and stop checks.
-    from app.verification.models import GoldLabel
+    from verification.models import GoldLabel
     from eval.contract_nli.score import read_jsonl
     from eval.contract_nli.scoring import score_predictions
 

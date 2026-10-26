@@ -12,14 +12,14 @@ from test_streaming_diagnostic import opener
 from test_streaming_json import json_prepared
 from test_streaming_provider import client, successful
 
-from app.verification import flat_citations as flat
-from app.verification import single_source as single
-from app.verification import single_stream as original
-from app.verification import single_stream_json as version
-from app.verification import streaming_provider as transport
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig, digest
-from app.verification.provider import Completion, ProviderError
+from verification import flat_citations as flat
+from verification import single_source as single
+from verification import single_stream as original
+from verification import single_stream_json as version
+from verification import streaming_provider as transport
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig, digest
+from verification.provider import Completion, ProviderError
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_streaming_diagnostic as cli
 

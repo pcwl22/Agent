@@ -5,17 +5,17 @@ from functools import partial
 import pytest
 from pydantic import ValidationError
 
-from app.verification.agent import (
+from verification.agent import (
     AgentConfig,
     AgentContinuation,
     execute_agent,
     execution_profile,
 )
-from app.verification.baseline import Budget, RunConfig, run
-from app.verification.provider import Completion, ProviderError
-from app.verification.review import ReviewConfig, execute_review, review_profile
-from app.verification.review_runner import compare_reviews
-from app.verification.tools import ToolLimits
+from verification.baseline import Budget, RunConfig, run
+from verification.provider import Completion, ProviderError
+from verification.review import ReviewConfig, execute_review, review_profile
+from verification.review_runner import compare_reviews
+from verification.tools import ToolLimits
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.retrieval_audit import audit, trace_coverage

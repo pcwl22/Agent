@@ -7,18 +7,18 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig, digest, read_inputs
-from app.verification.controller_comparison import DEFAULT_ORDER, SERVICE_POLICY
-from app.verification.durable_runner import atomic_json, run_durable
-from app.verification.provider import ChatProvider, ProviderConfig, ProviderError
-from app.verification.request_journal import fingerprint, writer_lock
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig, digest, read_inputs
+from verification.controller_comparison import DEFAULT_ORDER, SERVICE_POLICY
+from verification.durable_runner import atomic_json, run_durable
+from verification.provider import ChatProvider, ProviderConfig, ProviderError
+from verification.request_journal import fingerprint, writer_lock
 
 
 def sources():
     return {
         p.as_posix(): digest(p)
-        for folder in (Path("app/verification"), Path("eval/contract_nli"))
+        for folder in (Path("verification"), Path("eval/contract_nli"))
         for p in sorted(folder.glob("*.py"))
     }
 

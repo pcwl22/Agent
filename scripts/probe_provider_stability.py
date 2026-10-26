@@ -12,11 +12,11 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from app.verification.baseline import RunConfig, digest, unique_json
-from app.verification.controller_comparison import SERVICE_POLICY, ServiceBudget
-from app.verification.durable_runner import atomic_json
-from app.verification.provider import ChatProvider, ProviderConfig, ProviderError
-from app.verification.request_journal import (
+from verification.baseline import RunConfig, digest, unique_json
+from verification.controller_comparison import SERVICE_POLICY, ServiceBudget
+from verification.durable_runner import atomic_json
+from verification.provider import ChatProvider, ProviderConfig, ProviderError
+from verification.request_journal import (
     JournalBlocked,
     JournalProvider,
     RequestJournal,
@@ -31,7 +31,7 @@ EXTRA_STOPS = {"CREDENTIAL_ECHO", "CONTEXT_REJECTED", "RESPONSE_TOO_LARGE"}
 
 
 def sources():
-    paths = list(Path("app/verification").glob("*.py")) + [
+    paths = list(Path("verification").glob("*.py")) + [
         Path(__file__),
         Path("scripts/verify_provider_models.py"),
     ]

@@ -3,17 +3,17 @@ import json
 
 import pytest
 
-from app.verification.adjudication import (
+from verification.adjudication import (
     AdjudicationConfig,
     adjudication_profile,
     execute_adjudicated,
 )
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.agent import AgentConfig, execute_agent
-from app.verification.baseline import Budget, RunConfig
-from app.verification.compact_adjudication import Assessment, controller_changes
-from app.verification.models import VerificationDecision
-from app.verification.provider import Completion, ProviderError
+from verification.adjudication_runner import compare_adjudication
+from verification.agent import AgentConfig, execute_agent
+from verification.baseline import Budget, RunConfig
+from verification.compact_adjudication import Assessment, controller_changes
+from verification.models import VerificationDecision
+from verification.provider import Completion, ProviderError
 from eval.contract_nli.analyze_adjudication import analyze_paired, validate_branch
 from eval.contract_nli.prepare import write_split
 

@@ -15,9 +15,9 @@ from test_streaming_diagnostic import opener
 from test_streaming_json import json_prepared
 from test_streaming_provider import successful
 
-from app.verification import single_stream_low as low
-from app.verification import streaming_provider as transport
-from app.verification.request_journal import fingerprint
+from verification import single_stream_low as low
+from verification import streaming_provider as transport
+from verification.request_journal import fingerprint
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_streaming_diagnostic as cli
 

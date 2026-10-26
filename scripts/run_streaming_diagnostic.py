@@ -4,13 +4,13 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification import (
+from verification import (
     numbered_source,
     single_stream,
     single_stream_json,
     single_stream_low,
 )
-from app.verification.provider import ProviderConfig
+from verification.provider import ProviderConfig
 from eval.contract_nli.analyze_durable import require
 from scripts import run_flat_citation_pilot as pilot
 

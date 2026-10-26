@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from app.verification.baseline import (
+from verification.baseline import (
     Budget,
     RunConfig,
     digest,
@@ -19,20 +19,20 @@ from app.verification.baseline import (
     read_inputs,
     unique_json,
 )
-from app.verification.controller_comparison import (
+from verification.controller_comparison import (
     SERVICE_POLICY,
     ServiceBudget,
     circuit_trigger,
 )
-from app.verification.durable_runner import atomic_json
-from app.verification.prompt import messages, prompt_hash
-from app.verification.provider import (
+from verification.durable_runner import atomic_json
+from verification.prompt import messages, prompt_hash
+from verification.provider import (
     ChatProvider,
     Completion,
     ProviderConfig,
     ProviderError,
 )
-from app.verification.request_journal import (
+from verification.request_journal import (
     JournalProvider,
     RequestJournal,
     fingerprint,
@@ -75,7 +75,7 @@ def configured(env_file=Path(".env")):
 
 def sources():
     paths = [
-        *Path("app/verification").glob("*.py"),
+        *Path("verification").glob("*.py"),
         *Path("eval/contract_nli").glob("*.py"),
         Path(__file__).relative_to(Path.cwd()),
         Path("scripts/refresh_provider_catalog.py"),
@@ -695,7 +695,7 @@ def audit(root, output):
             "stop status differs",
         )
         # Gold is evaluator-owned and first opened only after all saved events replay.
-        from app.verification.models import GoldLabel
+        from verification.models import GoldLabel
         from eval.contract_nli.score import read_jsonl
         from eval.contract_nli.scoring import score_predictions
 

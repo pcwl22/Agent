@@ -9,7 +9,7 @@ import pytest
 from test_direct_action_chain import fast_budget, pilot_dataset
 from test_flat_citations import action
 
-from app.verification.provider import Completion, ProviderConfig, ProviderError
+from verification.provider import Completion, ProviderConfig, ProviderError
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_scoped_fulltext_pilot as baseline
 
@@ -230,7 +230,7 @@ def test_actual_chat_transport_sends_plain_json_without_native_options(
             return Response()
 
     monkeypatch.setattr(
-        "app.verification.provider.build_opener", lambda *args: Opener()
+        "verification.provider.build_opener", lambda *args: Opener()
     )
     pilot.execute(root, profile)
     assert len(sent) == 7
@@ -282,7 +282,7 @@ def test_real_decoded_credential_echo_is_sanitized_stopped_and_auditable(
             return Response()
 
     monkeypatch.setattr(
-        "app.verification.provider.build_opener", lambda *args: Opener()
+        "verification.provider.build_opener", lambda *args: Opener()
     )
     state = pilot.execute(root, profile)
     assert state["reason"] == "CREDENTIAL_ECHO" and len(sent) == 1

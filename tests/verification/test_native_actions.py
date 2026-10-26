@@ -5,12 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.verification import bound_adjudication as bound
-from app.verification import provider as transport
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.native_actions import NativeActionProvider
-from app.verification.provider import ProviderConfig, ProviderError
+from verification import bound_adjudication as bound
+from verification import provider as transport
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.native_actions import NativeActionProvider
+from verification.provider import ProviderConfig, ProviderError
 
 CONFIG = ProviderConfig(
     "https://example.invalid/v1/chat/completions", "fake", "private-test"

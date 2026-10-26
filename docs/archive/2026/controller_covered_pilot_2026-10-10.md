@@ -10,7 +10,7 @@
 
 新增controller_source_view从实际返回的原文区间合并覆盖，仅映射已完整返回的span，补全跨分段边界的span身份。视图重复已读来源，不供应标签或语义判断；模型收到完整来源后只能提交decision或review，不能请求新工具。明确允许真实歧义复核，未强迫模型输出标签。正向判断必须经过完整来源覆盖、已读span、逐字引文、重复ID和可选成对位置检查；原始参数完整保留。
 
-核心实现：[controller_coverage.py](../app/verification/controller_coverage.py)。通用Agent只增加默认关闭的准备钩子，阶段Provider只增加默认仍为evidence的初始schema选择，旧协议提示及本地决策门禁不变。
+核心实现：[controller_coverage.py](../../../verification/controller_coverage.py)。通用Agent只增加默认关闭的准备钩子，阶段Provider只增加默认仍为evidence的初始schema选择，旧协议提示及本地决策门禁不变。
 
 原生拒绝增加 `native-rejection-structure/v1` 记录，使用固定原因词和布尔值/数量区分结束标记、混合正文、函数数量、函数对象、函数类型、函数身份、参数类型。诊断不保存正文、函数名或arguments；凭据回显在诊断前拒绝。本批没有发生NATIVE_ACTION_REJECTED，功能由离线恶意/异常结构测试验证，不能声称已经定位旧批的完整拒绝响应。
 

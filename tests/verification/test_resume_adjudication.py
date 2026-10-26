@@ -3,11 +3,11 @@ import shutil
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.baseline import RunConfig, digest
-from app.verification.provider import Completion, ProviderError
-from app.verification.resume_comparison import read_json, read_lines, write_json
+from verification.adjudication import AdjudicationConfig
+from verification.adjudication_runner import compare_adjudication
+from verification.baseline import RunConfig, digest
+from verification.provider import Completion, ProviderError
+from verification.resume_comparison import read_json, read_lines, write_json
 from eval.contract_nli.analyze_adjudication import analyze_paired
 from eval.contract_nli.prepare import write_split
 from scripts.resume_adjudication import resume_initial
@@ -152,7 +152,7 @@ def test_recovery_rejects_changed_inputs_or_insufficient_unknown_allowance(
     if corruption == "unpaired":
         (source / "initial/predictions.jsonl").write_text("", encoding="utf-8")
     elif corruption == "source_snapshot":
-        (source / "initial/code/app/verification/agent.py").write_text(
+        (source / "initial/code/verification/agent.py").write_text(
             "changed", encoding="utf-8"
         )
     elif corruption == "provider":

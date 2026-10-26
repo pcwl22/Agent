@@ -5,16 +5,16 @@ from functools import partial
 
 import pytest
 
-from app.verification.agent import (
+from verification.agent import (
     AgentConfig,
     execute_agent,
     execution_profile,
     system_message,
 )
-from app.verification.baseline import Budget, RunConfig, run
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.provider import Completion, ProviderError
-from app.verification.tools import DocumentTools, ToolLimits
+from verification.baseline import Budget, RunConfig, run
+from verification.models import EvidenceSpan, VerificationInput
+from verification.provider import Completion, ProviderError
+from verification.tools import DocumentTools, ToolLimits
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.dataset import sha256_file
 
@@ -210,7 +210,7 @@ def test_provider_circuit_stops_all_queued_agent_cases(dataset, error):
 
 def test_case_deadline_in_global_pacing_queue_is_not_charged(dataset, monkeypatch):
     now = [0.0]
-    monkeypatch.setattr("app.verification.baseline.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("verification.baseline.time.monotonic", lambda: now[0])
     config = RunConfig(min_request_interval=10)
     budget = Budget(config)
     monkeypatch.setattr(
@@ -230,7 +230,7 @@ def test_case_deadline_in_global_pacing_queue_is_not_charged(dataset, monkeypatc
 
 def test_late_model_response_never_executes_tool(dataset, monkeypatch):
     now = [0.0]
-    monkeypatch.setattr("app.verification.baseline.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("verification.baseline.time.monotonic", lambda: now[0])
 
     class LateProvider(ScriptedProvider):
         def complete(self, *args, **kwargs):
@@ -340,7 +340,7 @@ def test_agent_run_snapshots_profile_subset_and_is_independently_scoreable(
         manifest["prompt_sha256"]
         != execution_profile("fixed", settings)["prompt_sha256"]
     )
-    assert (output / "code/app/verification/agent.py").exists()
+    assert (output / "code/verification/agent.py").exists()
     assert not (output / "gold.jsonl").exists()
     analyze(prepared, output, tmp_path / "analysis")
     assert (tmp_path / "analysis/summary.json").exists()

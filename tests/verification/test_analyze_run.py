@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from app.verification.baseline import RunConfig, run
-from app.verification.provider import Completion, ProviderError
+from verification.baseline import RunConfig, run
+from verification.provider import Completion, ProviderError
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.prepare import write_split
 

@@ -9,8 +9,8 @@ from test_flat_citations import action
 from test_glm_single_source_pilot import glm_prepared
 from test_streaming_provider import chunk, event, successful
 
-from app.verification import single_stream as stream
-from app.verification import streaming_provider as transport
+from verification import single_stream as stream
+from verification import streaming_provider as transport
 from scripts import run_flat_citation_pilot as pilot
 
 __all__ = ["glm_prepared", "prepared"]

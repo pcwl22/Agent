@@ -4,14 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification.adjudication import (
+from verification.adjudication import (
     event_hash,
     protocol_module,
 )
-from app.verification.baseline import digest, read_inputs, unique_json
-from app.verification.models import GoldLabel, VerificationDecision
-from app.verification.review import reviewable
-from app.verification.tools import DocumentTools, ToolLimits
+from verification.baseline import digest, read_inputs, unique_json
+from verification.models import GoldLabel, VerificationDecision
+from verification.review import reviewable
+from verification.tools import DocumentTools, ToolLimits
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.retrieval_audit import audit, trace_coverage
@@ -173,7 +173,7 @@ def analyze_paired(dataset, experiment, output):
         ):
             raise ValueError("run differs from frozen protocol")
         for name, expected in protocol["inference_sources"].items():
-            if digest(run / "code/app/verification" / name) != expected:
+            if digest(run / "code/verification" / name) != expected:
                 raise ValueError("inference source snapshot differs")
         tasks = read_inputs(run / "inputs.jsonl")
         if [t.case_id for t in tasks] != protocol["case_ids"]:
@@ -200,7 +200,7 @@ def analyze_paired(dataset, experiment, output):
         }
         if mode == "initial":
             if protocol["profiles"][mode]["prompt_version"] == "bound-initial-v5":
-                from app.verification.bound_adjudication import INITIAL, finish_initial
+                from verification.bound_adjudication import INITIAL, finish_initial
 
                 limits = ToolLimits.model_validate(
                     protocol["profiles"][mode]["settings"]["tools"]

@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from app.verification.agent import AgentConfig
-from app.verification.baseline import RunConfig
-from app.verification.compare_runner import compare
-from app.verification.provider import Completion, ProviderError
+from verification.agent import AgentConfig
+from verification.baseline import RunConfig
+from verification.compare_runner import compare
+from verification.provider import Completion, ProviderError
 from eval.contract_nli.compare_runs import compare as analyze_comparison
 from eval.contract_nli.prepare import write_split
 

@@ -8,11 +8,11 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from app.verification.agent import AgentConfig, execution_profile, fixed_retrieval
-from app.verification.baseline import digest, read_inputs, snapshot_code
-from app.verification.models import GoldLabel, VerificationDecision
-from app.verification.source_view import validate_view
-from app.verification.tools import DocumentTools, ToolResult
+from verification.agent import AgentConfig, execution_profile, fixed_retrieval
+from verification.baseline import digest, read_inputs, snapshot_code
+from verification.models import GoldLabel, VerificationDecision
+from verification.source_view import validate_view
+from verification.tools import DocumentTools, ToolResult
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.score import read_jsonl
 from eval.contract_nli.scoring import score_predictions

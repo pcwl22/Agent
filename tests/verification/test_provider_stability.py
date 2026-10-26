@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.verification.provider import Completion, ProviderError
-from app.verification.request_journal import RequestJournal, fingerprint
+from verification.provider import Completion, ProviderError
+from verification.request_journal import RequestJournal, fingerprint
 from scripts import probe_provider_stability as probe
 
 

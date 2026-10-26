@@ -33,9 +33,9 @@
 | --- | --- | --- |
 | 应用底座 | `app/routers/`、`frontend/`、`docker-compose.yml` | 已有合同任务、报告和部署相关代码；仍需实际运行验收 |
 | 编排 | `app/graph/workflow.py` | 现有 Document/Clause/Risk/Report 主要按固定顺序执行，可描述为 LangGraph 工作流 |
-| 工具 Agent | `app/verification/agent.py`、`tools.py` | 已有结构化动作循环和 7 类有界文档工具；不能等同于已实现原生 Function Calling 或 MCP |
-| 角色核验 | `app/verification/numbered_roles.py` | 已有自查、独立审查与不可变候选选择代码；不能据文件存在认定真实交付或收益通过 |
-| 恢复与审计 | `app/graph/checkpoint.py`、`app/verification/request_journal.py`、`durable_runner.py` | 已有相关基础；应用任务恢复与模型请求账本需分别验收 |
+| 工具 Agent | `verification/agent.py`、`tools.py` | 已有结构化动作循环和 7 类有界文档工具；不能等同于已实现原生 Function Calling 或 MCP |
+| 角色核验 | `verification/numbered_roles.py` | 已有自查、独立审查与不可变候选选择代码；不能据文件存在认定真实交付或收益通过 |
+| 恢复与审计 | `app/graph/checkpoint.py`、`verification/request_journal.py`、`durable_runner.py` | 已有相关基础；应用任务恢复与模型请求账本需分别验收 |
 | RAG | `app/rag/`、`docs/rag.md` | 已有 LlamaIndex/Milvus 可选检索；未在本次确认混合检索、重排或端到端质量 |
 | 真实结果 | `docs/short_numbered_baseline_2026-10-12.md` 等历史记录 | 短门禁存在超时，核验尚未形成稳定的作品集交付；历史失败完整保留 |
 

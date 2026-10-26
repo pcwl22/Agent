@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification.provider import ProviderConfig
+from verification.provider import ProviderConfig
 from scripts import refresh_provider_catalog as catalog
 
 

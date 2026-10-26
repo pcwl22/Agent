@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.tools import DocumentTools, ToolLimits
+from verification.models import EvidenceSpan, VerificationInput
+from verification.tools import DocumentTools, ToolLimits
 
 
 @pytest.fixture
@@ -244,7 +244,7 @@ def test_ambiguous_references_are_bounded_and_never_resolved_by_guess(document):
 
 
 def test_offline_demo_writes_auditable_transcript_without_model(document, tmp_path):
-    from app.verification.tool_demo import demo
+    from verification.tool_demo import demo
 
     inputs = tmp_path / "inputs.jsonl"
     inputs.write_text(document.model_dump_json() + "\n", encoding="utf-8")

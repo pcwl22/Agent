@@ -9,8 +9,8 @@ import hashlib
 from collections import Counter
 from pathlib import Path
 
-from app.verification.baseline import digest
-from app.verification.models import EvidenceSpan, GoldLabel, VerificationInput
+from verification.baseline import digest
+from verification.models import EvidenceSpan, GoldLabel, VerificationInput
 from eval.contract_nli.prepare import write_json
 
 # One author, no independent legal annotation. Each triple changes the operative text

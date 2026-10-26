@@ -14,7 +14,7 @@ from test_streaming_json import json_prepared
 from test_streaming_low import low_prepared
 from test_streaming_provider import successful
 
-from app.verification import numbered_source as numbered
+from verification import numbered_source as numbered
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_streaming_diagnostic as cli
 

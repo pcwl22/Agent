@@ -3,7 +3,7 @@ import json
 import pytest
 from test_durable_analysis import Provider
 
-from app.verification.provider import ProviderError
+from verification.provider import ProviderError
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.run_controller_comparison import execute, prepare
 from scripts.report_controller_comparison import collect, markdown
@@ -11,7 +11,7 @@ from scripts.report_controller_comparison import collect, markdown
 
 @pytest.fixture
 def pilot(dataset, tmp_path, monkeypatch):
-    from app.verification import baseline
+    from verification import baseline
 
     write_split(tmp_path, "data", dataset)
     data, root = tmp_path / "data", tmp_path / "pilot"

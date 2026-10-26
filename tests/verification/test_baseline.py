@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from app.verification.baseline import Budget, RunConfig, execute_task, read_inputs, run
-from app.verification.prompt import messages
-from app.verification.provider import Completion, ProviderConfig, ProviderError
+from verification.baseline import Budget, RunConfig, execute_task, read_inputs, run
+from verification.prompt import messages
+from verification.provider import Completion, ProviderConfig, ProviderError
 
 
 class FakeProvider:
@@ -99,7 +99,7 @@ def test_run_budget_never_makes_extra_calls(dataset, config):
 
 
 def test_transport_retry_records_both_attempts(dataset, monkeypatch):
-    monkeypatch.setattr("app.verification.baseline.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr("verification.baseline.time.sleep", lambda _seconds: None)
     provider = FakeProvider(errors=[ProviderError("HTTP_429", retryable=True)])
     config = RunConfig(rate_limit_cooldown=0)
     result = execute_task(dataset.inputs[0], provider, config, Budget(config))
@@ -159,7 +159,7 @@ def test_run_reads_only_inputs_and_saves_every_result(tmp_path, dataset):
     assert result["outcome"] == "complete"
     assert result["cases"] == 3
     assert len((output / "predictions.jsonl").read_text().splitlines()) == 3
-    assert (output / "code/app/verification/prompt.py").is_file()
+    assert (output / "code/verification/prompt.py").is_file()
     assert not (output / "gold.jsonl").exists()
     assert len(read_inputs(output / "inputs.jsonl")) == 3
     with pytest.raises(ValueError, match="exists"):

@@ -9,12 +9,12 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from app.verification.adjudication import AdjudicationConfig, adjudication_profile
-from app.verification.baseline import RunConfig, digest, read_inputs
-from app.verification.bound_adjudication import initial_profile
-from app.verification.durable_runner import atomic_json, run_durable
-from app.verification.provider import ChatProvider, ProviderConfig
-from app.verification.request_journal import writer_lock
+from verification.adjudication import AdjudicationConfig, adjudication_profile
+from verification.baseline import RunConfig, digest, read_inputs
+from verification.bound_adjudication import initial_profile
+from verification.durable_runner import atomic_json, run_durable
+from verification.provider import ChatProvider, ProviderConfig
+from verification.request_journal import writer_lock
 
 
 def read(path):
@@ -24,7 +24,7 @@ def read(path):
 def sources():
     return {
         p.as_posix(): digest(p)
-        for folder in (Path("app/verification"), Path("eval/contract_nli"))
+        for folder in (Path("verification"), Path("eval/contract_nli"))
         for p in sorted(folder.glob("*.py"))
     }
 

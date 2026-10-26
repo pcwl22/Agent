@@ -7,7 +7,7 @@ from itertools import count
 import pytest
 from test_direct_action_chain import fast_budget, pilot_dataset
 
-from app.verification.provider import Completion, ProviderConfig, ProviderError
+from verification.provider import Completion, ProviderConfig, ProviderError
 from scripts import run_scoped_fulltext_pilot as pilot
 from scripts.verification_model_scope import policy
 

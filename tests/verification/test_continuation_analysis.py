@@ -3,11 +3,11 @@ import shutil
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.baseline import RunConfig, digest
-from app.verification.provider import Completion, ProviderError
-from app.verification.resume_comparison import read_json, write_json
+from verification.adjudication import AdjudicationConfig
+from verification.adjudication_runner import compare_adjudication
+from verification.baseline import RunConfig, digest
+from verification.provider import Completion, ProviderError
+from verification.resume_comparison import read_json, write_json
 from eval.contract_nli.analyze_continuation import analyze_continuation
 from eval.contract_nli.prepare import write_split
 

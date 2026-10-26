@@ -47,7 +47,7 @@ def test_frozen_changes_block_before_any_model_request(pilot, target):
 
 def test_execute_audits_and_refuses_terminal_rerun(pilot, monkeypatch):
     # No real wait/network in this test. The prepared settings remain unchanged.
-    from app.verification import baseline
+    from verification import baseline
 
     data, root = pilot
     prepare(data, root, {}, document_id="1", count=1)

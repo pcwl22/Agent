@@ -4,8 +4,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification import provider
-from app.verification.provider import (
+from verification import provider
+from verification.provider import (
     ChatProvider,
     NoRedirect,
     ProviderConfig,

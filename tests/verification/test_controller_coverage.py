@@ -6,11 +6,11 @@ from copy import deepcopy
 import pytest
 from test_direct_action_chain import CONFIG, opener, pilot_dataset
 
-from app.verification import controller_coverage as covered
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.tools import ToolLimits
+from verification import controller_coverage as covered
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.models import EvidenceSpan, VerificationInput
+from verification.tools import ToolLimits
 from scripts import probe_direct_action_chain as chain
 from scripts import run_coordinate_contract_pilot as pilot
 
@@ -170,7 +170,7 @@ def test_preparation_limits_halt_before_any_model_request(failure):
 
 def test_view_requires_original_source_and_matching_identity():
     task = long_task()
-    from app.verification.tools import DocumentTools
+    from verification.tools import DocumentTools
 
     result = (
         DocumentTools(task)

@@ -6,14 +6,14 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification import provider as transport
-from app.verification.provider import (
+from verification import provider as transport
+from verification.provider import (
     ChatProvider,
     Completion,
     ProviderConfig,
     ProviderError,
 )
-from app.verification.request_journal import RequestJournal, fingerprint
+from verification.request_journal import RequestJournal, fingerprint
 from scripts import probe_provider_phases as phases
 from scripts import probe_provider_stability as base
 

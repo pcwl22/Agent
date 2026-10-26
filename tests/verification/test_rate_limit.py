@@ -1,8 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from app.verification import baseline
-from app.verification.baseline import Budget, RunConfig, execute_task
-from app.verification.provider import ProviderError
+from verification import baseline
+from verification.baseline import Budget, RunConfig, execute_task
+from verification.provider import ProviderError
 
 
 class FakeTime:

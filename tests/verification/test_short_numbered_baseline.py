@@ -12,9 +12,9 @@ from test_flat_citations import action
 from test_streaming_diagnostic import opener
 from test_streaming_provider import successful
 
-from app.verification import numbered_source, short_cohort
-from app.verification.baseline import digest, read_inputs
-from app.verification.provider import ProviderConfig
+from verification import numbered_source, short_cohort
+from verification.baseline import digest, read_inputs
+from verification.provider import ProviderConfig
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_scoped_fulltext_pilot as baseline
 from scripts import run_short_numbered_baseline as cli

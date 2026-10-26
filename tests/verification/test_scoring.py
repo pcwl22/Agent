@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.verification.models import VerificationDecision
+from verification.models import VerificationDecision
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.score import score_files
 from eval.contract_nli.scoring import score_predictions

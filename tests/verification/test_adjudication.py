@@ -4,7 +4,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.verification.adjudication import (
+from verification.adjudication import (
     Adjudication,
     AdjudicationConfig,
     Assessment,
@@ -13,11 +13,11 @@ from app.verification.adjudication import (
     finish_adjudication,
     finish_assessment,
 )
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.agent import AgentConfig, execute_agent
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion, ProviderError
-from app.verification.tools import DocumentTools
+from verification.adjudication_runner import compare_adjudication
+from verification.agent import AgentConfig, execute_agent
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion, ProviderError
+from verification.tools import DocumentTools
 from eval.contract_nli.analyze_adjudication import analyze_paired, validate_branch
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.retrieval_audit import trace_coverage

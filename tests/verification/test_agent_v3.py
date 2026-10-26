@@ -3,15 +3,15 @@ import json
 
 import pytest
 
-from app.verification.agent import (
+from verification.agent import (
     AgentConfig,
     execute_agent,
     execution_profile,
     system_message,
 )
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion, ProviderError
-from app.verification.tools import ToolLimits
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion, ProviderError
+from verification.tools import ToolLimits
 from eval.contract_nli.retrieval_audit import trace_coverage
 
 

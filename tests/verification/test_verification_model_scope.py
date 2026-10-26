@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.verification.provider import ProviderConfig
+from verification.provider import ProviderConfig
 from scripts import probe_direct_action_chain as chain
 from scripts import run_coordinate_contract_pilot as pilot
 from scripts import verification_model_scope as scope

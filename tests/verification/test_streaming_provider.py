@@ -9,8 +9,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification import streaming_provider as stream
-from app.verification.provider import NoRedirect, ProviderConfig, ProviderError
+from verification import streaming_provider as stream
+from verification.provider import NoRedirect, ProviderConfig, ProviderError
 
 PROFILE = ProviderConfig(
     "https://site2.example/v1/chat/completions", "glm-5.3", "private-stream-key", 2

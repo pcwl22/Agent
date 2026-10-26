@@ -4,13 +4,13 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.verification import bound_adjudication as v5
-from app.verification.adjudication import AdjudicationConfig, execute_adjudicated
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion, ProviderError
-from app.verification.reliable_adjudication import Delivery, execute_reliable
-from app.verification.request_journal import (
+from verification import bound_adjudication as v5
+from verification.adjudication import AdjudicationConfig, execute_adjudicated
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion, ProviderError
+from verification.reliable_adjudication import Delivery, execute_reliable
+from verification.request_journal import (
     JournalBlocked,
     JournalBudget,
     JournalProvider,

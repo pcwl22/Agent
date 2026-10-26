@@ -11,12 +11,12 @@ from test_glm_single_source_pilot import glm_prepared
 from test_streaming_diagnostic import opener
 from test_streaming_provider import successful
 
-from app.verification import single_source as single
-from app.verification import single_stream as original
-from app.verification import single_stream_json as version
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import ProviderError
+from verification import single_source as single
+from verification import single_stream as original
+from verification import single_stream_json as version
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.provider import ProviderError
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_streaming_diagnostic as cli
 

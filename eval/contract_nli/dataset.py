@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
-from app.verification.models import EvidenceSpan, GoldLabel, Split, VerificationInput
+from verification.models import EvidenceSpan, GoldLabel, Split, VerificationInput
 
 SOURCE_URL = "https://stanfordnlp.github.io/contract-nli/resources/contract-nli.zip"
 SOURCE_PAGE = "https://stanfordnlp.github.io/contract-nli/"

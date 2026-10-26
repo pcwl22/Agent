@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig, digest
-from app.verification.durable_runner import run_durable
-from app.verification.provider import Completion, ProviderError
-from app.verification.request_journal import RequestJournal
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig, digest
+from verification.durable_runner import run_durable
+from verification.provider import Completion, ProviderError
+from verification.request_journal import RequestJournal
 from eval.contract_nli.analyze_durable import analyze_durable
 from eval.contract_nli.dataset import parse_split
 from eval.contract_nli.prepare import write_json, write_split

@@ -4,8 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification import numbered_source, short_cohort
-from app.verification.provider import ProviderConfig
+from verification import numbered_source, short_cohort
+from verification.provider import ProviderConfig
 from eval.contract_nli.analyze_durable import require
 from scripts import run_flat_citation_pilot as pilot
 

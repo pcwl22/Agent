@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification.models import GoldLabel, VerificationInput
+from verification.models import GoldLabel, VerificationInput
 from eval.contract_nli.dataset import _unique_object, sha256_file
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.scoring import score_predictions

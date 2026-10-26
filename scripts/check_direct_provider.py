@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
-from app.verification.provider import ProviderConfig
+from verification.provider import ProviderConfig
 
 
 def load(path):

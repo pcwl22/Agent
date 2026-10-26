@@ -7,8 +7,8 @@ from urllib.request import Request, urlopen
 import pytest
 from test_durable_analysis import Provider
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.run_durable_repeated import run_repeated
 from scripts.serve_verification_progress import handler, progress

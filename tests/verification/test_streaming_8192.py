@@ -16,10 +16,10 @@ from test_streaming_json import json_prepared
 from test_streaming_low import low_prepared
 from test_streaming_provider import chunk, event, successful
 
-from app.verification import single_stream_json as original
-from app.verification import single_stream_low as low
-from app.verification import streaming_provider as transport
-from app.verification.baseline import digest
+from verification import single_stream_json as original
+from verification import single_stream_low as low
+from verification import streaming_provider as transport
+from verification.baseline import digest
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_streaming_diagnostic as cli
 

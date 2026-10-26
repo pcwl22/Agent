@@ -11,14 +11,14 @@ from collections import Counter
 from dataclasses import replace
 from functools import partial
 
-from app.verification.adjudication import (
+from verification.adjudication import (
     AdjudicationConfig,
     adjudication_profile,
     execute_adjudicated,
 )
-from app.verification.baseline import RunConfig, digest, read_inputs, run
-from app.verification.bound_adjudication import execute_initial, initial_profile
-from app.verification.resume_comparison import (
+from verification.baseline import RunConfig, digest, read_inputs, run
+from verification.bound_adjudication import execute_initial, initial_profile
+from verification.resume_comparison import (
     read_json,
     read_lines,
     validate_run,

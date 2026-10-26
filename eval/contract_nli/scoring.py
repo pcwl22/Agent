@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.verification.models import (
+from verification.models import (
     LABELS,
     GoldLabel,
     VerificationDecision,

@@ -3,11 +3,11 @@ import shutil
 
 import pytest
 
-from app.verification.agent import AgentConfig
-from app.verification.baseline import RunConfig, digest
-from app.verification.compare_runner import compare
-from app.verification.provider import Completion, ProviderError
-from app.verification.resume_comparison import read_json, resume, write_json
+from verification.agent import AgentConfig
+from verification.baseline import RunConfig, digest
+from verification.compare_runner import compare
+from verification.provider import Completion, ProviderError
+from verification.resume_comparison import read_json, resume, write_json
 from eval.contract_nli.compare_runs import compare as analyze_comparison
 from eval.contract_nli.prepare import write_split
 
@@ -143,7 +143,7 @@ def test_recovery_preflight_rejects_drift_before_any_request(interrupted, damage
         manifest["execution_profile"]["prompt_sha256"] = "0" * 64
         write_json(path, manifest)
     else:
-        (source / "fixed/code/app/verification/agent.py").write_text(
+        (source / "fixed/code/verification/agent.py").write_text(
             "# changed", encoding="utf-8"
         )
     with pytest.raises(ValueError):

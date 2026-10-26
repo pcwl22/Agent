@@ -9,10 +9,10 @@ from test_controller_coverage import long_task
 from test_flat_citations import action
 from test_single_source import execute
 
-from app.verification import numbered_source as numbered
-from app.verification.agent import AgentConfig
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.tools import DocumentTools, ToolLimits
+from verification import numbered_source as numbered
+from verification.agent import AgentConfig
+from verification.models import EvidenceSpan, VerificationInput
+from verification.tools import DocumentTools, ToolLimits
 from scripts.probe_direct_action_chain import task as short_task
 
 

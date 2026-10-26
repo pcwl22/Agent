@@ -4,14 +4,14 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.verification import compact_adjudication as v3
-from app.verification import scoped_adjudication as v4
-from app.verification.adjudication import AdjudicationConfig, execute_adjudicated
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.agent import AgentConfig, execute_agent
-from app.verification.baseline import Budget, RunConfig, read_inputs
-from app.verification.models import EvidenceSpan, VerificationInput
-from app.verification.provider import Completion
+from verification import compact_adjudication as v3
+from verification import scoped_adjudication as v4
+from verification.adjudication import AdjudicationConfig, execute_adjudicated
+from verification.adjudication_runner import compare_adjudication
+from verification.agent import AgentConfig, execute_agent
+from verification.baseline import Budget, RunConfig, read_inputs
+from verification.models import EvidenceSpan, VerificationInput
+from verification.provider import Completion
 from eval.contract_nli.analyze_adjudication import analyze_paired, validate_branch
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.synthetic_scope import prepare, records

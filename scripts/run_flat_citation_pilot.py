@@ -9,33 +9,33 @@ from dataclasses import asdict, replace
 from itertools import pairwise
 from pathlib import Path
 
-from app.verification import flat_citations as flat
-from app.verification import numbered_source as numbered
-from app.verification import short_cohort
-from app.verification import single_source as single
-from app.verification import single_stream as stream
-from app.verification import single_stream_json as stream_json
-from app.verification import single_stream_low as stream_low
-from app.verification.agent import AgentConfig
-from app.verification.baseline import (
+from verification import flat_citations as flat
+from verification import numbered_source as numbered
+from verification import short_cohort
+from verification import single_source as single
+from verification import single_stream as stream
+from verification import single_stream_json as stream_json
+from verification import single_stream_low as stream_low
+from verification.agent import AgentConfig
+from verification.baseline import (
     Budget,
     RunConfig,
     digest,
     read_inputs,
     unique_json,
 )
-from app.verification.controller_comparison import (
+from verification.controller_comparison import (
     SERVICE_POLICY,
     ServiceBudget,
     circuit_trigger,
 )
-from app.verification.durable_runner import atomic_json
-from app.verification.provider import (
+from verification.durable_runner import atomic_json
+from verification.provider import (
     Completion,
     ProviderConfig,
     ProviderError,
 )
-from app.verification.request_journal import (
+from verification.request_journal import (
     JournalProvider,
     RequestJournal,
     fingerprint,
@@ -88,7 +88,7 @@ def read(path):
 
 def sources():
     paths = [
-        *PROJECT.joinpath("app/verification").glob("*.py"),
+        *PROJECT.joinpath("verification").glob("*.py"),
         *PROJECT.joinpath("eval/contract_nli").glob("*.py"),
         Path(__file__),
         PROJECT / "scripts/run_single_source_pilot.py",
@@ -870,7 +870,7 @@ def audit(root, output):
             "journal circuit mismatch",
         )
         # Only the evaluator opens gold, after all raw events are independently replayed.
-        from app.verification.models import GoldLabel
+        from verification.models import GoldLabel
         from eval.contract_nli.score import read_jsonl
         from eval.contract_nli.scoring import score_predictions
 

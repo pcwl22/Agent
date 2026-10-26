@@ -29,7 +29,7 @@ jobs:
       - run: .venv/bin/python -m pip check
       - run: .venv/bin/python scripts/check_verification_environment.py
       - run: .venv/bin/python scripts/build_verification_lock.py && git diff --exit-code -- requirements-verification.lock.txt
-      - run: .venv/bin/python -m ruff check app/verification eval/contract_nli tests/verification scripts/build_verification_lock.py scripts/check_verification_environment.py --select E4,E7,E9,F --ignore E402
+      - run: .venv/bin/python -m ruff check verification eval/contract_nli tests/verification scripts/build_verification_lock.py scripts/check_verification_environment.py --select E4,E7,E9,F --ignore E402
       - run: .venv/bin/python -m pytest tests/verification --confcutdir=tests/verification -q
 
   backend-unit-and-evaluation:

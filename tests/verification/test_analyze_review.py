@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion
-from app.verification.review import ReviewConfig, execute_review
-from app.verification.review_runner import compare_reviews
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion
+from verification.review import ReviewConfig, execute_review
+from verification.review_runner import compare_reviews
 from eval.contract_nli.analyze_review import analyze_reviews, validate_stages
 from eval.contract_nli.prepare import write_split
 

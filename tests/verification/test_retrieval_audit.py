@@ -3,11 +3,11 @@ from functools import partial
 
 import pytest
 
-from app.verification.agent import AgentConfig, execute_agent, execution_profile
-from app.verification.baseline import Budget, RunConfig, run
-from app.verification.models import VerificationDecision
-from app.verification.provider import Completion
-from app.verification.tools import DocumentTools
+from verification.agent import AgentConfig, execute_agent, execution_profile
+from verification.baseline import Budget, RunConfig, run
+from verification.models import VerificationDecision
+from verification.provider import Completion
+from verification.tools import DocumentTools
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.retrieval_audit import (
     audit,

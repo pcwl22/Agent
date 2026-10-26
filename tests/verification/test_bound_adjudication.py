@@ -5,19 +5,19 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.verification import bound_adjudication as v5
-from app.verification.adjudication import (
+from verification import bound_adjudication as v5
+from verification.adjudication import (
     AdjudicationConfig,
     adjudication_profile,
     execute_adjudicated,
 )
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.agent import AgentConfig, execute_agent
-from app.verification.baseline import Budget, RunConfig
-from app.verification.models import VerificationDecision
-from app.verification.provider import Completion
-from app.verification.source_view import citation_spans, tool_payload, validate_view
-from app.verification.tools import DocumentTools
+from verification.adjudication_runner import compare_adjudication
+from verification.agent import AgentConfig, execute_agent
+from verification.baseline import Budget, RunConfig
+from verification.models import VerificationDecision
+from verification.provider import Completion
+from verification.source_view import citation_spans, tool_payload, validate_view
+from verification.tools import DocumentTools
 from eval.contract_nli.analyze_adjudication import analyze_paired, validate_branch
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.retrieval_audit import trace_coverage
@@ -397,7 +397,7 @@ def test_v51_paired_comparison_replays_same_initial_and_rejects_missing_view(
 
 
 def test_v51_reuses_v5_validation_and_changes_only_assessment_instructions():
-    from app.verification import citation_output_adjudication as v51
+    from verification import citation_output_adjudication as v51
 
     settings = AdjudicationConfig()
     initial = v5.initial_profile(settings.initial)

@@ -6,13 +6,13 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification import bound_adjudication as bound
-from app.verification import citation_output_adjudication as citation
-from app.verification import provider as transport
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import ChatProvider, ProviderConfig, ProviderError
-from app.verification.structured_actions import StructuredActionProvider
+from verification import bound_adjudication as bound
+from verification import citation_output_adjudication as citation
+from verification import provider as transport
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.provider import ChatProvider, ProviderConfig, ProviderError
+from verification.structured_actions import StructuredActionProvider
 
 CONFIG = ProviderConfig(
     "https://example.invalid/v1/chat/completions", "fake", "private-test"

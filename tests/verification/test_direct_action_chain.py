@@ -7,8 +7,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from app.verification.native_actions import NativeActionProvider
-from app.verification.provider import ProviderConfig
+from verification.native_actions import NativeActionProvider
+from verification.provider import ProviderConfig
 from scripts import probe_direct_action_chain as probe
 
 CONFIG = ProviderConfig(
@@ -18,7 +18,7 @@ CONFIG = ProviderConfig(
 
 def pilot_dataset(tmp_path, count=2):
     """A local label-free long source and separate evaluator file."""
-    from app.verification.models import EvidenceSpan
+    from verification.models import EvidenceSpan
 
     dataset = tmp_path / "dataset"
     dataset.mkdir()
@@ -286,7 +286,7 @@ def opener(monkeypatch, sequence):
             return Response(action)
 
     monkeypatch.setattr(
-        "app.verification.provider.build_opener", lambda *args: Opener()
+        "verification.provider.build_opener", lambda *args: Opener()
     )
     return sent
 
@@ -478,7 +478,7 @@ def test_audit_does_not_read_profile(tmp_path, monkeypatch):
 
 
 def test_guided_prompt_requires_explicit_provider(monkeypatch):
-    from app.verification.provider import ProviderError
+    from verification.provider import ProviderError
 
     sent = opener(monkeypatch, [])
     with pytest.raises(ProviderError, match="UNKNOWN_ACTION_PROTOCOL"):
@@ -491,8 +491,8 @@ def test_guided_prompt_requires_explicit_provider(monkeypatch):
 
 
 def test_guided_last_available_reply_can_complete_decision(monkeypatch):
-    from app.verification.agent import AgentConfig
-    from app.verification.baseline import Budget, RunConfig
+    from verification.agent import AgentConfig
+    from verification.baseline import Budget, RunConfig
 
     sent = opener(monkeypatch, actions())
     config = RunConfig(max_calls=2, max_attempts=1, min_request_interval=0)
@@ -516,8 +516,8 @@ def test_guided_last_available_reply_can_complete_decision(monkeypatch):
 
 
 def test_guided_final_phase_still_rejects_another_tool(monkeypatch):
-    from app.verification.agent import AgentConfig
-    from app.verification.baseline import Budget, RunConfig
+    from verification.agent import AgentConfig
+    from verification.baseline import Budget, RunConfig
 
     sequence = [
         actions()[0],
@@ -612,8 +612,8 @@ def prepare_staged(tmp_path):
 
 
 def test_staged_full_read_switches_local_and_wire_schema(tmp_path, monkeypatch):
-    from app.verification import staged_actions as staged
-    from app.verification.provider import native_action_options
+    from verification import staged_actions as staged
+    from verification.provider import native_action_options
 
     root = prepare_staged(tmp_path)
     sent = opener(monkeypatch, staged_sequence())
@@ -686,7 +686,7 @@ def test_staged_partial_read_does_not_unlock_decision(tmp_path, monkeypatch):
 
 
 def test_full_document_coverage_includes_gaps_and_partial_spans():
-    from app.verification.tools import DocumentTools, ToolLimits
+    from verification.tools import DocumentTools, ToolLimits
 
     session = DocumentTools(probe.task(), ToolLimits())
     assert not session.has_observed_full_document
@@ -702,9 +702,9 @@ def test_full_document_coverage_includes_gaps_and_partial_spans():
 
 
 def test_staged_last_response_review_with_partial_coverage(monkeypatch):
-    from app.verification import staged_actions as staged
-    from app.verification.agent import AgentConfig
-    from app.verification.baseline import Budget, RunConfig
+    from verification import staged_actions as staged
+    from verification.agent import AgentConfig
+    from verification.baseline import Budget, RunConfig
 
     config = RunConfig(max_calls=2, max_attempts=1)
     sent = opener(
@@ -731,8 +731,8 @@ def test_staged_last_response_review_with_partial_coverage(monkeypatch):
 
 
 def test_unregistered_or_unknown_stage_rejected_before_network(monkeypatch):
-    from app.verification import staged_actions as staged
-    from app.verification.provider import ProviderError
+    from verification import staged_actions as staged
+    from verification.provider import ProviderError
 
     sent = opener(monkeypatch, [])
     messages = [{"role": "system", "content": staged.system()}]
@@ -751,7 +751,7 @@ def test_unregistered_or_unknown_stage_rejected_before_network(monkeypatch):
 def test_staged_controller_tampering_rejected(tmp_path, monkeypatch):
     import sqlite3
 
-    from app.verification.request_journal import fingerprint
+    from verification.request_journal import fingerprint
 
     root = prepare_staged(tmp_path)
     opener(monkeypatch, staged_sequence())
@@ -772,10 +772,10 @@ def test_staged_controller_tampering_rejected(tmp_path, monkeypatch):
 def test_staged_smaller_shared_budget_reserves_terminal_reply(
     monkeypatch, budget_source
 ):
-    from app.verification import staged_actions as staged
-    from app.verification.agent import AgentConfig
-    from app.verification.baseline import Budget, RunConfig
-    from app.verification.tools import ToolLimits
+    from verification import staged_actions as staged
+    from verification.agent import AgentConfig
+    from verification.baseline import Budget, RunConfig
+    from verification.tools import ToolLimits
 
     config = RunConfig(max_calls=2 if budget_source == "run" else 6, max_attempts=1)
     settings = AgentConfig(
@@ -900,8 +900,8 @@ def test_coordinate_contract_rejects_invalid_citations(tmp_path, monkeypatch, fa
 
 
 def test_coordinate_metadata_cannot_establish_unread_evidence():
-    from app.verification import coordinate_citations as coords
-    from app.verification.tools import DocumentTools, ToolLimits
+    from verification import coordinate_citations as coords
+    from verification.tools import DocumentTools, ToolLimits
 
     task = probe.task()
     session = DocumentTools(task, ToolLimits())
@@ -913,8 +913,8 @@ def test_coordinate_metadata_cannot_establish_unread_evidence():
 
 
 def test_coordinates_refer_to_full_span_not_quote_substring():
-    from app.verification import coordinate_citations as coords
-    from app.verification.tools import DocumentTools, ToolLimits
+    from verification import coordinate_citations as coords
+    from verification.tools import DocumentTools, ToolLimits
 
     task = probe.task()
     session = DocumentTools(task, ToolLimits())
@@ -935,9 +935,9 @@ def test_coordinates_refer_to_full_span_not_quote_substring():
 
 
 def test_coordinate_review_and_absence_keep_original_gates():
-    from app.verification import bound_adjudication as bound
-    from app.verification import coordinate_citations as coords
-    from app.verification.tools import DocumentTools, ToolLimits
+    from verification import bound_adjudication as bound
+    from verification import coordinate_citations as coords
+    from verification.tools import DocumentTools, ToolLimits
 
     task = probe.task()
     session = DocumentTools(task, ToolLimits())
@@ -964,10 +964,10 @@ def test_coordinate_review_and_absence_keep_original_gates():
 def test_old_protocol_and_provider_do_not_accept_coordinate_extension(monkeypatch):
     from pydantic import ValidationError
 
-    from app.verification import bound_adjudication as bound
-    from app.verification import coordinate_citations as coords
-    from app.verification import staged_actions as staged
-    from app.verification.provider import ProviderError
+    from verification import bound_adjudication as bound
+    from verification import coordinate_citations as coords
+    from verification import staged_actions as staged
+    from verification.provider import ProviderError
 
     sent = opener(monkeypatch, [])
     for schema in (bound.INITIAL, staged.DECISION):
@@ -985,7 +985,7 @@ def test_old_protocol_and_provider_do_not_accept_coordinate_extension(monkeypatc
 def test_coordinate_audit_rejects_modified_position_check(tmp_path, monkeypatch):
     import sqlite3
 
-    from app.verification.request_journal import fingerprint
+    from verification.request_journal import fingerprint
 
     root = prepare_coordinates(tmp_path)
     opener(monkeypatch, coordinate_sequence())

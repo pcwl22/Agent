@@ -13,10 +13,10 @@ from urllib.request import Request, build_opener
 
 from dotenv import dotenv_values
 
-from app.verification.baseline import digest, unique_json
-from app.verification.durable_runner import atomic_json
-from app.verification.provider import NoRedirect, ProviderConfig
-from app.verification.request_journal import writer_lock
+from verification.baseline import digest, unique_json
+from verification.durable_runner import atomic_json
+from verification.provider import NoRedirect, ProviderConfig
+from verification.request_journal import writer_lock
 
 LIMIT = 512 * 1024
 VERSION = "provider-catalog/v1"
@@ -34,10 +34,10 @@ def source_hashes():
         name: digest(Path(name))
         for name in (
             "scripts/refresh_provider_catalog.py",
-            "app/verification/provider.py",
-            "app/verification/baseline.py",
-            "app/verification/durable_runner.py",
-            "app/verification/request_journal.py",
+            "verification/provider.py",
+            "verification/baseline.py",
+            "verification/durable_runner.py",
+            "verification/request_journal.py",
         )
     }
 

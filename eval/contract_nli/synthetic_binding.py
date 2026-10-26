@@ -5,8 +5,8 @@ import hashlib
 from collections import Counter
 from pathlib import Path
 
-from app.verification.baseline import digest
-from app.verification.models import EvidenceSpan, GoldLabel, VerificationInput
+from verification.baseline import digest
+from verification.models import EvidenceSpan, GoldLabel, VerificationInput
 from eval.contract_nli.prepare import write_json
 
 AUDIT = "The Recipient may give Confidential Information to its external accountants for the annual audit."

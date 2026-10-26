@@ -4,8 +4,8 @@ import sqlite3
 import pytest
 from test_durable_analysis import Provider
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.run_durable_repeated import audit_batch, run_repeated
 from scripts.report_durable_repeated import export

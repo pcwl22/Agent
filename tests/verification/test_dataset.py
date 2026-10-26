@@ -5,7 +5,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from app.verification.models import VerificationInput
+from verification.models import VerificationInput
 from eval.contract_nli import dataset as module
 from eval.contract_nli.dataset import development_subset, load_archive, parse_split
 from eval.contract_nli.prepare import audit_overlap, prepare

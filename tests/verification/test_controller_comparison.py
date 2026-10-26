@@ -4,12 +4,12 @@ import sqlite3
 import pytest
 from test_durable_analysis import Provider
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
-from app.verification.controller_comparison import DEFAULT_ORDER
-from app.verification.durable_runner import run_durable
-from app.verification.provider import ProviderError
-from app.verification.request_journal import JournalBlocked, RequestJournal
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
+from verification.controller_comparison import DEFAULT_ORDER
+from verification.durable_runner import run_durable
+from verification.provider import ProviderError
+from verification.request_journal import JournalBlocked, RequestJournal
 from eval.contract_nli.analyze_durable import analyze_durable
 from eval.contract_nli.prepare import write_split
 

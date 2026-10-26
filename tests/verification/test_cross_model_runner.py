@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
-from app.verification.cross_model_runner import compare_models
-from app.verification.provider import Completion, ProviderError
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
+from verification.cross_model_runner import compare_models
+from verification.provider import Completion, ProviderError
 from eval.contract_nli.analyze_models import analyze_models
 from eval.contract_nli.prepare import write_split
 

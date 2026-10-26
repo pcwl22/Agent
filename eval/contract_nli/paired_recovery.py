@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from app.verification.baseline import digest, read_inputs
-from app.verification.resume_comparison import read_json, read_lines
+from verification.baseline import digest, read_inputs
+from verification.resume_comparison import read_json, read_lines
 
 
 def validate_initial_recovery(experiment, receipt):

@@ -6,9 +6,9 @@ import pytest
 from test_flat_citation_pilot import factory, prepared
 from test_flat_citations import action
 
-from app.verification import flat_citations as flat
-from app.verification import single_source as single
-from app.verification.provider import ProviderConfig, ProviderError
+from verification import flat_citations as flat
+from verification import single_source as single
+from verification.provider import ProviderConfig, ProviderError
 from scripts import run_flat_citation_pilot as pilot
 from scripts import run_scoped_fulltext_pilot as baseline
 from scripts import run_single_source_pilot as cli

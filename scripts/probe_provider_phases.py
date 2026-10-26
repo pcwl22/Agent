@@ -8,10 +8,10 @@ import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 
-from app.verification.baseline import digest
-from app.verification.durable_runner import atomic_json
-from app.verification.provider import ChatProvider, ProviderConfig, ProviderError
-from app.verification.request_journal import fingerprint, writer_lock
+from verification.baseline import digest
+from verification.durable_runner import atomic_json
+from verification.provider import ChatProvider, ProviderConfig, ProviderError
+from verification.request_journal import fingerprint, writer_lock
 from scripts import probe_provider_stability as base
 
 VERSION = "provider-phases/v1"

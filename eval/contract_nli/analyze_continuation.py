@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from app.verification.baseline import digest
-from app.verification.resume_comparison import read_json, read_lines, write_json
+from verification.baseline import digest
+from verification.resume_comparison import read_json, read_lines, write_json
 from eval.contract_nli.analyze_adjudication import analyze_paired
 from eval.contract_nli.analyze_repeated import aggregate_repeats
 

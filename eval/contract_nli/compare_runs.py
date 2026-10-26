@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from app.verification.baseline import digest, read_inputs
+from verification.baseline import digest, read_inputs
 from eval.contract_nli.analyze_run import analyze
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.retrieval_audit import audit

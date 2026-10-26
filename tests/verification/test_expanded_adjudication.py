@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig, adjudication_profile
-from app.verification.adjudication_runner import compare_adjudication
-from app.verification.baseline import RunConfig, read_inputs, run
-from app.verification.provider import Completion
+from verification.adjudication import AdjudicationConfig, adjudication_profile
+from verification.adjudication_runner import compare_adjudication
+from verification.baseline import RunConfig, read_inputs, run
+from verification.provider import Completion
 from eval.contract_nli.analyze_adjudication import analyze_paired
 from eval.contract_nli.dataset import parse_split
 from eval.contract_nli.prepare import write_split

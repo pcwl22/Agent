@@ -5,7 +5,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from app.verification.request_journal import JournalBlocked, RequestJournal
+from verification.request_journal import JournalBlocked, RequestJournal
 
 
 def inspect(path):

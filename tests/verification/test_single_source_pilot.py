@@ -6,8 +6,8 @@ import pytest
 from test_flat_citation_pilot import factory, prepared
 from test_flat_citations import action
 
-from app.verification import single_source as single
-from app.verification.provider import ProviderError
+from verification import single_source as single
+from verification.provider import ProviderError
 from scripts import run_flat_citation_pilot as pilot
 
 __all__ = ["prepared"]

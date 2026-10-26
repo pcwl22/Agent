@@ -3,15 +3,15 @@ import json
 
 import pytest
 
-from app.verification.agent import (
+from verification.agent import (
     AgentConfig,
     execute_agent,
     execution_profile,
     system_message,
 )
-from app.verification.baseline import Budget, RunConfig
-from app.verification.models import VerificationDecision
-from app.verification.provider import Completion
+from verification.baseline import Budget, RunConfig
+from verification.models import VerificationDecision
+from verification.provider import Completion
 from eval.contract_nli.retrieval_audit import trace_coverage
 
 READ = {"kind": "tool", "request": {"operation": "read_spans", "span_ids": [0]}}

@@ -10,26 +10,26 @@ from collections import defaultdict
 from itertools import pairwise
 from pathlib import Path
 
-from app.verification.adjudication import AdjudicationConfig, adjudication_profile
-from app.verification.agent import AgentConfig
-from app.verification.baseline import RunConfig, digest, read_inputs, unique_json
-from app.verification.bound_adjudication import (
+from verification.adjudication import AdjudicationConfig, adjudication_profile
+from verification.agent import AgentConfig
+from verification.baseline import RunConfig, digest, read_inputs, unique_json
+from verification.bound_adjudication import (
     INITIAL,
     finish_initial,
     initial_profile,
     system,
 )
-from app.verification.citation_output_adjudication import (
+from verification.citation_output_adjudication import (
     ASSESS_INSTRUCTION,
     JUDGE_INSTRUCTION,
     role_system,
 )
-from app.verification.controller_comparison import SERVICE_POLICY, SPECS, validate_order
-from app.verification.controller_comparison import VERSION as COMPARISON_VERSION
-from app.verification.models import GoldLabel, VerificationDecision
-from app.verification.reliable_adjudication import VERSION, Delivery, reliable_profile
-from app.verification.request_journal import writer_lock
-from app.verification.tools import DocumentTools
+from verification.controller_comparison import SERVICE_POLICY, SPECS, validate_order
+from verification.controller_comparison import VERSION as COMPARISON_VERSION
+from verification.models import GoldLabel, VerificationDecision
+from verification.reliable_adjudication import VERSION, Delivery, reliable_profile
+from verification.request_journal import writer_lock
+from verification.tools import DocumentTools
 from eval.contract_nli.analyze_adjudication import validate_branch
 from eval.contract_nli.prepare import write_json
 from eval.contract_nli.retrieval_audit import trace_coverage
@@ -266,11 +266,11 @@ def _analyze(dataset, experiment, output):
         },
         "role profiles differ",
     )
-    current = {p.name: digest(p) for p in Path("app/verification").glob("*.py")}
+    current = {p.name: digest(p) for p in Path("verification").glob("*.py")}
     require(protocol["sources"] == current, "use matching inference version for audit")
     for name, sha in protocol["sources"].items():
         require(
-            digest(experiment / "code/app/verification" / name) == sha,
+            digest(experiment / "code/verification" / name) == sha,
             "source snapshot differs",
         )
     require(

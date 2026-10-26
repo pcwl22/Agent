@@ -2,12 +2,12 @@
 
 import json
 
-from app.verification import bound_adjudication as v5
-from app.verification.baseline import unique_json
-from app.verification.models import VerificationDecision
-from app.verification.reliable_adjudication import VERSION, Delivery
-from app.verification.request_journal import fingerprint
-from app.verification.tools import DocumentTools
+from verification import bound_adjudication as v5
+from verification.baseline import unique_json
+from verification.models import VerificationDecision
+from verification.reliable_adjudication import VERSION, Delivery
+from verification.request_journal import fingerprint
+from verification.tools import DocumentTools
 from eval.contract_nli.analyze_adjudication import validate_branch
 from eval.contract_nli.retrieval_audit import trace_coverage
 

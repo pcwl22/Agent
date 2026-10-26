@@ -3,11 +3,11 @@ import sqlite3
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
-from app.verification.durable_runner import run_durable
-from app.verification.provider import Completion, ProviderError
-from app.verification.request_journal import RequestJournal, fingerprint, writer_lock
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
+from verification.durable_runner import run_durable
+from verification.provider import Completion, ProviderError
+from verification.request_journal import RequestJournal, fingerprint, writer_lock
 from eval.contract_nli.analyze_durable import analyze_durable
 from eval.contract_nli.prepare import write_split
 
@@ -211,7 +211,7 @@ def test_cross_audit_rejects_inconsistency_even_with_rehashed_receipts(
         row["accounting"]["recorded_requests"] += 1
         p.write_text(json.dumps(row), encoding="utf-8")
     elif change == "snapshot":
-        (root / "code/app/verification/agent.py").write_text(
+        (root / "code/verification/agent.py").write_text(
             "# changed\n", encoding="utf-8"
         )
     elif change == "gold":

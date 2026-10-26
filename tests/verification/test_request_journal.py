@@ -7,11 +7,11 @@ from dataclasses import replace
 
 import pytest
 
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
-from app.verification.durable_runner import run_durable
-from app.verification.provider import Completion, ProviderError
-from app.verification.request_journal import (
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
+from verification.durable_runner import run_durable
+from verification.provider import Completion, ProviderError
+from verification.request_journal import (
     JournalBlocked,
     JournalBudget,
     JournalProvider,
@@ -93,7 +93,7 @@ def test_finished_run_reused_without_calls_and_same_initial(prepared):
     initial = [
         json.loads(s) for s in (root / "initial/events.jsonl").read_text().splitlines()
     ]
-    from app.verification.adjudication import event_hash
+    from verification.adjudication import event_hash
 
     for arm in ("self", "reviewer"):
         events = [
@@ -278,11 +278,11 @@ def test_actual_process_exit_with_no_finally(prepared, point):
     program = """
 import json, os, sys
 from pathlib import Path
-from app.verification.adjudication import AdjudicationConfig
-from app.verification.baseline import RunConfig
-from app.verification.durable_runner import run_durable
-from app.verification.provider import Completion
-from app.verification.request_journal import RequestJournal
+from verification.adjudication import AdjudicationConfig
+from verification.baseline import RunConfig
+from verification.durable_runner import run_durable
+from verification.provider import Completion
+from verification.request_journal import RequestJournal
 class P:
     def complete(self, messages, **kwargs):
         if sys.argv[3]=='send': os._exit(23)

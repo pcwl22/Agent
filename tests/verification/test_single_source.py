@@ -7,12 +7,12 @@ import pytest
 from test_controller_coverage import long_task
 from test_flat_citations import action
 
-from app.verification import flat_citations as flat
-from app.verification import single_source as single
-from app.verification.agent import AgentConfig, AgentProtocol
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion
-from app.verification.tools import ToolLimits
+from verification import flat_citations as flat
+from verification import single_source as single
+from verification.agent import AgentConfig, AgentProtocol
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion
+from verification.tools import ToolLimits
 from scripts.probe_direct_action_chain import task as short_task
 
 
@@ -56,7 +56,7 @@ def test_entire_original_including_unindexed_text_once_and_local_reads_retained(
 def test_cross_chunk_citation_and_unicode_character_offsets_are_preserved():
     import hashlib
 
-    from app.verification.models import EvidenceSpan, VerificationInput
+    from verification.models import EvidenceSpan, VerificationInput
 
     text = "公开原文🙂\n" + "α" * 8001 + "跨块证据🙂"
     source = VerificationInput(

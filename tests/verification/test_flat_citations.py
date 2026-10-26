@@ -6,11 +6,11 @@ from copy import deepcopy
 import pytest
 from test_controller_coverage import long_task
 
-from app.verification import flat_citations as flat
-from app.verification.agent import AgentConfig
-from app.verification.baseline import Budget, RunConfig
-from app.verification.provider import Completion, ProviderConfig, ProviderError
-from app.verification.tools import DocumentTools, ToolLimits
+from verification import flat_citations as flat
+from verification.agent import AgentConfig
+from verification.baseline import Budget, RunConfig
+from verification.provider import Completion, ProviderConfig, ProviderError
+from verification.tools import DocumentTools, ToolLimits
 from scripts.probe_direct_action_chain import task
 
 
