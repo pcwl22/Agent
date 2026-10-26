@@ -25,6 +25,7 @@ from app.schemas import (
 )
 from app.services import reports as report_service
 from app.services.exceptions import (
+    CapacityError,
     ConflictError,
     ManualFindingLimitError,
     NotFoundError,
@@ -82,6 +83,12 @@ async def review(
         )
     except ContractLimitError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except CapacityError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
     except ValueError as exc:
         logger.info("合同解析失败: %s", type(exc).__name__)
         raise HTTPException(status_code=400, detail="合同文件无法解析，请检查文件内容") from exc

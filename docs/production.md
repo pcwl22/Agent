@@ -353,6 +353,11 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 租户 Agent 单例缓存由 `AGENT_CACHE_MAX_TENANTS` 限制，超过上限按最近最少使用顺序回收，
 避免长期 worker 随租户数量无界增长。
 
+同步审查（`POST /review`）在本进程内受 `REVIEW_MAX_CONCURRENCY` 限制（默认 4，设为 `0`
+表示不限制）。超过预算时接口立即返回 `429` 与 `Retry-After: 5`，而不是把请求无限排进线程池；
+`review_inflight` 与 `review_admission_rejections_total` 两个指标可用于告警。该限制是**进程内**
+的，多副本部署仍应在网关层设置总配额。
+
 规则版本快照保存在 `data/rule_versions/`，运行时规则的启停、编辑、删除不会直接改写 `rules/*.yaml`。需要保留某次调整时，应调用 `POST /rules/versions` 或在前端“规则库管理”中保存版本。
 
 ### 生产规则基线修复

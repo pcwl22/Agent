@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app import metrics
 from app.services.store_access import (
     audit,
     audit_record,
@@ -33,6 +36,7 @@ from app.contract_export import render_modified_contract_docx
 from app.logger import get_logger
 from app.schemas import ClauseUpdate, CursorPage, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.services.exceptions import (
+    CapacityError,
     ConflictError,
     ManualFindingLimitError,
     NotFoundError,
@@ -112,7 +116,73 @@ def list_reports(
     )
 
 
+class _ReviewAdmission:
+    """Bound concurrent synchronous reviews in this process.
+
+    A review can hold a request for minutes when an LLM is configured. Without a
+    ceiling, a burst of uploads saturates the threadpool and every other endpoint
+    (health checks, listings, logins) queues behind it. The gate rejects instead
+    of queueing so the API can answer 429 + Retry-After.
+
+    The limit is read from settings on every call so tests and configuration
+    reloads take effect without rebuilding the semaphore owner.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._limit: int | None = None
+        self._semaphore: threading.BoundedSemaphore | None = None
+
+    def _budget(self) -> threading.BoundedSemaphore | None:
+        limit = int(settings.review_max_concurrency)
+        with self._lock:
+            if limit != self._limit:
+                self._limit = limit
+                self._semaphore = threading.BoundedSemaphore(limit) if limit > 0 else None
+            return self._semaphore
+
+    @contextmanager
+    def slot(self):
+        semaphore = self._budget()
+        if semaphore is not None and not semaphore.acquire(blocking=False):
+            metrics.review_admission_rejections_total.inc()
+            raise CapacityError()
+        metrics.review_inflight.inc()
+        try:
+            yield
+        finally:
+            metrics.review_inflight.dec()
+            if semaphore is not None:
+                semaphore.release()
+
+
+review_admission = _ReviewAdmission()
+
+
 def review_contract(
+    *,
+    data: bytes,
+    filename: str,
+    span_extraction: bool,
+    review_perspective: ReviewPerspective,
+    agent: Any,
+    store: Any,
+    actor: Any | None = None,
+) -> ReviewReport:
+    """Run the review pipeline under the process-wide admission budget."""
+    with review_admission.slot():
+        return _review_contract(
+            data=data,
+            filename=filename,
+            span_extraction=span_extraction,
+            review_perspective=review_perspective,
+            agent=agent,
+            store=store,
+            actor=actor,
+        )
+
+
+def _review_contract(
     *,
     data: bytes,
     filename: str,

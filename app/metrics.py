@@ -129,6 +129,17 @@ rule_engine_duration_seconds = Histogram(
     buckets=(0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0),
 )
 
+# 同步审查准入（背压）指标
+review_inflight = Gauge(
+    "review_inflight",
+    "Synchronous reviews currently executing in this process",
+)
+
+review_admission_rejections_total = Counter(
+    "review_admission_rejections_total",
+    "Synchronous reviews rejected because the concurrency budget was full",
+)
+
 # 认证指标
 auth_attempts_total = Counter(
     "auth_attempts_total",

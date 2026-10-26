@@ -113,6 +113,9 @@ class Settings(BaseSettings):
     llm_tenant_max_concurrency: int = 8  # 单进程内同一租户的 LLM 调用上限
     llm_max_review_clauses: int = 200
     llm_cache_max_entries: int = 1024
+    # 同步审查的进程内并发上限；0 表示不限制（生产不建议）。
+    # 超限时 API 返回 429 + Retry-After，而不是让请求无限排队。
+    review_max_concurrency: int = 4
     llm_cache_ttl_seconds: int = 3600
     llm_tenant_policies_json: str = ""
     agent_cache_max_tenants: int = 128
@@ -283,6 +286,8 @@ class Settings(BaseSettings):
             raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
         if self.llm_max_review_clauses < 0:
             raise RuntimeError("LLM_MAX_REVIEW_CLAUSES must be >= 0")
+        if self.review_max_concurrency < 0:
+            raise RuntimeError("REVIEW_MAX_CONCURRENCY must be >= 0")
         if not self.rag_collection_name.isidentifier():
             raise RuntimeError("RAG_COLLECTION_NAME must be an identifier")
         if self.rag_top_k < 1 or self.rag_top_k > 20:
