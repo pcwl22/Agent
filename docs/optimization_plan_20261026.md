@@ -162,7 +162,7 @@ E:\Agent
 |---|---|---|---|
 | 1.1 | 持久层按聚合拆分 | 在现有 `app/repositories/` 下建 `jobs.py / reports.py / rules.py / tenants.py / audit.py / evaluation.py / payload_cleanup.py`，把 `PostgresStore` 的 131 个方法按归属迁出；`PostgresStore` 保留为薄 facade 转发，先不改调用方 | 单文件 ≤ 800 行；`PostgresStore` ≤ 120 行 |
 | 1.2 | 定义 StorePort 并加契约测试 | `Protocol` 声明仓储接口；同一套契约测试对 Postgres / InMemory / Json 三个实现参数化运行 | 3 个实现同一份契约测试全绿 |
-| 1.3 | 实验子系统出产品包 | `app/verification/` → 顶层 `verification/`（或 `experiments/verification/`），更新 import、CI 的 ruff/pytest 路径；`Dockerfile` 只 `COPY app`（其余不变） | `docker build` 镜像内无 verification；CI 的 `verification-core` job 仍全绿 |
+| 1.3 | 实验子系统出产品包 | `app/verification/` → 顶层 `verification/`，更新 import（**134 处**：包内 40、`tests/verification` 60、`eval/contract_nli` 19、`scripts` 15）与 CI 的 ruff/pytest 路径；`Dockerfile` 只 `COPY app`（其余不变） | `docker build` 镜像内无 verification；CI 的 `verification-core` job 仍全绿 |
 | 1.4 | 路由层去 SQL | `routers/postgres_evaluation.py` 的 SQL 下沉到 `repositories/evaluation.py` | router 文件 ≤ 6 KB |
 
 风险控制：1.1 只做"搬迁 + 转发"，不改逻辑；每迁一个聚合跑一次相关测试子集。
@@ -256,3 +256,22 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 2. 本地 `.venv` 仍缺 FastAPI 等运行依赖，全量 pytest 依旧只能在 Docker/CI 里跑；这是 Phase 2 的 2.1。
 3. `app/verification/` 仍在产品包内（Phase 1 的 1.3 迁移）。
 4. 本次提交的 `app/rule_engine.py` 改动只经过静态检查与 lint，**未在本机跑测试**；需在 CI 或 Phase 2 的测试入口里确认。
+
+---
+
+## 9. 结构整理记录（2026-10-26，第二部分）
+
+在第一阶段止血之后，按"更新 README + 整理项目结构"又做了一轮：
+
+| 项 | 结果 |
+|---|---|
+| 文档归档 | `docs/` 顶层 109 → 42 篇；67 篇带日期的一次性运行记录移入 `docs/archive/2026/` |
+| 链接修复 | 32 个文档的相对链接按新位置重算；README + docs 全量校验 0 处失效 |
+| 文档索引 | 新增 `docs/README.md`，按计划/架构/安全治理/评估迭代/交付运维/归档六类索引 |
+| README | 新增「快速开始」与「项目结构」两节，目录树与边界约定对齐实际；「设计文档」改为「文档索引」；记录仓库整理状态 |
+| 实验包边界 | 新增 `app/verification/README.md`，说明其离线定位、入口命令、依赖锁文件与 CI job，并标注迁出所需的 134 个 import 点 |
+| 根目录 | 删除空的 `.agents/`，根目录同级目录收敛到 21 个 |
+
+**未做（有意）**：`app/verification/` 的物理迁移。它需要同时改 134 个 import 与 CI 路径，而本机仍无法运行 `tests/verification`（缺依赖），贸然搬迁无法自证。
+
+下一步仍是 Phase 1.1（持久层按聚合拆分）与 1.3（实验包迁出），前者可先在 Docker 外做纯静态搬迁，后者建议等 Phase 2.1 的测试入口就绪后再动。
