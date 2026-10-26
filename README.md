@@ -109,10 +109,11 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 │  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
 │  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
 │  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
-│  ├─ repositories/           PostgreSQL 仓储（评估数据与 payload 清理）
+│  ├─ ports/                   持久化端口：与适配器无关的异常与 Protocol 契约
+│  ├─ repositories/            PostgreSQL 适配器：按聚合拆分的仓储与 mixin
 │  ├─ verification/           验证实验子系统：与 API 无耦合，单独锁依赖（迁出见 Phase 1.3）
 │  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
-│                             postgres_store、storage、worker、auth 等
+│                             postgres_store（门面）、storage、worker、auth 等
 ├─ frontend/                  Vue 3 + Vite 工作台（src/、e2e/、dist/）
 ├─ tests/                     1,138 个测试函数；verification/ 为实验子系统的测试
 ├─ eval/                      LLM 评估套件、smoke 与公开基准适配（contract_nli/）
@@ -131,6 +132,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 结构约定：
 
 - `app/verification/` 是独立实验子系统（40 个模块）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证。它目前仍随生产镜像分发；迁移到独立顶层包需要同步修改 134 个 import 点，安排在计划的 Phase 1.3。
+- 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/spec_layered_decoupling.md)。
 - `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
 - 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。
 

@@ -160,8 +160,8 @@ E:\Agent
 
 | # | 任务 | 具体动作 | 验收 |
 |---|---|---|---|
-| 1.1 | 持久层按聚合拆分 | 在现有 `app/repositories/` 下建 `jobs.py / reports.py / rules.py / tenants.py / audit.py / evaluation.py / payload_cleanup.py`，把 `PostgresStore` 的 131 个方法按归属迁出；`PostgresStore` 保留为薄 facade 转发，先不改调用方 | 单文件 ≤ 800 行；`PostgresStore` ≤ 120 行 |
-| 1.2 | 定义 StorePort 并加契约测试 | `Protocol` 声明仓储接口；同一套契约测试对 Postgres / InMemory / Json 三个实现参数化运行 | 3 个实现同一份契约测试全绿 |
+| 1.1 | 持久层按聚合拆分 ✅ | 已把 `PostgresStore` 的 131 个方法拆到 `app/repositories/postgres/` 的 11 个 mixin + `rows.py`，`app/postgres_store.py` 收敛为 37 行门面；公开方法集合逐项比对一致 | 单文件 ≤ 800 行（最大 757）；门面 37 行 |
+| 1.2 | 定义 StorePort 并加契约测试 ✅ | `app/ports/` 定义 7 个 Protocol（Tenant/Report/Paged/Audit/VerifiableAudit/WorkQueue/Rule）；`tests/test_store_ports.py` 校验 Postgres 与两个本地实现的适配器一致性 | 契约测试全绿（含反例证明非空转） |
 | 1.3 | 实验子系统出产品包 | `app/verification/` → 顶层 `verification/`，更新 import（**134 处**：包内 40、`tests/verification` 60、`eval/contract_nli` 19、`scripts` 15）与 CI 的 ruff/pytest 路径；`Dockerfile` 只 `COPY app`（其余不变） | `docker build` 镜像内无 verification；CI 的 `verification-core` job 仍全绿 |
 | 1.4 | 路由层去 SQL | `routers/postgres_evaluation.py` 的 SQL 下沉到 `repositories/evaluation.py` | router 文件 ≤ 6 KB |
 
@@ -275,3 +275,41 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 **未做（有意）**：`app/verification/` 的物理迁移。它需要同时改 134 个 import 与 CI 路径，而本机仍无法运行 `tests/verification`（缺依赖），贸然搬迁无法自证。
 
 下一步仍是 Phase 1.1（持久层按聚合拆分）与 1.3（实验包迁出），前者可先在 Docker 外做纯静态搬迁，后者建议等 Phase 2.1 的测试入口就绪后再动。
+
+---
+
+## 10. 分层解耦执行记录（2026-10-26，第三部分）
+
+### 前置：先把测试跑起来
+
+本机 `.venv` 补齐 `requirements-dev.lock.txt`（158 个包，哈希锁定）后，基线为 **1,658 passed / 87 skipped**（含 `tests/verification`，9 分 19 秒）。
+
+两处环境/仓库存量问题顺手修掉：
+
+- `tests/verification` 有 3 个模块 `from work import ...`，而 `work/` 从未入库且在 `.gitignore` 内 → 干净检出必然收集失败。改为 `pytest.importorskip` 并注明原因。
+- 本机 `C:\Users\<user>\AppData\Local\Temp\pytest-of-*` 的 ACL 损坏，导致 505 个 setup error；用 `--basetemp artifacts\pytest-tmp` + 覆盖 `TEMP/TMP` 后全部消失。**CI 不受影响，这是本机环境问题。**
+
+### 改动
+
+| 项 | 内容 |
+| --- | --- |
+| 端口层 | 新增 `app/ports/`：`StoreError` / `AuditWriteError` / `RuleStateConflict`，以及 `TenantStore`、`ReportStore`、`PagedReportStore`、`AuditStore`、`VerifiableAuditStore`、`WorkQueueStore`、`RuleStore` 七个 Protocol |
+| 依赖方向 | `app/api_helpers.py` 由 182 行缩到 58 行，只保留 `store_name` / `get_report_or_404`；审计与报告/任务访问器移到 `app/services/store_access.py`，7 个 service 改从服务层导入，服务层不再 import FastAPI |
+| 持久层拆分 | `app/postgres_store.py` 3,472 行 / 131 方法 → 37 行门面 + `app/repositories/postgres/` 下的 `base / contracts / auth / reports / jobs / samples / rules / evaluation / iterations / canary / audit / rows` |
+| 异常去适配器化 | 路由与服务不再 `from app.postgres_store import AuditWriteError`，改为 `app.ports.errors`；旧导入路径保留别名 |
+| 新增门禁 | `tests/test_layer_boundaries.py`（静态 import 检查：服务层不得 import FastAPI / api_helpers / 具体适配器；路由层不得 import 具体适配器）、`tests/test_store_ports.py`（协议一致性） |
+
+### 验证
+
+- 拆分前后 `PostgresStore` 公开方法集合逐项比对：**131 → 131**，无缺失、无多余（`dir()` 过滤掉 `__init__`/`__del__`）。
+- 核心套件（排除 `tests/verification`）：**751 passed / 84 skipped**（重构前 746+1 failed，失败项是唯一一处 monkeypatch 旧模块全局变量的测试，已改为 patch 新模块）。
+- 全量套件：**1,666 passed / 87 skipped**（基线 1,658 + 新增 8 项门禁测试），零失败。
+- 单个文件最大 757 行（canary），其余 28–703 行。
+- `ruff check app tests --select E4,E7,E9,F` 全绿；`compileall` 通过。
+
+### 代价与遗留
+
+1. `PostgresStore` 仍是一个 131 方法的**门面类**，只是实现分散到 11 个 mixin。真正的"按聚合注入仓储"（`store.reports.save()`）没有做——那会改动全部调用点，属于另一个量级的重构。
+2. 服务签名仍是 `store: Any`。协议已可被 `isinstance` 检查并有契约测试，但缺少 mypy，注解迁移的收益有限，未全量替换。
+3. 三个 mixin 仍然偏大（canary 757、rules 703、jobs 641 行），下一步可按"读/写"继续切。
+4. 分层没有强制门禁工具（import-linter），目前只有静态测试兜住三条最关键的方向约束。
