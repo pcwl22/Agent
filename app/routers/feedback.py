@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api_helpers import audit, audit_record, list_stored_reports
+from app.services.store_access import audit, audit_record, list_stored_reports
 from app.auth import ActorContext, require_api_key, require_scopes
 from app.dependencies import get_tenant_store
 from app.routers.evaluation_support import (
@@ -24,7 +24,7 @@ from app.schemas import (
 )
 from app.services import feedback as feedback_service
 from app.services.exceptions import ValidationError
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 
 router = APIRouter()
 

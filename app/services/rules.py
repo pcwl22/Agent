@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.api_helpers import audit
+from app.services.store_access import audit
 from app.auth import ActorContext
 from app.config import settings
 from app.contract_taxonomy import CONTRACT_TYPE_CODES, infer_contract_type

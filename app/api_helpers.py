@@ -1,106 +1,55 @@
-"""Shared helpers for API routers."""
+"""HTTP-layer helpers for API routers.
+
+The non-HTTP store accessors live in `app.services.store_access`, so application
+services do not import this module (and therefore never pull FastAPI into the
+service layer). The names below are re-exported for routers and older callers.
+"""
+
 from __future__ import annotations
 
 from typing import Any
 
 from fastapi import HTTPException
 
-from app import api_state
-from app.auth import ActorContext
 from app.dependencies import get_store
-from app.logger import get_logger
-from app.models import ReviewJob, ReviewReport
-from app.postgres_store import AuditWriteError, PostgresStore
-from app.request_context import get_request_context
-from app.services import dlp
+from app.models import ReviewReport
+from app.services.store_access import (  # noqa: F401  (re-exported for callers)
+    audit,
+    audit_record,
+    delete_jobs_for_report,
+    delete_report,
+    list_jobs,
+    list_stored_reports,
+    load_job,
+    load_report,
+    purge_cached_jobs_for_report,
+    save_job,
+    save_report,
+)
 
-logger = get_logger("api")
+__all__ = [
+    "audit",
+    "audit_record",
+    "delete_jobs_for_report",
+    "delete_report",
+    "get_report_or_404",
+    "list_jobs",
+    "list_stored_reports",
+    "load_job",
+    "load_report",
+    "purge_cached_jobs_for_report",
+    "save_job",
+    "save_report",
+    "store_name",
+]
 
 
 def store_name(store: Any | None = None) -> str:
+    """Human-readable persistence backend label for the system endpoints."""
     store = store or get_store()
-    if isinstance(store, PostgresStore):
+    if callable(getattr(store, "for_tenant", None)):
         return "postgresql"
     return f"json:{getattr(store, 'root', '')}"
-
-
-def audit(
-    action: str,
-    resource_type: str,
-    resource_id: str,
-    detail: dict | None = None,
-    store: Any | None = None,
-    actor: ActorContext | None = None,
-    critical: bool = False,
-) -> None:
-    """Append an audit event, optionally failing closed for critical events."""
-    store = store or get_store()
-    record = audit_record(
-        action,
-        resource_type,
-        resource_id,
-        detail,
-        actor=actor,
-    )
-    payload = record["detail"]
-    try:
-        if hasattr(store, "add_audit"):
-            store.add_audit(
-                record["action"],
-                record["resource_type"],
-                record["resource_id"],
-                payload,
-            )
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("审计日志写入失败")
-        if critical:
-            if isinstance(exc, AuditWriteError):
-                raise
-            raise AuditWriteError("关键审计日志写入失败") from exc
-
-
-def audit_record(
-    action: str,
-    resource_type: str,
-    resource_id: str,
-    detail: dict | None = None,
-    *,
-    actor: ActorContext | None = None,
-) -> dict[str, Any]:
-    """Build one redacted audit record for transactional store operations."""
-    payload = dict(detail or {})
-    request_context = get_request_context()
-    if request_context is not None:
-        payload.setdefault("request_id", request_context.request_id)
-        payload.setdefault("request_method", request_context.method)
-        payload.setdefault("request_path", request_context.path)
-    if actor is not None:
-        payload.update(
-            {
-                "actor_id": actor.actor_id,
-                "actor_roles": sorted(actor.roles),
-                "actor_scopes": sorted(actor.scopes),
-                "actor_auth_method": actor.auth_method,
-                "tenant_id": actor.tenant_id,
-                "credential_id": actor.credential_id,
-            }
-        )
-    else:
-        payload.setdefault("actor_id", "system:application")
-        payload.setdefault("credential_id", "internal")
-        payload.setdefault("actor_auth_method", "internal")
-    payload = dlp.redact_data(payload)
-    return {
-        "action": dlp.redact_text(action),
-        "resource_type": dlp.redact_text(resource_type),
-        "resource_id": dlp.redact_text(resource_id),
-        "detail": payload,
-        "actor_id": payload.get("actor_id"),
-        "credential_id": payload.get("credential_id"),
-        "request_id": payload.get("request_id"),
-        "request_method": payload.get("request_method"),
-        "request_path": payload.get("request_path"),
-    }
 
 
 def get_report_or_404(report_id: str, store: Any | None = None) -> ReviewReport:
@@ -108,75 +57,3 @@ def get_report_or_404(report_id: str, store: Any | None = None) -> ReviewReport:
     if report is None:
         raise HTTPException(status_code=404, detail="报告不存在或已过期")
     return report
-
-
-def save_report(
-    report: ReviewReport,
-    store: Any | None = None,
-    expected_revision: int | None = None,
-) -> bool:
-    store = store or get_store()
-    if expected_revision is not None and hasattr(store, "save_report_if_revision"):
-        return bool(store.save_report_if_revision(report, expected_revision))
-    if hasattr(store, "save_report"):
-        store.save_report(report)
-    else:
-        store.save(report)
-    return True
-
-
-def load_report(report_id: str, store: Any | None = None) -> ReviewReport | None:
-    store = store or get_store()
-    if hasattr(store, "get_report"):
-        return store.get_report(report_id)
-    return store.get(report_id)
-
-
-def list_stored_reports(store: Any | None = None) -> list[ReviewReport]:
-    store = store or get_store()
-    if hasattr(store, "list_reports"):
-        return store.list_reports()
-    return store.list()
-
-
-def delete_report(report_id: str, store: Any | None = None) -> bool:
-    store = store or get_store()
-    if hasattr(store, "delete_report"):
-        return bool(store.delete_report(report_id))
-    if hasattr(store, "delete"):
-        return bool(store.delete(report_id))
-    return False
-
-
-def purge_cached_jobs_for_report(report_id: str) -> None:
-    """Drop in-process cached jobs that point at a deleted report."""
-    for job_id, job in list(api_state.JOBS.items()):
-        if job.report_id == report_id:
-            api_state.JOBS.pop(job_id, None)
-
-
-def delete_jobs_for_report(report_id: str, store: Any | None = None) -> None:
-    purge_cached_jobs_for_report(report_id)
-    store = store or get_store()
-    if hasattr(store, "delete_jobs_for_report"):
-        store.delete_jobs_for_report(report_id)
-
-
-def save_job(job: ReviewJob, store: Any | None = None) -> None:
-    store = store or get_store()
-    if hasattr(store, "save_job"):
-        store.save_job(job)
-
-
-def load_job(job_id: str, store: Any | None = None) -> ReviewJob | None:
-    store = store or get_store()
-    if hasattr(store, "get_job"):
-        return store.get_job(job_id)
-    return None
-
-
-def list_jobs(status: str | None = None, store: Any | None = None) -> list[ReviewJob]:
-    store = store or get_store()
-    if hasattr(store, "list_jobs"):
-        return store.list_jobs(status=status)
-    return []

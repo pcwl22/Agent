@@ -30,7 +30,7 @@ from app.services.exceptions import (
     NotFoundError,
     ValidationError,
 )
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.upload_utils import read_contract_upload
 
 logger = get_logger("api")

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app import evaluation
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.schemas import (
     CursorPage,
     EvaluationSummary,

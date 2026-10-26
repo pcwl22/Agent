@@ -20,7 +20,7 @@ from app.config import settings
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewPerspective
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.services import review_jobs as review_job_service
 from app.services.exceptions import (
     ConflictError,

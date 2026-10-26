@@ -5,10 +5,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api_helpers import audit, audit_record
+from app.services.store_access import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.schemas import (
     CanaryCreateRequest,
     IterationApprovalRequest,

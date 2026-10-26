@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.api_helpers import audit, audit_record
+from app.services.store_access import audit, audit_record
 from app.contract_taxonomy import infer_contract_type
 from app.logger import get_logger
 from app.models import Finding, PipelineStatus, ReviewReport, RiskLevel, SourceType

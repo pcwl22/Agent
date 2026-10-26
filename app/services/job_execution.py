@@ -10,7 +10,7 @@ from typing import Any
 
 from app import api_state
 from app.agent import ContractReviewAgent
-from app.api_helpers import (
+from app.services.store_access import (
     audit,
     audit_record,
     delete_report as delete_stored_report,
@@ -24,7 +24,7 @@ from app.dependencies import get_agent, get_store
 from app.logger import get_logger
 from app.metrics import job_processing_duration_seconds, job_queue_size, job_retries_total
 from app.models import JobStatus, ReviewJob, ReviewPerspective
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.services import canary as canary_service
 from app.services import review_jobs as review_job_service
 from app.services import rules as rule_service

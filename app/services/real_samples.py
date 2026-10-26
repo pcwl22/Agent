@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app import evaluation
-from app.api_helpers import audit, audit_record
+from app.services.store_access import audit, audit_record
 from app.auth import ActorContext
 from app.pagination import paginate_items
 from app.schemas import (
