@@ -1,0 +1,641 @@
+"""Async job queue: claims, leases, retries, dead letters and payload cleanup."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from app.models import ReviewJob
+from app.repositories.postgres.rows import _job_from_row
+
+
+class JobMixin:
+    """Async job queue: claims, leases, retries, dead letters and payload cleanup."""
+
+    def save_job(self, job: ReviewJob) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO review_jobs (
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                        lease_expires_at, heartbeat_at, created_at, updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (job_id) DO UPDATE SET
+                        status = EXCLUDED.status,
+                        filename = EXCLUDED.filename,
+                        payload_path = EXCLUDED.payload_path,
+                        use_span_extraction = EXCLUDED.use_span_extraction,
+                        review_perspective = EXCLUDED.review_perspective,
+                        report_id = EXCLUDED.report_id,
+                        error = EXCLUDED.error,
+                        attempts = EXCLUDED.attempts,
+                        max_attempts = EXCLUDED.max_attempts,
+                        next_run_at = EXCLUDED.next_run_at,
+                        last_error_code = EXCLUDED.last_error_code,
+                        last_error_at = EXCLUDED.last_error_at,
+                        dead_lettered_at = EXCLUDED.dead_lettered_at,
+                        lease_owner = EXCLUDED.lease_owner,
+                        lease_expires_at = EXCLUDED.lease_expires_at,
+                        heartbeat_at = EXCLUDED.heartbeat_at,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    (
+                        job.job_id,
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.created_at,
+                        job.updated_at,
+                    ),
+                )
+
+    def get_job(self, job_id: str) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT job_id, status, filename, payload_path, use_span_extraction,
+                           review_perspective, report_id, error, attempts, max_attempts,
+                           next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                           lease_expires_at, heartbeat_at, created_at, updated_at
+                    FROM review_jobs WHERE job_id = %s
+                    """,
+                    (job_id,),
+                )
+                row = cur.fetchone()
+        if not row:
+            return None
+        return _job_from_row(row)
+
+    def delete_dead_letter_job(self, job_id: str) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_dead_letter_with_cursor(
+                    cur, job_id
+                )
+                cur.execute(
+                    "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
+                    (job_id,),
+                )
+                return bool(cur.rowcount)
+
+    def delete_dead_letter_job_with_audit(
+        self,
+        job_id: str,
+        audit: dict[str, Any],
+    ) -> bool:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_dead_letter_with_cursor(
+                    cur, job_id
+                )
+                cur.execute(
+                    "DELETE FROM review_jobs WHERE job_id = %s AND status = 'dead_letter'",
+                    (job_id,),
+                )
+                if not cur.rowcount:
+                    return False
+                self._append_audit_record_with_cursor(cur, audit)
+                return True
+
+    def purge_expired_dead_letter_jobs(
+        self,
+        before: datetime,
+    ) -> list[tuple[str, str | None]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_expired_dead_letters_with_cursor(
+                    cur, before
+                )
+                cur.execute(
+                    """
+                    DELETE FROM review_jobs
+                    WHERE status = 'dead_letter'
+                      AND COALESCE(dead_lettered_at, updated_at) < %s
+                    RETURNING job_id, payload_path
+                    """,
+                    (before,),
+                )
+                return [(str(row[0]), row[1]) for row in cur.fetchall()]
+
+    def purge_expired_dead_letter_jobs_with_audit(
+        self,
+        before: datetime,
+        audit_template: dict[str, Any],
+    ) -> list[tuple[str, str | None]]:
+        """Delete expired dead letters and append each audit in one transaction."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                self._payload_cleanup_repository.enqueue_expired_dead_letters_with_cursor(
+                    cur, before
+                )
+                cur.execute(
+                    """
+                    DELETE FROM review_jobs
+                    WHERE status = 'dead_letter'
+                      AND COALESCE(dead_lettered_at, updated_at) < %s
+                    RETURNING job_id, payload_path
+                    """,
+                    (before,),
+                )
+                rows = [(str(row[0]), row[1]) for row in cur.fetchall()]
+                for job_id, _payload_path in rows:
+                    audit = dict(audit_template)
+                    audit["resource_id"] = job_id
+                    self._append_audit_record_with_cursor(cur, audit)
+                return rows
+
+    def list_jobs(self, status: str | None = None) -> list[ReviewJob]:
+        sql = """
+            SELECT job_id, status, filename, payload_path, use_span_extraction,
+                   review_perspective, report_id, error, attempts, max_attempts,
+                   next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                   lease_expires_at, heartbeat_at, created_at, updated_at
+            FROM review_jobs
+        """
+        params: tuple = ()
+        if status is not None:
+            sql += " WHERE status = %s"
+            params = (status,)
+        sql += " ORDER BY created_at ASC"
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+        return [_job_from_row(row) for row in rows]
+
+    def count_jobs_by_status(self) -> dict[str, int]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT status, COUNT(*) FROM review_jobs GROUP BY status")
+                rows = cur.fetchall()
+        return {str(status): int(count) for status, count in rows}
+
+    def list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
+        """Return terminal job payload paths visible to the current tenant."""
+        return self._payload_cleanup_repository.list_terminal_job_payloads(limit)
+
+    def mark_terminal_job_payload_cleaned(self, job_id: str, payload_path: str) -> bool:
+        """Clear a terminal job's payload reference after unlink or confirmed absence."""
+        return self._payload_cleanup_repository.mark_terminal_job_payload_cleaned(
+            job_id, payload_path
+        )
+
+    def list_job_payload_cleanups(self, limit: int = 100) -> list[tuple[str, str]]:
+        """Return durable payload cleanup work that is due for this tenant."""
+        return self._payload_cleanup_repository.list_cleanups(limit)
+
+    def complete_job_payload_cleanup(self, cleanup_id: str) -> bool:
+        return self._payload_cleanup_repository.complete_cleanup(cleanup_id)
+
+    def complete_job_payload_cleanup_by_path(self, payload_path: str) -> int:
+        return self._payload_cleanup_repository.complete_cleanup_by_path(payload_path)
+
+    def fail_job_payload_cleanup(self, cleanup_id: str, error: str) -> bool:
+        """Record a bounded diagnostic and exponentially defer the next retry."""
+        return self._payload_cleanup_repository.fail_cleanup(cleanup_id, error)
+
+    def claim_job(
+        self, job_id: str, worker_id: str, lease_seconds: int = 300
+    ) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = %s,
+                        attempts = attempts + 1,
+                        next_run_at = NULL,
+                        lease_owner = %s,
+                        lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    WHERE job_id = %s
+                      AND attempts < max_attempts
+                      AND (
+                          (status = %s AND (next_run_at IS NULL OR next_run_at <= now()))
+                          OR (status = %s AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
+                      )
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
+                              lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    (
+                        "running",
+                        worker_id,
+                        max(1, lease_seconds),
+                        job_id,
+                        "queued",
+                        "running",
+                    ),
+                )
+                row = cur.fetchone()
+        return _job_from_row(row) if row else None
+
+    def claim_jobs(
+        self, limit: int, worker_id: str, lease_seconds: int = 300
+    ) -> list[ReviewJob]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    WITH candidates AS (
+                        SELECT job_id
+                        FROM review_jobs
+                        WHERE attempts < max_attempts
+                          AND (
+                              (status = %s AND (next_run_at IS NULL OR next_run_at <= now()))
+                              OR (status = %s AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
+                          )
+                        ORDER BY COALESCE(next_run_at, created_at) ASC, created_at ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT %s
+                    )
+                    UPDATE review_jobs AS jobs
+                    SET status = %s,
+                        attempts = jobs.attempts + 1,
+                        next_run_at = NULL,
+                        lease_owner = %s,
+                        lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    FROM candidates
+                    WHERE jobs.job_id = candidates.job_id
+                    RETURNING jobs.job_id, jobs.status, jobs.filename, jobs.payload_path,
+                              jobs.use_span_extraction, jobs.review_perspective, jobs.report_id,
+                              jobs.error, jobs.attempts, jobs.max_attempts, jobs.next_run_at,
+                              jobs.last_error_code, jobs.last_error_at, jobs.dead_lettered_at,
+                              jobs.lease_owner, jobs.lease_expires_at,
+                              jobs.heartbeat_at, jobs.created_at, jobs.updated_at
+                    """,
+                    (
+                        "queued",
+                        "running",
+                        max(0, limit),
+                        "running",
+                        worker_id,
+                        max(1, lease_seconds),
+                    ),
+                )
+                rows = cur.fetchall()
+        return sorted(
+            (_job_from_row(row) for row in rows), key=lambda item: item.created_at
+        )
+
+    def sweep_exhausted_jobs(self) -> int:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'dead_letter',
+                        error = %s,
+                        last_error_code = COALESCE(last_error_code, 'retry_exhausted'),
+                        last_error_at = now(),
+                        dead_lettered_at = now(),
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE status = 'running'
+                      AND attempts >= max_attempts
+                      AND (lease_expires_at IS NULL OR lease_expires_at <= now())
+                    RETURNING job_id, attempts
+                    """,
+                    ("审查任务多次重试后仍失败",),
+                )
+                rows = cur.fetchall()
+                for job_id, attempts in rows:
+                    self._append_audit_with_cursor(
+                        cur,
+                        "job.dead_letter",
+                        "review_job",
+                        str(job_id),
+                        {"reason": "retry_exhausted", "attempts": int(attempts)},
+                        actor_id="system:worker",
+                        credential_id="internal",
+                    )
+                return len(rows)
+
+    def create_job_with_audit(
+        self,
+        job: ReviewJob,
+        audit: dict[str, Any],
+    ) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO review_jobs (
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    """,
+                    (
+                        job.job_id,
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.created_at,
+                        job.updated_at,
+                    ),
+                )
+                self._append_audit_record_with_cursor(cur, audit)
+
+    def create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        scope: str = "global",
+    ) -> tuple[ReviewJob, bool]:
+        return self._create_job_idempotently(
+            job,
+            key_hash,
+            fingerprint,
+            scope=scope,
+            audit=None,
+        )
+
+    def create_job_idempotently_with_audit(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        audit: dict[str, Any],
+        scope: str = "global",
+    ) -> tuple[ReviewJob, bool]:
+        return self._create_job_idempotently(
+            job,
+            key_hash,
+            fingerprint,
+            scope=scope,
+            audit=audit,
+        )
+
+    def _create_job_idempotently(
+        self,
+        job: ReviewJob,
+        key_hash: str,
+        fingerprint: str,
+        *,
+        scope: str,
+        audit: dict[str, Any] | None,
+    ) -> tuple[ReviewJob, bool]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO review_jobs (
+                        job_id, status, filename, payload_path, use_span_extraction,
+                        review_perspective, report_id, error, attempts, max_attempts,
+                        next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                        idempotency_scope, idempotency_key_hash, request_fingerprint
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    ON CONFLICT DO NOTHING
+                    RETURNING job_id
+                    """,
+                    (
+                        job.job_id,
+                        job.status.value,
+                        job.filename,
+                        job.payload_path,
+                        job.use_span_extraction,
+                        job.review_perspective.value,
+                        job.report_id,
+                        job.error,
+                        job.attempts,
+                        job.max_attempts,
+                        job.next_run_at,
+                        job.last_error_code,
+                        job.last_error_at,
+                        job.dead_lettered_at,
+                        job.lease_owner,
+                        job.lease_expires_at,
+                        job.heartbeat_at,
+                        job.created_at,
+                        job.updated_at,
+                        scope,
+                        key_hash,
+                        fingerprint,
+                    ),
+                )
+                if cur.fetchone() is not None:
+                    if audit is not None:
+                        self._append_audit_record_with_cursor(cur, audit)
+                    return job, True
+                cur.execute(
+                    """
+                    SELECT request_fingerprint,
+                           job_id, status, filename, payload_path, use_span_extraction,
+                           review_perspective, report_id, error, attempts, max_attempts,
+                           next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                           lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    FROM review_jobs
+                    WHERE idempotency_scope = %s AND idempotency_key_hash = %s
+                    """,
+                    (scope, key_hash),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise RuntimeError(
+                        "idempotent job insert conflicted without an existing row"
+                    )
+                if row[0] != fingerprint:
+                    raise ValueError("idempotency key conflicts with another request")
+                return _job_from_row(row[1:]), False
+
+    def requeue_job(
+        self, job_id: str, additional_attempts: int = 3
+    ) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'queued',
+                        max_attempts = attempts + %s,
+                        next_run_at = now(),
+                        error = NULL,
+                        dead_lettered_at = NULL,
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE job_id = %s AND status = 'dead_letter'
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    (max(1, additional_attempts), job_id),
+                )
+                row = cur.fetchone()
+        return _job_from_row(row) if row else None
+
+    def requeue_job_with_audit(
+        self,
+        job_id: str,
+        additional_attempts: int,
+        audit: dict[str, Any],
+    ) -> ReviewJob | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET status = 'queued',
+                        max_attempts = attempts + %s,
+                        next_run_at = now(),
+                        error = NULL,
+                        dead_lettered_at = NULL,
+                        lease_owner = NULL,
+                        lease_expires_at = NULL,
+                        updated_at = now()
+                    WHERE job_id = %s AND status = 'dead_letter'
+                    RETURNING job_id, status, filename, payload_path, use_span_extraction,
+                              review_perspective, report_id, error, attempts, max_attempts,
+                              next_run_at, last_error_code, last_error_at, dead_lettered_at,
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                    """,
+                    (max(1, additional_attempts), job_id),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                self._append_audit_record_with_cursor(cur, audit)
+                return _job_from_row(row)
+
+    def heartbeat_job(
+        self, job_id: str, worker_id: str, lease_seconds: int = 300
+    ) -> bool:
+        """Renew a running job lease only while ``worker_id`` still owns it."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE review_jobs
+                    SET lease_expires_at = now() + make_interval(secs => %s),
+                        heartbeat_at = now(),
+                        updated_at = now()
+                    WHERE job_id = %s
+                      AND status = %s
+                      AND lease_owner = %s
+                      AND lease_expires_at > now()
+                    """,
+                    (max(1, lease_seconds), job_id, "running", worker_id),
+                )
+                return bool(cur.rowcount)
+
+    def update_job_if_owner(self, job: ReviewJob, worker_id: str) -> bool:
+        """Persist a worker result only if the current running lease is still owned."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                return self._update_job_if_owner_with_cursor(cur, job, worker_id)
+
+    def update_job_if_owner_with_audit(
+        self,
+        job: ReviewJob,
+        worker_id: str,
+        audit: dict[str, Any],
+    ) -> bool:
+        """Persist a leased worker transition and its audit in one transaction."""
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                if not self._update_job_if_owner_with_cursor(cur, job, worker_id):
+                    return False
+                self._append_audit_record_with_cursor(cur, audit)
+                return True
+
+    @staticmethod
+    def _update_job_if_owner_with_cursor(
+        cur: Any, job: ReviewJob, worker_id: str
+    ) -> bool:
+        cur.execute(
+            """
+            UPDATE review_jobs
+            SET status = %s,
+                filename = %s,
+                payload_path = %s,
+                use_span_extraction = %s,
+                review_perspective = %s,
+                report_id = %s,
+                error = %s,
+                attempts = %s,
+                max_attempts = %s,
+                next_run_at = %s,
+                last_error_code = %s,
+                last_error_at = %s,
+                dead_lettered_at = %s,
+                lease_owner = %s,
+                lease_expires_at = %s,
+                heartbeat_at = %s,
+                updated_at = %s
+            WHERE job_id = %s
+              AND status = %s
+              AND lease_owner = %s
+              AND lease_expires_at > now()
+            """,
+            (
+                job.status.value,
+                job.filename,
+                job.payload_path,
+                job.use_span_extraction,
+                job.review_perspective.value,
+                job.report_id,
+                job.error,
+                job.attempts,
+                job.max_attempts,
+                job.next_run_at,
+                job.last_error_code,
+                job.last_error_at,
+                job.dead_lettered_at,
+                job.lease_owner,
+                job.lease_expires_at,
+                job.heartbeat_at,
+                job.updated_at,
+                job.job_id,
+                "running",
+                worker_id,
+            ),
+        )
+        return bool(cur.rowcount)

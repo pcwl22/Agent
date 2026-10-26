@@ -118,9 +118,11 @@ def test_worker_metrics_port_must_be_valid(port):
 
 def test_postgres_pool_metrics_report_idle_and_active_connections(monkeypatch):
     from app import postgres_store
+    from app.repositories.postgres import base as postgres_base
 
     recorder = _MetricRecorder()
-    monkeypatch.setattr(postgres_store, "db_pool_connections_total", recorder)
+    # _record_pool_metrics lives in the base mixin module; patch it where used.
+    monkeypatch.setattr(postgres_base, "db_pool_connections_total", recorder)
     store = object.__new__(postgres_store.PostgresStore)
 
     class Pool:
