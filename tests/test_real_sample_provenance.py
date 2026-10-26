@@ -1,6 +1,8 @@
 """SDD/TDD contracts for real-sample split and label provenance."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -16,6 +18,7 @@ class ProvenanceStore:
     def __init__(self) -> None:
         self.samples: dict[str, dict] = {}
         self.logs = []
+        attach_aggregate_views(self)
 
     def create_real_sample(self, sample: dict) -> dict:
         self.samples[str(sample["sample_id"])] = dict(sample)

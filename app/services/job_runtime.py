@@ -53,7 +53,7 @@ class JobLeaseHeartbeat:
         interval = max(0.1, min(30.0, self.lease_seconds / 3))
         while not self._stop.is_set():
             try:
-                renewed = self.store.heartbeat_job(
+                renewed = self.store.views.jobs.heartbeat_job(
                     self.job_id,
                     self.worker_id,
                     self.lease_seconds,

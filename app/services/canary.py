@@ -51,7 +51,7 @@ def create_canary_deployment(
     audit_actor: Any | None = None,
 ) -> dict[str, Any]:
     _require_store(store, "create_canary_deployment")
-    run = store.get_iteration_run(iteration_id)
+    run = store.views.iterations.get_iteration_run(iteration_id)
     if run is None:
         raise CanaryError("迭代不存在")
     if str(run.get("status")) not in {"evaluated", "awaiting_approval", "promoted"}:
@@ -108,16 +108,16 @@ def create_canary_deployment(
         },
         actor=audit_actor,
     )
-    atomic_create = getattr(store, "create_canary_deployment_with_event_and_audit", None)
+    atomic_create = getattr(store.views.canary, "create_canary_deployment_with_event_and_audit", None)
     try:
         if callable(atomic_create):
             created = atomic_create(deployment, event_type, event_detail, audit_entry)
         else:
-            created = store.create_canary_deployment(deployment)
+            created = store.views.canary.create_canary_deployment(deployment)
     except ConflictError as exc:
         raise CanaryError(str(exc)) from exc
     if not callable(atomic_create):
-        store.add_iteration_event(iteration_id, event_type, event_detail)
+        store.views.iterations.add_iteration_event(iteration_id, event_type, event_detail)
         audit(
             audit_entry["action"],
             audit_entry["resource_type"],
@@ -135,7 +135,7 @@ def public_deployment(deployment: dict[str, Any]) -> dict[str, Any]:
 
 
 def require_canary_promotion_ready(iteration_id: str, store: Any) -> None:
-    getter = getattr(store, "get_iteration_canary_gate", None)
+    getter = getattr(store.views.canary, "get_iteration_canary_gate", None)
     if not callable(getter):
         return
     gate = getter(iteration_id)
@@ -158,8 +158,8 @@ def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
             report.report_id,
         )
         return
-    list_deployments = getattr(store, "list_active_canary_deployments", None)
-    record_observation = getattr(store, "record_shadow_observation", None)
+    list_deployments = getattr(store.views.canary, "list_active_canary_deployments", None)
+    record_observation = getattr(store.views.canary, "record_shadow_observation", None)
     if not callable(list_deployments) or not callable(record_observation):
         return
     routing_key = report.source_sha256 or report.current_text_sha256 or report.report_id
@@ -297,5 +297,5 @@ def _snapshot_digest(snapshot: dict[str, Any]) -> str:
 
 
 def _require_store(store: Any, method: str) -> None:
-    if not hasattr(store, "get_iteration_run") or not hasattr(store, method):
+    if not hasattr(store.views.iterations, "get_iteration_run") or not hasattr(store, method):
         raise CanaryError("Canary 需要 PostgreSQL 控制平面")

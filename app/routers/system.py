@@ -295,6 +295,6 @@ def list_audit_logs(
     store: Any = Depends(get_tenant_store),
 ) -> list[AuditLogEntry]:
     """查看最近审计日志。"""
-    if not hasattr(store, "list_audit_logs"):
+    if not hasattr(store.views.audit, "list_audit_logs"):
         return []
-    return store.list_audit_logs(limit=limit)
+    return store.views.audit.list_audit_logs(limit=limit)

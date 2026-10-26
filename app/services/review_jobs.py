@@ -85,7 +85,7 @@ def persist_review_job(
                 )
             )
         ).hexdigest()
-        atomic_create = getattr(store, "create_job_idempotently_with_audit", None)
+        atomic_create = getattr(store.views.jobs, "create_job_idempotently_with_audit", None)
         if callable(atomic_create):
             used_atomic_audit = True
             try:
@@ -103,9 +103,9 @@ def persist_review_job(
                 cache_job(persisted_job)
                 return persisted_job, False
             job = persisted_job
-        elif hasattr(store, "create_job_idempotently"):
+        elif hasattr(store.views.jobs, "create_job_idempotently"):
             try:
-                persisted_job, created = store.create_job_idempotently(
+                persisted_job, created = store.views.jobs.create_job_idempotently(
                     job, key_hash, fingerprint
                 )
             except ValueError as exc:
@@ -122,7 +122,7 @@ def persist_review_job(
         else:
             _save_job_or_cleanup(job, store)
     else:
-        atomic_create = getattr(store, "create_job_with_audit", None)
+        atomic_create = getattr(store.views.jobs, "create_job_with_audit", None)
         if callable(atomic_create):
             used_atomic_audit = True
             try:
@@ -146,8 +146,8 @@ def persist_review_job(
 
 
 def get_review_job(job_id: str, store: Any) -> ReviewJob:
-    if hasattr(store, "get_job"):
-        job = store.get_job(job_id)
+    if hasattr(store.views.jobs, "get_job"):
+        job = store.views.jobs.get_job(job_id)
         if job is not None:
             cache_job(job)
         else:
@@ -167,7 +167,7 @@ def delete_dead_letter_job(
     cleanup_payload: Any = delete_job_payload,
 ) -> dict[str, str]:
     """Delete a dead-letter job and its persisted payload."""
-    job = store.get_job(job_id) if hasattr(store, "get_job") else api_state.JOBS.get(job_id)
+    job = store.views.jobs.get_job(job_id) if hasattr(store.views.jobs, "get_job") else api_state.JOBS.get(job_id)
     if job is None:
         raise NotFoundError("任务不存在")
     if job.status != JobStatus.DEAD_LETTER:
@@ -175,7 +175,7 @@ def delete_dead_letter_job(
     audit_entry = audit_record(
         "job.deleted", "job", job_id, {"status": "dead_letter"}, actor=actor
     )
-    atomic_delete = getattr(store, "delete_dead_letter_job_with_audit", None)
+    atomic_delete = getattr(store.views.jobs, "delete_dead_letter_job_with_audit", None)
     delete_job = atomic_delete if callable(atomic_delete) else getattr(
         store, "delete_dead_letter_job", None
     )
@@ -200,7 +200,7 @@ def delete_dead_letter_job(
 
 def retry_dead_letter_job(job_id: str, store: Any, actor: ActorContext) -> ReviewJob:
     """Requeue a dead-letter job with a fresh attempt allowance."""
-    job = store.get_job(job_id) if hasattr(store, "get_job") else api_state.JOBS.get(job_id)
+    job = store.views.jobs.get_job(job_id) if hasattr(store.views.jobs, "get_job") else api_state.JOBS.get(job_id)
     if job is None:
         raise NotFoundError("任务不存在")
     if job.status != JobStatus.DEAD_LETTER:
@@ -214,11 +214,11 @@ def retry_dead_letter_job(job_id: str, store: Any, actor: ActorContext) -> Revie
         {"attempts": job.attempts, "additional_attempts": settings.job_max_attempts},
         actor=actor,
     )
-    atomic_requeue = getattr(store, "requeue_job_with_audit", None)
+    atomic_requeue = getattr(store.views.jobs, "requeue_job_with_audit", None)
     if callable(atomic_requeue):
         requeued = atomic_requeue(job_id, settings.job_max_attempts, audit_entry)
-    elif hasattr(store, "requeue_job"):
-        requeued = store.requeue_job(job_id, settings.job_max_attempts)
+    elif hasattr(store.views.jobs, "requeue_job"):
+        requeued = store.views.jobs.requeue_job(job_id, settings.job_max_attempts)
     else:
         job.status = JobStatus.QUEUED
         job.max_attempts = job.attempts + settings.job_max_attempts

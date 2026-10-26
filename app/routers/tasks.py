@@ -22,10 +22,10 @@ def get_task(
     actor: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> dict[str, Any]:
-    job = store.get_job(task_id)
+    job = store.views.jobs.get_job(task_id)
     if job is None:
         raise HTTPException(status_code=404, detail="任务不存在")
-    latest = {record.agent_name: record for record in store.list_agent_executions(task_id)}
+    latest = {record.agent_name: record for record in store.views.contracts.list_agent_executions(task_id)}
     agents: list[dict[str, Any]] = [
         {
             "name": name,

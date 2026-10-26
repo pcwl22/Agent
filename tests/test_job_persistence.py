@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -27,6 +29,9 @@ def test_enqueue_persistence_failure_removes_new_payload(monkeypatch, tmp_path):
     from app.models import ReviewPerspective
 
     class FailingStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         tenant_id = "default"
 
         def save_job(self, job):
@@ -51,6 +56,9 @@ def test_enqueue_atomic_audit_failure_returns_503_and_removes_payload(monkeypatc
     from app.routers.jobs import _persist_review_job
 
     class AtomicFailureStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         tenant_id = "default"
 
         def create_job_with_audit(self, _job, _audit):
@@ -145,6 +153,7 @@ def test_worker_prefers_atomic_dead_letter_purge_with_audit(monkeypatch, tmp_pat
         def __init__(self):
             super().__init__()
             self.audit_template = None
+            attach_aggregate_views(self)
 
         def purge_expired_dead_letter_jobs_with_audit(self, before, audit_template):
             self.audit_template = audit_template
@@ -465,6 +474,7 @@ def test_run_review_job_heartbeats_while_review_is_running(monkeypatch, tmp_path
         def __init__(self):
             super().__init__()
             self.heartbeat_seen = threading.Event()
+            attach_aggregate_views(self)
 
         def heartbeat_job(self, job_id, worker_id, lease_seconds=300):
             renewed = super().heartbeat_job(job_id, worker_id, lease_seconds)
@@ -546,6 +556,9 @@ def test_atomic_completion_audit_failure_requeues_job_immediately(monkeypatch, t
     from app.routers.jobs import run_review_job
 
     class AuditFailingStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def complete_job_with_report_and_audit(self, *_args, **_kwargs):
             raise AuditWriteError("injected completion audit failure")
 
@@ -588,6 +601,9 @@ def test_run_review_job_removes_report_when_final_owner_update_fails(monkeypatch
     from app.routers.jobs import run_review_job
 
     class LostOwnerStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def update_job_if_owner(self, job, worker_id):
             return False
 
@@ -621,6 +637,9 @@ def test_run_review_job_removes_report_when_final_owner_update_raises(monkeypatc
     from app.routers.jobs import run_review_job
 
     class UnavailableStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def update_job_if_owner(self, job, worker_id):
             raise RuntimeError("database unavailable")
 
@@ -701,6 +720,9 @@ def test_worker_reconciles_terminal_payloads_after_cleanup_failure(tmp_path):
     payload = save_job_payload("job-reconcile", "contract.txt", b"contract")
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def list_terminal_job_payloads(self, limit):
             assert limit == 100
             return [("job-reconcile", str(payload))]

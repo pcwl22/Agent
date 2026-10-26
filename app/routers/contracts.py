@@ -52,7 +52,7 @@ async def upload_contract(
         sha256=hashlib.sha256(upload.data).hexdigest(),
     )
     try:
-        await run_in_threadpool(store.create_contract, record)
+        await run_in_threadpool(store.views.contracts.create_contract, record)
     except Exception:
         Path(path).unlink(missing_ok=True)
         raise
@@ -67,7 +67,7 @@ def list_contracts(
 ) -> CursorPage[ContractListItem]:
     try:
         return CursorPage[ContractListItem].model_validate(
-            store.list_contracts(limit=limit, cursor=cursor)
+            store.views.contracts.list_contracts(limit=limit, cursor=cursor)
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -82,7 +82,7 @@ async def review_uploaded_contract(
     agent: Any = Depends(get_tenant_agent),
     store: Any = Depends(get_tenant_store),
 ) -> dict[str, str]:
-    contract = await run_in_threadpool(store.get_contract, contract_id)
+    contract = await run_in_threadpool(store.views.contracts.get_contract, contract_id)
     if contract is None:
         raise HTTPException(status_code=404, detail="合同不存在")
     path = Path(contract.file_path)
@@ -98,7 +98,7 @@ async def review_uploaded_contract(
     job, _created = await run_in_threadpool(
         persist_review_job, upload, False, review_perspective, None, store, actor
     )
-    await run_in_threadpool(store.link_contract_task, contract_id, job.job_id)
+    await run_in_threadpool(store.views.contracts.link_contract_task, contract_id, job.job_id)
     if settings.job_run_inline:
         background_tasks.add_task(
             run_review_job, job.job_id, None, contract.filename,
@@ -114,9 +114,9 @@ def get_contract_report(
     actor: ActorContext = Depends(require_api_key),
     store: Any = Depends(get_tenant_store),
 ) -> dict[str, Any] | Response:
-    if store.get_contract(contract_id) is None:
+    if store.views.contracts.get_contract(contract_id) is None:
         raise HTTPException(status_code=404, detail="合同不存在")
-    job = store.get_latest_contract_task(contract_id)
+    job = store.views.contracts.get_latest_contract_task(contract_id)
     if job is None or job.status.value != "succeeded" or not job.report_id:
         raise HTTPException(status_code=409, detail="最新审查尚未生成报告")
     try:

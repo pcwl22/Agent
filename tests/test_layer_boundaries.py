@@ -10,6 +10,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from app.ports.views import AGGREGATE_METHODS
+
 APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 
 
@@ -47,3 +49,53 @@ def test_routers_do_not_import_concrete_adapters():
 
 def test_ports_do_not_import_adapters_or_http():
     assert _violations("ports", ("app.postgres_store", "app.storage", "fastapi", "starlette")) == []
+
+
+_AGGREGATE_ATTRS = frozenset(AGGREGATE_METHODS)
+# Infrastructure attributes plus legacy aliases kept by the local stores.
+_INFRA_ATTRS = {"root", "database_url", "tenant_id", "views", "for_tenant", "close",
+                "save", "get", "list", "delete"}
+
+
+def _store_attr_nodes():
+    for package in ("services", "routers"):
+        for path in sorted((APP / package).glob("*.py")):
+            source = path.read_text(encoding="utf-8")
+            for node in ast.walk(ast.parse(source)):
+                if (
+                    isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id in {"store", "tenant_store"}
+                ):
+                    yield path, node
+
+
+def test_services_and_routers_reach_the_store_only_through_views():
+    """`store.save_report(...)` must fail here rather than silently couple layers."""
+    offenders = [
+        f"{path.relative_to(APP.parent)}:{node.lineno} {node.value.id}.{node.attr}"
+        for path, node in _store_attr_nodes()
+        if node.attr not in _INFRA_ATTRS and not node.attr.startswith("_")
+    ]
+    assert offenders == [], offenders
+
+
+def test_view_access_uses_a_known_aggregate():
+    offenders: list[str] = []
+    for package in ("services", "routers"):
+        for path in sorted((APP / package).glob("*.py")):
+            source = path.read_text(encoding="utf-8")
+            for node in ast.walk(ast.parse(source)):
+                # store.views.<aggregate>.<method>
+                if (
+                    isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Attribute)
+                    and node.value.attr == "views"
+                    and isinstance(node.value.value, ast.Name)
+                    and node.value.value.id in {"store", "tenant_store"}
+                    and node.attr not in _AGGREGATE_ATTRS
+                ):
+                    offenders.append(
+                        f"{path.relative_to(APP.parent)}:{node.lineno} views.{node.attr}"
+                    )
+    assert offenders == [], offenders

@@ -1,6 +1,8 @@
 """Evaluation pass/fail semantic regression tests."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -134,6 +136,7 @@ def test_rule_candidate_transition_is_compare_and_set(monkeypatch, tmp_path: Pat
 class _AuditStore:
     def __init__(self) -> None:
         self.logs: list[tuple[str, str, str, dict]] = []
+        attach_aggregate_views(self)
 
     def add_audit(self, action: str, resource_type: str, resource_id: str, detail: dict) -> None:
         self.logs.append((action, resource_type, resource_id, detail))
@@ -168,6 +171,9 @@ def test_reset_evaluation_runs_writes_audit_log(monkeypatch, tmp_path: Path):
 
 def test_reset_evaluation_runs_returns_503_when_atomic_audit_fails():
     class AtomicFailureStore:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def reset_evaluation_runs_with_audit(self, _audit: dict) -> None:
             raise AuditWriteError("injected audit failure")
 
@@ -212,6 +218,7 @@ class _WriteTrackingRuleEngine:
             "language": "zh",
             "display_id": "R-TEST",
         }
+        attach_aggregate_views(self)
 
     def list_rules(self) -> list[dict]:
         return [dict(self.rule)]

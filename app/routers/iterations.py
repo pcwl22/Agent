@@ -59,11 +59,11 @@ def list_canary_deployments(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     store: Any = Depends(get_tenant_store),
 ) -> list[dict]:
-    if not hasattr(store, "list_canary_deployments"):
+    if not hasattr(store.views.canary, "list_canary_deployments"):
         raise HTTPException(status_code=503, detail="Canary 需要 PostgreSQL 控制平面")
     return [
         canary_service.public_deployment(item)
-        for item in store.list_canary_deployments(limit=limit)
+        for item in store.views.canary.list_canary_deployments(limit=limit)
     ]
 
 
@@ -75,13 +75,13 @@ def get_canary_deployment(
     deployment_id: str,
     store: Any = Depends(get_tenant_store),
 ) -> dict:
-    if not hasattr(store, "get_canary_deployment"):
+    if not hasattr(store.views.canary, "get_canary_deployment"):
         raise HTTPException(status_code=503, detail="Canary 需要 PostgreSQL 控制平面")
-    deployment = store.get_canary_deployment(deployment_id)
+    deployment = store.views.canary.get_canary_deployment(deployment_id)
     if deployment is None:
         raise HTTPException(status_code=404, detail="Canary deployment 不存在")
     result = canary_service.public_deployment(deployment)
-    result["observations"] = store.list_shadow_observations(deployment_id, limit=100)
+    result["observations"] = store.views.canary.list_shadow_observations(deployment_id, limit=100)
     return result
 
 
@@ -157,7 +157,7 @@ def create_iteration(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AuditWriteError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if not hasattr(store, "create_iteration_run_with_event_and_audit"):
+    if not hasattr(store.views.iterations, "create_iteration_run_with_event_and_audit"):
         audit(
             "iteration.create",
             "iteration",
@@ -177,11 +177,11 @@ def list_iterations(
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     store: Any = Depends(get_tenant_store),
 ) -> list[dict]:
-    if not hasattr(store, "list_iteration_runs"):
+    if not hasattr(store.views.iterations, "list_iteration_runs"):
         raise HTTPException(status_code=503, detail="自主迭代需要 PostgreSQL 控制平面")
     return [
         iteration_service.public_iteration(item)
-        for item in store.list_iteration_runs(limit=limit)
+        for item in store.views.iterations.list_iteration_runs(limit=limit)
     ]
 
 
@@ -193,15 +193,15 @@ def get_iteration(
     iteration_id: str,
     store: Any = Depends(get_tenant_store),
 ) -> dict:
-    if not hasattr(store, "get_iteration_run"):
+    if not hasattr(store.views.iterations, "get_iteration_run"):
         raise HTTPException(status_code=503, detail="自主迭代需要 PostgreSQL 控制平面")
-    run = store.get_iteration_run(iteration_id)
+    run = store.views.iterations.get_iteration_run(iteration_id)
     if run is None:
         raise HTTPException(status_code=404, detail="迭代不存在")
     result = iteration_service.public_iteration(run)
-    result["events"] = store.list_iteration_events(iteration_id)
-    if hasattr(store, "list_iteration_approvals"):
-        result["approvals"] = store.list_iteration_approvals(iteration_id)
+    result["events"] = store.views.iterations.list_iteration_events(iteration_id)
+    if hasattr(store.views.iterations, "list_iteration_approvals"):
+        result["approvals"] = store.views.iterations.list_iteration_approvals(iteration_id)
     return result
 
 

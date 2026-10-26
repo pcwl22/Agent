@@ -1,6 +1,8 @@
 """SDD/TDD contracts for enterprise real-sample label governance."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -17,6 +19,7 @@ class GovernanceStore:
     def __init__(self) -> None:
         self.samples: dict[str, dict] = {}
         self.logs: list[tuple[tuple, dict]] = []
+        attach_aggregate_views(self)
 
     def create_real_sample(self, sample: dict) -> dict:
         self.samples[str(sample["sample_id"])] = dict(sample)
@@ -52,6 +55,9 @@ class GovernanceStore:
 
 
 class AtomicAuditFailureStore(GovernanceStore):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        attach_aggregate_views(self)
     def create_real_sample_with_audit(self, sample: dict, audit: dict) -> dict:
         raise AuditWriteError("injected audit failure")
 
@@ -270,6 +276,9 @@ def test_verify_requires_current_fingerprint_and_independent_checker():
 
 def test_verify_cas_rejects_a_label_change_between_read_and_write():
     class RacingStore(GovernanceStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def update_real_sample_if_label_fingerprint(
             self,
             sample_id: str,
@@ -425,6 +434,7 @@ def test_name_only_patch_preserves_a_concurrent_verification():
         def __init__(self) -> None:
             super().__init__()
             self.verify_before_update = False
+            attach_aggregate_views(self)
 
         def update_real_sample(self, sample_id: str, updates: dict) -> dict | None:
             if self.verify_before_update:

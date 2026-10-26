@@ -1,6 +1,8 @@
 """TDD tests for autonomous iteration quality gates."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import base64
 import os
 import uuid
@@ -149,6 +151,9 @@ def test_non_deployable_candidate_actions_are_rejected_before_iteration_creation
     from app.services.iterations import IterationError, start_iteration
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def list_rule_candidates(self, status):
             assert status == "all"
             return [
@@ -194,6 +199,9 @@ def test_approval_rejects_historical_iteration_with_weakened_policy_before_side_
     from app.services.iterations import IterationError, approve_iteration
 
     class HistoricalWeakStore:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def create_iteration_run(self):
             raise AssertionError("must not create")
 

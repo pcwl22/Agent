@@ -167,7 +167,7 @@ def run_autonomous_cycle(
         raise IterationError("单次自主循环候选数量必须在 1 到 20 之间")
     active_policy = validate_quality_policy(policy)
 
-    candidates = store.list_rule_candidates("all")
+    candidates = store.views.rules.list_rule_candidates("all")
     by_fingerprint = {
         str(item.get("fingerprint")): item
         for item in candidates
@@ -179,7 +179,7 @@ def run_autonomous_cycle(
         if item.get("fingerprint") and str(item.get("status")) != "open"
     }
     runs_by_candidate: dict[str, dict[str, Any]] = {}
-    for item in store.list_iteration_runs(limit=500):
+    for item in store.views.iterations.list_iteration_runs(limit=500):
         candidate_id = str(item.get("candidate_id") or "")
         if candidate_id:
             # list_iteration_runs is newest-first; preserve the first run.
@@ -239,7 +239,7 @@ def run_autonomous_cycle(
                 "created_by": proposer_actor,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
-            store.create_rule_candidate(candidate)
+            store.views.rules.create_rule_candidate(candidate)
             by_fingerprint[fingerprint] = candidate
             result["created"] += 1
         if fingerprint in handled_fingerprints:
@@ -465,7 +465,7 @@ def start_iteration(
     if mode == "auto" and not settings.iteration_auto_promote_enabled:
         raise IterationError("自主迭代 auto 模式未启用")
     candidate_data = next(
-        (item for item in store.list_rule_candidates("all") if str(item.get("candidate_id")) == candidate_id),
+        (item for item in store.views.rules.list_rule_candidates("all") if str(item.get("candidate_id")) == candidate_id),
         None,
     )
     if candidate_data is None:
@@ -480,7 +480,7 @@ def start_iteration(
 
     baseline_revision = rule_service.sync_rule_state(agent, store)
     baseline_snapshot = agent.rule_engine.snapshot()
-    runtime_state = store.get_rule_runtime_state()
+    runtime_state = store.views.rules.get_rule_runtime_state()
     iteration_id = f"iter-{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
     active_policy = validate_quality_policy(policy)
@@ -498,22 +498,22 @@ def start_iteration(
         "created_at": now,
         "updated_at": now,
     }
-    atomic_create = getattr(store, "create_iteration_run_with_event_and_audit", None)
+    atomic_create = getattr(store.views.iterations, "create_iteration_run_with_event_and_audit", None)
     if callable(atomic_create) and creation_audit is not None:
         creation_audit = dict(creation_audit)
         creation_audit["resource_id"] = iteration_id
         atomic_create(run, "iteration.created", {"mode": mode}, creation_audit)
     else:
-        store.create_iteration_run(run)
-        store.add_iteration_event(iteration_id, "iteration.created", {"mode": mode})
-    if store.update_iteration_run_if_status(iteration_id, "pending", {"status": "evaluating"}) is None:
+        store.views.iterations.create_iteration_run(run)
+        store.views.iterations.add_iteration_event(iteration_id, "iteration.created", {"mode": mode})
+    if store.views.iterations.update_iteration_run_if_status(iteration_id, "pending", {"status": "evaluating"}) is None:
         raise IterationError("迭代状态已被其他操作更新")
-    store.add_iteration_event(iteration_id, "iteration.evaluating", {})
+    store.views.iterations.add_iteration_event(iteration_id, "iteration.evaluating", {})
 
     try:
         cases, dataset_identity = _build_isolated_evaluation_dataset(
             candidate,
-            store.list_real_samples(),
+            store.views.samples.list_real_samples(),
         )
         baseline_summary = evaluation.build_summary_from_cases(cases, trend=[], agent=agent)
         shadow_engine = RuleEngine.from_snapshot(agent.rule_engine.rules_path, baseline_snapshot)
@@ -555,7 +555,7 @@ def start_iteration(
             if mode == "shadow"
             else "awaiting_approval"
         )
-        updated = store.update_iteration_run_if_status(
+        updated = store.views.iterations.update_iteration_run_if_status(
             iteration_id,
             "evaluating",
             {
@@ -570,21 +570,21 @@ def start_iteration(
         )
         if updated is None:
             raise IterationError("迭代评估结果写入冲突")
-        store.add_iteration_event(
+        store.views.iterations.add_iteration_event(
             iteration_id,
             f"iteration.{final_status}",
             {"quality_gate_passed": gate_result["passed"]},
         )
         return updated
     except Exception as exc:
-        current = store.get_iteration_run(iteration_id)
+        current = store.views.iterations.get_iteration_run(iteration_id)
         if current and current.get("status") == "evaluating":
-            store.update_iteration_run_if_status(
+            store.views.iterations.update_iteration_run_if_status(
                 iteration_id,
                 "evaluating",
                 {"status": "failed", "result": {"error_code": "iteration_evaluation_failed"}},
             )
-            store.add_iteration_event(
+            store.views.iterations.add_iteration_event(
                 iteration_id,
                 "iteration.failed",
                 {"error_type": type(exc).__name__},
@@ -602,7 +602,7 @@ def approve_iteration(
     audit_detail: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     _require_iteration_store(store)
-    run = store.get_iteration_run(iteration_id)
+    run = store.views.iterations.get_iteration_run(iteration_id)
     if run is None:
         raise IterationError("迭代不存在")
     if run.get("status") != "awaiting_approval":
@@ -665,7 +665,7 @@ def approve_iteration(
         "evaluation_artifact_sha256": evaluation_artifact_sha256,
         "artifact_attestation": attestation,
     }
-    promoted = store.promote_iteration_and_candidate(
+    promoted = store.views.canary.promote_iteration_and_candidate(
         iteration_id,
         expected_status="awaiting_approval",
         candidate_id=str(run["candidate_id"]),
@@ -694,14 +694,14 @@ def rollback_iteration(
     audit_detail: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     _require_iteration_store(store)
-    if not hasattr(store, "rollback_iteration_run"):
+    if not hasattr(store.views.canary, "rollback_iteration_run"):
         raise IterationError("当前存储不支持事务化回滚")
-    run = store.get_iteration_run(iteration_id)
+    run = store.views.iterations.get_iteration_run(iteration_id)
     if run is None:
         raise IterationError("迭代不存在")
     if run.get("status") != "promoted":
         raise IterationError("只有已晋级迭代可以回滚")
-    runtime_state = store.get_rule_runtime_state()
+    runtime_state = store.views.rules.get_rule_runtime_state()
     if not runtime_state or runtime_state.get("active_version_id") != run.get("target_version_id"):
         raise IterationError("生产当前激活版本已不是该迭代版本，不能直接回滚")
     current_revision = rule_service.sync_rule_state(agent, store)
@@ -738,7 +738,7 @@ def rollback_iteration(
         "evaluation_artifact_sha256": evaluation_artifact_sha256,
         "artifact_attestation": attestation,
     }
-    rolled_back = store.rollback_iteration_run(
+    rolled_back = store.views.canary.rollback_iteration_run(
         iteration_id,
         version=version,
         snapshot=baseline,
@@ -766,10 +766,10 @@ def delete_iteration_run(
     store: Any,
     actor: Any | None = None,
 ) -> dict[str, Any] | None:
-    if not hasattr(store, "delete_iteration_run"):
+    if not hasattr(store.views.iterations, "delete_iteration_run"):
         raise IterationError("删除迭代需要 PostgreSQL 控制平面")
     try:
-        return store.delete_iteration_run(
+        return store.views.iterations.delete_iteration_run(
             iteration_id,
             audit_detail=dlp.redact_data(_actor_audit_detail(actor)),
             actor_id=getattr(actor, "actor_id", None),

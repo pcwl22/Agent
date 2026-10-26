@@ -94,14 +94,14 @@ def prepare_rule_baseline_repair(
             "store lacks governed PostgreSQL capabilities: " + ", ".join(missing)
         )
 
-    state = store.get_rule_runtime_state()
+    state = store.views.rules.get_rule_runtime_state()
     current_revision = int(state.get("revision", 0)) if state else 0
     current_active_version_id = state.get("active_version_id") if state else None
     current_rules = list(state.get("rules") or []) if state else []
     current_artifact_status = "missing"
     current_artifact_verified = False
     if current_active_version_id:
-        current_version = store.get_rule_version_record(str(current_active_version_id))
+        current_version = store.views.rules.get_rule_version_record(str(current_active_version_id))
         if current_version is None:
             current_artifact_status = "missing"
         else:
@@ -188,14 +188,14 @@ def repair_rule_baseline(
     """Atomically activate a prepared candidate, then independently verify it."""
     if not plan.repair_required:
         raise RuleBaselineRepairError("current production rule baseline does not require repair")
-    chain_before = store.verify_audit_chain()
+    chain_before = store.views.audit.verify_audit_chain()
     if not chain_before.get("valid"):
         raise RuleBaselineRepairError(
             "PostgreSQL audit chain verification failed before baseline activation"
         )
     version = plan.candidate_version
     snapshot = plan.candidate_snapshot
-    saved = store.save_rule_version_and_activate_with_audit(
+    saved = store.views.rules.save_rule_version_and_activate_with_audit(
         version,
         snapshot,
         expected_revision=plan.current_revision,
@@ -220,7 +220,7 @@ def repair_rule_baseline(
             "rule runtime was concurrently modified; no baseline was activated"
         )
 
-    active = store.get_rule_runtime_state()
+    active = store.views.rules.get_rule_runtime_state()
     if active is None:
         raise RuleBaselineRepairError("runtime state is missing after baseline activation")
     active_version_id = str(active.get("active_version_id") or "")
@@ -229,14 +229,14 @@ def repair_rule_baseline(
     active_rules = list(active.get("rules") or [])
     if len(active_rules) != plan.candidate_rule_count:
         raise RuleBaselineRepairError("runtime rule count does not match the repaired baseline")
-    stored_version = store.get_rule_version_record(active_version_id)
+    stored_version = store.views.rules.get_rule_version_record(active_version_id)
     if stored_version is None:
         raise RuleBaselineRepairError("repaired baseline version cannot be read back")
     try:
         identity = verify_rule_version_artifact(stored_version, active_without_state_fields(active), config=config)
     except RuleArtifactError as exc:
         raise RuleBaselineRepairError(f"stored baseline verification failed: {exc}") from exc
-    chain = store.verify_audit_chain()
+    chain = store.views.audit.verify_audit_chain()
     if not chain.get("valid"):
         raise RuleBaselineRepairError("PostgreSQL audit chain verification failed")
     return RuleBaselineRepairResult(

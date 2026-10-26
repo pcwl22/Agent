@@ -206,12 +206,12 @@ def convert_to_real_sample(
         {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
         actor=actor,
     )
-    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    atomic_create = getattr(store.views.samples, "create_real_sample_with_audit", None)
     if callable(atomic_create):
         persisted = atomic_create(sample.model_dump(), audit_entry)
         sample = RealSampleItem.model_validate(persisted)
-    elif hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
+    elif hasattr(store.views.samples, "create_real_sample"):
+        store.views.samples.create_real_sample(sample.model_dump())
     else:
         evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
     if not callable(atomic_create):
@@ -263,12 +263,12 @@ def convert_to_rule_candidate(
         {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
         actor=actor,
     )
-    atomic_create = getattr(store, "create_rule_candidate_with_audit", None)
+    atomic_create = getattr(store.views.rules, "create_rule_candidate_with_audit", None)
     if callable(atomic_create):
         persisted = atomic_create(candidate.model_dump(), audit_entry)
         return RuleCandidateItem.model_validate(persisted)
-    if hasattr(store, "create_rule_candidate"):
-        store.create_rule_candidate(candidate.model_dump())
+    if hasattr(store.views.rules, "create_rule_candidate"):
+        store.views.rules.create_rule_candidate(candidate.model_dump())
     else:
         evaluation.mutate_rule_candidates(lambda candidates: candidates.append(candidate.model_dump()))
     audit(

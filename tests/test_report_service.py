@@ -1,6 +1,8 @@
 """Tests for report application services."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import hashlib
 
 import pytest
@@ -47,6 +49,9 @@ def test_review_contract_syncs_shared_rule_revision_before_review():
             rule["enabled"] = False
 
     class SharedRuleStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(snapshot, revision=21, active_version_id="rules-shared-21")
 
@@ -103,6 +108,7 @@ def test_review_contract_uses_atomic_report_create_with_audit(monkeypatch):
         def __init__(self):
             super().__init__()
             self.audit_record = None
+            attach_aggregate_views(self)
 
         def save_report(self, _report):
             raise AssertionError("non-atomic report save must not be used")
@@ -133,6 +139,9 @@ def test_delete_report_cleans_returned_job_payloads_after_atomic_delete(monkeypa
     cleaned: list[str] = []
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def delete_report_with_jobs_and_payloads(self, report_id, **_kwargs):
             assert report_id == "rpt-cleanup"
             return True, ["payload-a.bin", "payload-b.bin"]

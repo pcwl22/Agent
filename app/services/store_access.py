@@ -47,8 +47,8 @@ def audit(
     )
     payload = record["detail"]
     try:
-        if hasattr(store, "add_audit"):
-            store.add_audit(
+        if hasattr(store.views.audit, "add_audit"):
+            store.views.audit.add_audit(
                 record["action"],
                 record["resource_type"],
                 record["resource_id"],
@@ -112,10 +112,10 @@ def save_report(
     expected_revision: int | None = None,
 ) -> bool:
     store = store or get_store()
-    if expected_revision is not None and hasattr(store, "save_report_if_revision"):
-        return bool(store.save_report_if_revision(report, expected_revision))
-    if hasattr(store, "save_report"):
-        store.save_report(report)
+    if expected_revision is not None and hasattr(store.views.reports, "save_report_if_revision"):
+        return bool(store.views.reports.save_report_if_revision(report, expected_revision))
+    if hasattr(store.views.reports, "save_report"):
+        store.views.reports.save_report(report)
     else:
         store.save(report)
     return True
@@ -123,22 +123,22 @@ def save_report(
 
 def load_report(report_id: str, store: Any | None = None) -> ReviewReport | None:
     store = store or get_store()
-    if hasattr(store, "get_report"):
-        return store.get_report(report_id)
+    if hasattr(store.views.reports, "get_report"):
+        return store.views.reports.get_report(report_id)
     return store.get(report_id)
 
 
 def list_stored_reports(store: Any | None = None) -> list[ReviewReport]:
     store = store or get_store()
-    if hasattr(store, "list_reports"):
-        return store.list_reports()
+    if hasattr(store.views.reports, "list_reports"):
+        return store.views.reports.list_reports()
     return store.list()
 
 
 def delete_report(report_id: str, store: Any | None = None) -> bool:
     store = store or get_store()
-    if hasattr(store, "delete_report"):
-        return bool(store.delete_report(report_id))
+    if hasattr(store.views.reports, "delete_report"):
+        return bool(store.views.reports.delete_report(report_id))
     if hasattr(store, "delete"):
         return bool(store.delete(report_id))
     return False
@@ -154,25 +154,25 @@ def purge_cached_jobs_for_report(report_id: str) -> None:
 def delete_jobs_for_report(report_id: str, store: Any | None = None) -> None:
     purge_cached_jobs_for_report(report_id)
     store = store or get_store()
-    if hasattr(store, "delete_jobs_for_report"):
-        store.delete_jobs_for_report(report_id)
+    if hasattr(store.views.reports, "delete_jobs_for_report"):
+        store.views.reports.delete_jobs_for_report(report_id)
 
 
 def save_job(job: ReviewJob, store: Any | None = None) -> None:
     store = store or get_store()
-    if hasattr(store, "save_job"):
-        store.save_job(job)
+    if hasattr(store.views.jobs, "save_job"):
+        store.views.jobs.save_job(job)
 
 
 def load_job(job_id: str, store: Any | None = None) -> ReviewJob | None:
     store = store or get_store()
-    if hasattr(store, "get_job"):
-        return store.get_job(job_id)
+    if hasattr(store.views.jobs, "get_job"):
+        return store.views.jobs.get_job(job_id)
     return None
 
 
 def list_jobs(status: str | None = None, store: Any | None = None) -> list[ReviewJob]:
     store = store or get_store()
-    if hasattr(store, "list_jobs"):
-        return store.list_jobs(status=status)
+    if hasattr(store.views.jobs, "list_jobs"):
+        return store.views.jobs.list_jobs(status=status)
     return []

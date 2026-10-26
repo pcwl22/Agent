@@ -200,7 +200,7 @@ def reject_rule_candidate(
         {"rule_id": current.get("rule_id"), "action": current.get("action")},
         actor=actor_context,
     )
-    atomic_transition = getattr(store, "transition_rule_candidate_with_audit", None)
+    atomic_transition = getattr(store.views.rules, "transition_rule_candidate_with_audit", None)
     if callable(atomic_transition):
         try:
             persisted = atomic_transition(candidate_id, "open", "rejected", audit_entry)

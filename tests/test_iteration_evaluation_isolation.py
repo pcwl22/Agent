@@ -1,6 +1,8 @@
 """Candidate evidence must not leak into its governed evaluation gate."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 from copy import deepcopy
 from datetime import datetime, timezone
 
@@ -177,6 +179,7 @@ class _IterationStore:
         self.samples = samples
         self.run = None
         self.events = []
+        attach_aggregate_views(self)
 
     def list_rule_candidates(self, _status):
         return [self.candidate]

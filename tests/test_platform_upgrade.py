@@ -1,6 +1,8 @@
 """TDD tests for production platform upgrade."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import os
 import json
 import uuid
@@ -93,6 +95,9 @@ class _MemoryStore:
 
     def list_audit_logs(self, limit=50):
         return list(reversed(self.logs[-limit:]))
+
+    def __post_init__(self):
+        attach_aggregate_views(self)
 
 
 def test_postgres_store_roundtrip_when_database_url_available():

@@ -28,11 +28,11 @@ from app.services.real_sample_labels import (
 
 
 def _load_samples(store: Any) -> list[dict[str, Any]]:
-    if hasattr(store, "list_real_samples"):
+    if hasattr(store.views.samples, "list_real_samples"):
         try:
-            return store.list_real_samples(limit=None, offset=0, include_holdout=True)
+            return store.views.samples.list_real_samples(limit=None, offset=0, include_holdout=True)
         except TypeError:
-            return store.list_real_samples()
+            return store.views.samples.list_real_samples()
     return evaluation.load_real_samples()
 
 
@@ -51,8 +51,8 @@ def list_samples(
     store: Any, *, limit: int, cursor: str | None, include_holdout: bool
 ) -> CursorPage[RealSampleItem]:
     """Return a visibility-filtered cursor page of governed samples."""
-    if hasattr(store, "list_real_samples_page"):
-        page = store.list_real_samples_page(
+    if hasattr(store.views.samples, "list_real_samples_page"):
+        page = store.views.samples.list_real_samples_page(
             limit=limit, cursor=cursor, include_holdout=include_holdout
         )
     else:
@@ -141,13 +141,13 @@ def create_sample(body: RealSampleCreate, actor: ActorContext, store: Any) -> Re
         "evaluation.real_sample.create", "real_sample", sample.sample_id,
         {"name": sample.name, "source_label": sample.source_label}, actor=actor,
     )
-    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    atomic_create = getattr(store.views.samples, "create_real_sample_with_audit", None)
     if callable(atomic_create):
         sample = RealSampleItem.model_validate(
             atomic_create(sample.model_dump(), audit_entry)
         )
-    elif hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
+    elif hasattr(store.views.samples, "create_real_sample"):
+        store.views.samples.create_real_sample(sample.model_dump())
     else:
         evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
     if not callable(atomic_create):
@@ -220,7 +220,7 @@ def update_sample(
             return item
         raise NotFoundError("真实样本不存在")
 
-    if hasattr(store, "update_real_sample"):
+    if hasattr(store.views.samples, "update_real_sample"):
         current = next(
             (item for item in _load_samples(store) if str(item.get("sample_id")) == sample_id),
             None,
@@ -258,7 +258,7 @@ def update_sample(
             "evaluation.real_sample.update", "real_sample", sample_id,
             {"name": item.name, "source_label": item.source_label}, actor=actor,
         )
-        atomic_update = getattr(store, "update_real_sample_with_audit", None)
+        atomic_update = getattr(store.views.samples, "update_real_sample_with_audit", None)
         if callable(atomic_update):
             persisted = atomic_update(
                 sample_id, updates, audit_entry,
@@ -267,12 +267,12 @@ def update_sample(
                 expected_split=expected_split,
                 expected_label_status=expected_label_status,
             )
-        elif governed_changed and hasattr(store, "update_real_sample_if_label_fingerprint"):
-            persisted = store.update_real_sample_if_label_fingerprint(
+        elif governed_changed and hasattr(store.views.samples, "update_real_sample_if_label_fingerprint"):
+            persisted = store.views.samples.update_real_sample_if_label_fingerprint(
                 sample_id, expected_fingerprint, updates
             )
         else:
-            persisted = store.update_real_sample(sample_id, updates)
+            persisted = store.views.samples.update_real_sample(sample_id, updates)
         if persisted is None:
             raise ConflictError("样本已被其他主体修改，请刷新后重试")
         item = RealSampleItem.model_validate(persisted)
@@ -310,7 +310,7 @@ def delete_sample(sample_id: str, actor: ActorContext, store: Any) -> dict[str, 
         "evaluation.real_sample.delete", "real_sample", sample_id,
         {"sample_id": sample_id}, actor=actor,
     )
-    atomic_delete = getattr(store, "delete_real_sample_with_audit", None)
+    atomic_delete = getattr(store.views.samples, "delete_real_sample_with_audit", None)
     if callable(atomic_delete):
         if not atomic_delete(
             sample_id,
@@ -321,8 +321,8 @@ def delete_sample(sample_id: str, actor: ActorContext, store: Any) -> dict[str, 
             expected_label_status=current_item.label_provenance.status,
         ):
             raise ConflictError("样本已被其他主体修改，请刷新后重试")
-    elif hasattr(store, "delete_real_sample"):
-        if not store.delete_real_sample(sample_id):
+    elif hasattr(store.views.samples, "delete_real_sample"):
+        if not store.views.samples.delete_real_sample(sample_id):
             raise NotFoundError("真实样本不存在")
     else:
         evaluation.mutate_real_samples(mutate)
@@ -379,7 +379,7 @@ def verify_sample(
         "evaluation.real_sample.verify", "real_sample", sample_id,
         {"split": item.split, "label_policy": item.label_provenance.policy}, actor=actor,
     )
-    atomic_update = getattr(store, "update_real_sample_with_audit", None)
+    atomic_update = getattr(store.views.samples, "update_real_sample_with_audit", None)
     if callable(atomic_update):
         persisted = atomic_update(
             sample_id, updates, audit_entry,
@@ -391,15 +391,15 @@ def verify_sample(
         if persisted is None:
             raise ConflictError("标签已变化，请刷新样本后重新验证")
         item = RealSampleItem.model_validate(persisted)
-    elif hasattr(store, "update_real_sample_if_label_fingerprint"):
-        persisted = store.update_real_sample_if_label_fingerprint(
+    elif hasattr(store.views.samples, "update_real_sample_if_label_fingerprint"):
+        persisted = store.views.samples.update_real_sample_if_label_fingerprint(
             sample_id, body.expected_label_fingerprint, updates
         )
         if persisted is None:
             raise ConflictError("标签已变化，请刷新样本后重新验证")
         item = RealSampleItem.model_validate(persisted)
-    elif hasattr(store, "update_real_sample"):
-        persisted = store.update_real_sample(sample_id, updates)
+    elif hasattr(store.views.samples, "update_real_sample"):
+        persisted = store.views.samples.update_real_sample(sample_id, updates)
         if persisted is None:
             raise NotFoundError("真实样本不存在")
         item = RealSampleItem.model_validate(persisted)

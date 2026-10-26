@@ -54,10 +54,10 @@ def run_review_job(
     agent = agent or get_agent()
     job = claimed_job
     claimed_with_lease = job is not None
-    if job is None and hasattr(store, "claim_job"):
-        job = store.claim_job(job_id, _WORKER_ID, settings.job_lease_seconds)
+    if job is None and hasattr(store.views.jobs, "claim_job"):
+        job = store.views.jobs.claim_job(job_id, _WORKER_ID, settings.job_lease_seconds)
         claimed_with_lease = job is not None
-    if job is None and not hasattr(store, "claim_job"):
+    if job is None and not hasattr(store.views.jobs, "claim_job"):
         job = api_state.JOBS.get(job_id) or load_job(job_id, store=store)
         if job is not None and job.status != JobStatus.QUEUED:
             job = None
@@ -76,7 +76,7 @@ def run_review_job(
     job.updated_at = datetime.now(timezone.utc)
     if not claimed_with_lease:
         save_job(job, store=store)
-    lease_guarded = hasattr(store, "heartbeat_job") and hasattr(store, "update_job_if_owner")
+    lease_guarded = hasattr(store.views.jobs, "heartbeat_job") and hasattr(store.views.jobs, "update_job_if_owner")
     heartbeat: JobLeaseHeartbeat | None = None
     if lease_guarded:
         heartbeat = JobLeaseHeartbeat(
@@ -96,10 +96,10 @@ def run_review_job(
             and Path(job.payload_path).is_file()
         ):
             contract_id = (
-                store.get_contract_for_task(job_id)
-                if hasattr(store, "get_contract_for_task") else None
+                store.views.contracts.get_contract_for_task(job_id)
+                if hasattr(store.views.contracts, "get_contract_for_task") else None
             )
-            contract = store.get_contract(contract_id) if contract_id and hasattr(store, "get_contract") else None
+            contract = store.views.contracts.get_contract(contract_id) if contract_id and hasattr(store.views.contracts, "get_contract") else None
             report = agent.review_task(
                 job_id, job.payload_path, job.filename or filename,
                 use_span_extraction=job.use_span_extraction,
@@ -118,7 +118,7 @@ def run_review_job(
             )
         if lease_guarded and (
             (heartbeat is not None and heartbeat.ownership_lost.is_set())
-            or not store.heartbeat_job(job_id, worker_id, settings.job_lease_seconds)
+            or not store.views.jobs.heartbeat_job(job_id, worker_id, settings.job_lease_seconds)
         ):
             logger.warning("任务所有权已转移，丢弃旧 worker 结果: %s", job_id)
             api_state.JOBS.pop(job_id, None)
@@ -148,9 +148,9 @@ def run_review_job(
                 },
             ),
         ]
-        atomic_completion = getattr(store, "complete_job_with_report_and_audit", None)
+        atomic_completion = getattr(store.views.reports, "complete_job_with_report_and_audit", None)
         transactional_completion = lease_guarded and (
-            callable(atomic_completion) or hasattr(store, "complete_job_with_report")
+            callable(atomic_completion) or hasattr(store.views.reports, "complete_job_with_report")
         )
         if transactional_completion:
             try:
@@ -159,7 +159,7 @@ def run_review_job(
                         job, report, worker_id, completion_audits
                     )
                 else:
-                    completed = store.complete_job_with_report(job, report, worker_id)
+                    completed = store.views.reports.complete_job_with_report(job, report, worker_id)
             except AuditWriteError:
                 raise
             except Exception:  # noqa: BLE001
@@ -174,7 +174,7 @@ def run_review_job(
             save_report(report, store=store)
         if lease_guarded and not transactional_completion:
             try:
-                completed = store.update_job_if_owner(job, worker_id)
+                completed = store.views.jobs.update_job_if_owner(job, worker_id)
             except Exception:  # noqa: BLE001
                 logger.exception("任务完成状态写入失败: %s", job_id)
                 _delete_report_safely(report.report_id, store)
@@ -253,7 +253,7 @@ def run_review_job(
         }
         audit_committed = False
         try:
-            atomic_update = getattr(store, "update_job_if_owner_with_audit", None)
+            atomic_update = getattr(store.views.jobs, "update_job_if_owner_with_audit", None)
             if lease_guarded and callable(atomic_update):
                 updated = atomic_update(
                     job,
@@ -262,7 +262,7 @@ def run_review_job(
                 )
                 audit_committed = bool(updated)
             else:
-                updated = store.update_job_if_owner(job, worker_id) if lease_guarded else True
+                updated = store.views.jobs.update_job_if_owner(job, worker_id) if lease_guarded else True
         except Exception:  # noqa: BLE001
             logger.exception("任务失败状态写入失败: %s", job_id)
             updated = False
@@ -306,7 +306,7 @@ def _delete_job_payload_safely(
     except Exception:  # noqa: BLE001
         logger.exception("任务载荷清理失败: %s", path)
         if store is not None and cleanup_id:
-            fail = getattr(store, "fail_job_payload_cleanup", None)
+            fail = getattr(store.views.jobs, "fail_job_payload_cleanup", None)
             if callable(fail):
                 try:
                     fail(cleanup_id, "filesystem unlink failed")
@@ -314,14 +314,14 @@ def _delete_job_payload_safely(
                     logger.exception("任务载荷清理失败状态写入失败: %s", cleanup_id)
         return False
     if store is not None and path and job_id:
-        mark_cleaned = getattr(store, "mark_terminal_job_payload_cleaned", None)
+        mark_cleaned = getattr(store.views.jobs, "mark_terminal_job_payload_cleaned", None)
         if callable(mark_cleaned):
             try:
                 mark_cleaned(job_id, path)
             except Exception:  # noqa: BLE001
                 logger.exception("任务载荷清理标记失败: job=%s path=%s", job_id, path)
     if store is not None and cleanup_id:
-        complete = getattr(store, "complete_job_payload_cleanup", None)
+        complete = getattr(store.views.jobs, "complete_job_payload_cleanup", None)
         if callable(complete):
             try:
                 complete(cleanup_id)
@@ -396,12 +396,12 @@ def run_queued_jobs_once(
     limit = max(0, limit)
     _reconcile_terminal_job_payloads(store)
     _purge_expired_dead_letters(store)
-    if hasattr(store, "sweep_exhausted_jobs"):
-        store.sweep_exhausted_jobs()
-    if hasattr(store, "claim_jobs"):
+    if hasattr(store.views.jobs, "sweep_exhausted_jobs"):
+        store.views.jobs.sweep_exhausted_jobs()
+    if hasattr(store.views.jobs, "claim_jobs"):
         processed = 0
         while processed < limit:
-            candidates = store.claim_jobs(1, worker_id, settings.job_lease_seconds)
+            candidates = store.views.jobs.claim_jobs(1, worker_id, settings.job_lease_seconds)
             if not candidates:
                 break
             job = candidates[0]
@@ -429,14 +429,14 @@ def run_queued_jobs_once(
             job.review_perspective,
             store,
             agent,
-            job if hasattr(store, "claim_jobs") else None,
+            job if hasattr(store.views.jobs, "claim_jobs") else None,
         )
     _refresh_job_queue_metrics(store)
     return len(candidates)
 
 
 def _refresh_job_queue_metrics(store: Any) -> None:
-    counter = getattr(store, "count_jobs_by_status", None)
+    counter = getattr(store.views.jobs, "count_jobs_by_status", None)
     if callable(counter):
         counts = counter()
     else:
@@ -453,7 +453,7 @@ def _refresh_job_queue_metrics(store: Any) -> None:
 def _reconcile_terminal_job_payloads(store: Any, *, limit: int = 100) -> int:
     """Retry cleanup for terminal job payloads left by a prior filesystem error."""
     cleaned = 0
-    list_cleanups = getattr(store, "list_job_payload_cleanups", None)
+    list_cleanups = getattr(store.views.jobs, "list_job_payload_cleanups", None)
     if callable(list_cleanups):
         try:
             queued_rows = list_cleanups(limit)
@@ -471,7 +471,7 @@ def _reconcile_terminal_job_payloads(store: Any, *, limit: int = 100) -> int:
     remaining = max(0, int(limit) - len(queued_rows) if callable(list_cleanups) else int(limit))
     if remaining == 0:
         return cleaned
-    list_payloads = getattr(store, "list_terminal_job_payloads", None)
+    list_payloads = getattr(store.views.jobs, "list_terminal_job_payloads", None)
     if not callable(list_payloads):
         return cleaned
     try:
@@ -495,7 +495,7 @@ def _purge_expired_dead_letters(store: Any) -> None:
     before = datetime.now(timezone.utc) - timedelta(
         days=settings.job_dead_letter_retention_days
     )
-    atomic_purge = getattr(store, "purge_expired_dead_letter_jobs_with_audit", None)
+    atomic_purge = getattr(store.views.jobs, "purge_expired_dead_letter_jobs_with_audit", None)
     if callable(atomic_purge):
         template = audit_record(
             "job.retention_purged",
@@ -505,7 +505,7 @@ def _purge_expired_dead_letters(store: Any) -> None:
         )
         rows = atomic_purge(before, template)
     else:
-        purge = getattr(store, "purge_expired_dead_letter_jobs", None)
+        purge = getattr(store.views.jobs, "purge_expired_dead_letter_jobs", None)
         if not callable(purge):
             return
         rows = purge(before)

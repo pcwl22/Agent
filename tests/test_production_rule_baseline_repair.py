@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import base64
 import json
 import sys
@@ -70,6 +72,7 @@ class _Store:
         }
         self.writes = 0
         self.audit_valid = True
+        attach_aggregate_views(self)
 
     def get_rule_runtime_state(self):
         return deepcopy(self.state)

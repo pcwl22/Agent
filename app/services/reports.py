@@ -58,7 +58,7 @@ def list_reports(
     cursor: str | None = None,
 ) -> CursorPage[ReportListItem]:
     """Return persisted reports as archive list items."""
-    summaries = getattr(store, "list_report_summaries", None)
+    summaries = getattr(store.views.reports, "list_report_summaries", None)
     if callable(summaries):
         # 列表页只需汇总字段;summary 投影避免整份 payload(全文+条款+trace)反序列化
         items: list[ReportListItem] = []
@@ -207,7 +207,7 @@ def _review_contract(
         {"filename": filename, "review_perspective": review_perspective.value},
         actor=actor,
     )
-    atomic_create = getattr(store, "save_report_with_audit", None)
+    atomic_create = getattr(store.views.reports, "save_report_with_audit", None)
     if callable(atomic_create):
         atomic_create(report, audit_entry)
     else:
@@ -240,7 +240,7 @@ def delete_report(
     actor: Any | None = None,
 ) -> dict[str, str]:
     """Delete a persisted report and any jobs that point to it."""
-    atomic_with_payloads = getattr(store, "delete_report_with_jobs_and_payloads", None)
+    atomic_with_payloads = getattr(store.views.reports, "delete_report_with_jobs_and_payloads", None)
     if callable(atomic_with_payloads):
         deleted, payload_paths = atomic_with_payloads(
             report_id,
@@ -269,7 +269,7 @@ def delete_report(
                         )
         return {"status": "deleted", "report_id": report_id}
 
-    atomic = getattr(store, "delete_report_with_jobs", None)
+    atomic = getattr(store.views.reports, "delete_report_with_jobs", None)
     if callable(atomic):
         # 单事务删除 + 原子审计:破坏性动作的审计写入失败时,删除一并回滚,
         # 与 /security/policy 宣称的 append-only 审计承诺保持一致。
@@ -649,7 +649,7 @@ def _save_mutation(
     if previous is not None and now <= previous:
         now = previous + timedelta(microseconds=1)
     report.updated_at = now
-    atomic = getattr(store, "save_report_if_revision_with_audit", None)
+    atomic = getattr(store.views.reports, "save_report_if_revision_with_audit", None)
     if callable(atomic):
         detail = dlp.redact_data({**audit_detail, **_actor_audit_detail(actor)})
         saved = atomic(

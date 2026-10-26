@@ -1,6 +1,8 @@
 """SDD/TDD contract for feedback-iteration data-loss prevention."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import json
 import re
 from datetime import datetime, timezone
@@ -52,6 +54,7 @@ class DlpStore:
         self.candidates: list[dict] = []
         self.samples: list[dict] = []
         self.logs: list[AuditLogEntry] = []
+        attach_aggregate_views(self)
 
     def list_reports(self):
         return list(self.reports)
@@ -285,6 +288,7 @@ def test_redacted_candidate_builds_safe_executable_rule_pattern():
                 "any_of": [],
                 "suggestion": "复核付款周期",
             }
+            attach_aggregate_views(self)
 
         def list_rules(self):
             return [dict(self.rule)]

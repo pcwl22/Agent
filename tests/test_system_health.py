@@ -1,5 +1,7 @@
 """System capability flags exposed to operator consoles."""
 
+from app.ports.views import attach_aggregate_views
+
 import hashlib
 import json
 
@@ -168,6 +170,7 @@ def test_health_does_not_write_shared_rule_state_and_reports_from_engine():
             super().__init__()
             self.runtime_state = None
             self.initialization_calls = 0
+            attach_aggregate_views(self)
 
         def get_rule_runtime_state(self):
             return self.runtime_state
@@ -205,6 +208,9 @@ def test_health_reports_existing_zero_rule_state_as_degraded():
     empty_snapshot["rules"] = []
 
     class ExistingEmptySharedStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(empty_snapshot, revision=3, active_version_id=None)
 
@@ -222,6 +228,9 @@ def test_health_reports_all_disabled_rules_as_degraded():
         rule["enabled"] = False
 
     class DisabledSharedStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(disabled_snapshot, revision=4, active_version_id=None)
 
@@ -237,6 +246,9 @@ def test_production_health_is_degraded_until_signed_runtime_exists(monkeypatch):
     agent = ContractReviewAgent()
 
     class MissingRuntimeStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return None
 

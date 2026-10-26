@@ -30,15 +30,15 @@ def load_real_samples(
     offset: int = 0,
     include_holdout: bool = True,
 ) -> list[dict[str, Any]]:
-    if hasattr(store, "list_real_samples"):
+    if hasattr(store.views.samples, "list_real_samples"):
         try:
-            return store.list_real_samples(
+            return store.views.samples.list_real_samples(
                 limit=limit,
                 offset=offset,
                 include_holdout=include_holdout,
             )
         except TypeError:
-            samples = store.list_real_samples()
+            samples = store.views.samples.list_real_samples()
     else:
         samples = evaluation.load_real_samples()
     if not include_holdout:
@@ -55,17 +55,17 @@ def load_real_samples_page(
     cursor: str | None = None,
     include_holdout: bool = True,
 ) -> dict[str, Any]:
-    if hasattr(store, "list_real_samples_page"):
-        return store.list_real_samples_page(
+    if hasattr(store.views.samples, "list_real_samples_page"):
+        return store.views.samples.list_real_samples_page(
             limit=limit,
             cursor=cursor,
             include_holdout=include_holdout,
         )
-    if hasattr(store, "list_real_samples"):
+    if hasattr(store.views.samples, "list_real_samples"):
         try:
-            samples = store.list_real_samples(include_holdout=include_holdout)
+            samples = store.views.samples.list_real_samples(include_holdout=include_holdout)
         except TypeError:
-            samples = store.list_real_samples()
+            samples = store.views.samples.list_real_samples()
     else:
         samples = evaluation.load_real_samples()
     if not include_holdout:
@@ -99,8 +99,8 @@ def eligible_verified_real_samples(
 
 
 def load_evaluation_trend(store: Any, limit: int = 12) -> list[dict[str, Any]]:
-    if hasattr(store, "list_evaluation_runs"):
-        return store.list_evaluation_runs(limit=limit)
+    if hasattr(store.views.evaluation, "list_evaluation_runs"):
+        return store.views.evaluation.list_evaluation_runs(limit=limit)
     return evaluation.load_evaluation_trend(limit=limit)
 
 
@@ -111,11 +111,11 @@ def load_rule_candidates(
     limit: int | None = None,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    if hasattr(store, "list_rule_candidates"):
+    if hasattr(store.views.rules, "list_rule_candidates"):
         try:
-            return store.list_rule_candidates(status=status, limit=limit, offset=offset)
+            return store.views.rules.list_rule_candidates(status=status, limit=limit, offset=offset)
         except TypeError:
-            candidates = store.list_rule_candidates(status=status)
+            candidates = store.views.rules.list_rule_candidates(status=status)
     else:
         candidates = list(reversed(evaluation.load_rule_candidates()))
     if status != "all":
@@ -132,13 +132,13 @@ def load_rule_candidates_page(
     limit: int,
     cursor: str | None = None,
 ) -> dict[str, Any]:
-    if hasattr(store, "list_rule_candidates_page"):
-        return store.list_rule_candidates_page(status, limit=limit, cursor=cursor)
-    if hasattr(store, "list_rule_candidates"):
+    if hasattr(store.views.rules, "list_rule_candidates_page"):
+        return store.views.rules.list_rule_candidates_page(status, limit=limit, cursor=cursor)
+    if hasattr(store.views.rules, "list_rule_candidates"):
         try:
-            candidates = store.list_rule_candidates(status=status)
+            candidates = store.views.rules.list_rule_candidates(status=status)
         except TypeError:
-            candidates = store.list_rule_candidates(status)
+            candidates = store.views.rules.list_rule_candidates(status)
     else:
         candidates = list(reversed(evaluation.load_rule_candidates()))
     if status != "all":
@@ -158,8 +158,8 @@ def transition_candidate(
     new_status: str,
     store: Any,
 ) -> dict[str, Any]:
-    if hasattr(store, "transition_rule_candidate"):
-        candidate = store.transition_rule_candidate(candidate_id, expected_status, new_status)
+    if hasattr(store.views.rules, "transition_rule_candidate"):
+        candidate = store.views.rules.transition_rule_candidate(candidate_id, expected_status, new_status)
         if candidate is not None:
             return candidate
         existing = next(

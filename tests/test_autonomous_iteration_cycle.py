@@ -1,6 +1,8 @@
 """TDD contract for feedback-driven autonomous iteration cycles."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +12,7 @@ class CycleStore:
     def __init__(self) -> None:
         self.candidates: list[dict] = []
         self.runs: list[dict] = []
+        attach_aggregate_views(self)
 
     def list_rule_candidates(self, status: str = "all") -> list[dict]:
         if status == "all":
