@@ -17,6 +17,21 @@
 
 版本号由根目录 `VERSION` 提供，API、Docker 默认配置及前端 package 元数据同步更新。
 
+仓库状态（2026-10-26）：已完成一次仓库整理——README 恢复为产品说明，67 篇一次性运行记录归档到 `docs/archive/2026/`，验证实验子系统改用独立依赖锁与独立 CI job（迁出产品包见计划的 Phase 1.3）。后续路线与遗留项见 [项目结构与优化计划](docs/optimization_plan_20261026.md)。
+
+## 快速开始
+
+Docker 路线（推荐，自带 PostgreSQL、Redis、Milvus 与后端 worker）：
+
+```powershell
+Copy-Item .env.example .env
+python -m scripts.bootstrap_local_users
+docker compose up --build
+```
+
+浏览器打开 `http://127.0.0.1:5173`，在“系统设置”用 `data/secrets/users/` 下的账号登录。
+不使用 Docker 的本地开发步骤见[本地开发](#本地开发)，容器细节见 [Docker Compose](#docker-compose)。
+
 ## 核心能力
 
 - **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 条目数、解压体积、压缩比和上传大小；解析层与 API 上传层共用安全边界。
@@ -83,36 +98,41 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 完整执行链路、报告接口、评分定义及部署步骤见 [多 Agent 架构](docs/multi_agent_architecture.md)。
 
-主要目录：
+## 项目结构
 
 ```text
-app/
-  api.py                    FastAPI 应用装配
-  routers/                  reports、jobs、rules、evaluation、iterations、system 等路由
-  services/                 应用服务与治理用例
-  repositories/             PostgreSQL 评估数据仓储
-  agent.py                  保持原 review() 契约的审查入口
-  graph/                   Supervisor 图、状态和 PostgreSQL checkpoint
-  agents/                  Document、Clause、Risk、Report Agent
-  tools/document_tools.py  文档解析与可选 OCR 回退
-  rule_engine.py            中文规则编译与匹配
-  llm_reviewer.py           DeepSeek 结构化审查、并发、重试和有界缓存
-  review_roles.py           中立/甲方/乙方角色画像
-  contract_taxonomy.py      中文合同类型体系与识别
-  postgres_store.py         多租户 PostgreSQL 存储
-  storage.py                本地 JSON 报告存储
-  worker.py                 持久化任务 worker
-frontend/
-  src/components/           Vue 工作台与治理页面
-  e2e/                      Playwright 用户流程测试
-rules/general_commercial/   当前中文运行时规则库
-eval/                       企业评估、smoke 和真实正例标注
-tests/fixtures/contracts/real/
-                             250 份中文合同测试文件
-migrations/                 Alembic 数据库迁移
-docs/                       SDD 规格、生产部署和迭代记录
-scripts/                    评估集构建与生产规则基线修复工具
+.
+├─ app/                       产品后端（FastAPI）。生产镜像只带 app/、rules/、
+│  │                          knowledge/、migrations/、scripts/、security/
+│  ├─ api.py                  应用装配、中间件与生命周期
+│  ├─ routers/                14 个路由模块，66 个端点
+│  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
+│  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
+│  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
+│  ├─ repositories/           PostgreSQL 仓储（评估数据与 payload 清理）
+│  ├─ verification/           验证实验子系统：与 API 无耦合，单独锁依赖（迁出见 Phase 1.3）
+│  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
+│                             postgres_store、storage、worker、auth 等
+├─ frontend/                  Vue 3 + Vite 工作台（src/、e2e/、dist/）
+├─ tests/                     1,139 个测试函数；verification/ 为实验子系统的测试
+├─ eval/                      LLM 评估套件、smoke 与公开基准适配（contract_nli/）
+├─ rules/general_commercial/  运行时中文规则库（patterns / presence）
+├─ migrations/                21 个 Alembic 迁移
+├─ scripts/                   运维、评估集构建与验证探针
+├─ security/                  NLTK 回补补丁与供应链校验
+├─ knowledge/                 RAG 演示知识库
+├─ samples/                   5 份演示合同
+├─ deploy/                    本地 Compose 覆盖与 MinIO 配置
+├─ docs/                      设计规格、运维 runbook、评审与计划
+│  └─ archive/2026/           一次性 pilot / smoke / verification 运行记录
+└─ data/ artifacts/ backups/  运行时数据与本地归档（均被 Git 忽略）
 ```
+
+结构约定：
+
+- `app/verification/` 是独立实验子系统（40 个模块）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证。它目前仍随生产镜像分发；迁移到独立顶层包需要同步修改 134 个 import 点，安排在计划的 Phase 1.3。
+- `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
+- 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。
 
 ## 环境要求
 
@@ -408,6 +428,13 @@ python -m compileall app
 docker compose config --quiet
 ```
 
+验证实验子系统（`app/verification/`）使用独立锁文件与独立 CI job，不混入生产依赖：
+
+```powershell
+python -m pip install --require-hashes -r requirements-verification.lock.txt
+python -m pytest tests/verification -q
+```
+
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
 NLTK 使用[经完整性校验的本地安全补丁](security/nltk_backport/README.md)，保留 LlamaIndex。当前尚无真实标注 holdout，正式验收仍被拦截；数据准备完成后按[私有 holdout 流程](docs/private_holdout.md)导出、校验并配置 Secret。
@@ -451,20 +478,12 @@ runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据�
 - DOCX 修改稿以当前解析后的条款文本重新生成，可继续编辑，但不保证还原原文件的复杂排版、批注或修订痕迹。
 - 本地 JSON 模式仅适合单进程开发体验，不具备 PostgreSQL 多租户、审计链和完整治理能力。
 
-## 设计文档
+## 文档索引
 
-- 生产部署：`docs/production.md`
-- 分层解耦：`docs/spec_layered_decoupling.md`
-- 身份与 RBAC：`docs/spec_enterprise_identity_rbac.md`
-- 租户隔离：`docs/spec_enterprise_tenant_isolation.md`
-- 真实样本治理：`docs/spec_enterprise_real_sample_label_governance.md`
-- 自主迭代：`docs/spec_enterprise_autonomous_iteration.md`
-- 规则制品签名：`docs/spec_enterprise_artifact_signing.md`
-- 可靠性与安全加固：`docs/spec_reliability_hardening.md`
-- 企业发布加固补充：`docs/spec_enterprise_hardening_followup.md`
-- 修改后合同导出：`docs/spec_modified_contract_export.md`
-- 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
-- 项目结构与优化计划：`docs/optimization_plan_20261026.md`
+- 完整分类索引：[docs/README.md](docs/README.md)（架构、安全与治理、评估与迭代、交付与运维、归档）。
+- 常用入口：[生产化说明](docs/production.md)、[多 Agent 架构](docs/multi_agent_architecture.md)、[RAG 检索](docs/rag.md)、[私有 holdout](docs/private_holdout.md)、[备份恢复 runbook](docs/backup_restore.md)、[合同命题核验契约](docs/spec_contract_verification_v1.md)。
+- 计划与评审：[项目结构与优化计划](docs/optimization_plan_20261026.md)、[项目全面审查报告](docs/project_review_20260903.md)、[作品集方向建议](docs/agent_portfolio_job_alignment_2026-10-14.md)。
+- 历史运行记录（provider 探针、pilot、streaming、verification 阶段报告）统一归档在 [docs/archive/2026/](docs/archive/2026/)，不再随代码更新。
 
 ## License
 
