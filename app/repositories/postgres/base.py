@@ -11,6 +11,7 @@ from psycopg_pool import PoolTimeout
 from app.config import settings
 from app.db_schema import SCHEMA_REVISION
 from app.logger import get_logger
+from app.ports.views import attach_aggregate_views
 from app.metrics import (
     db_pool_connections_total,
     db_pool_timeouts_total,
@@ -71,6 +72,7 @@ class PostgresStoreBase:
             except Exception:
                 self.close()
                 raise
+        attach_aggregate_views(self)
 
     def _create_pool(self, *, min_size: int, max_size: int, timeout: float):
         try:

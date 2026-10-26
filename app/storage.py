@@ -19,6 +19,7 @@ from app.contract_records import AgentExecutionRecord, ContractRecord, contract_
 from app.logger import get_logger
 from app.models import AuditLogEntry, JobStatus, ReviewJob, ReviewReport
 from app.pagination import paginate_items
+from app.ports.views import attach_aggregate_views
 from app.services.exceptions import ConflictError
 
 logger = get_logger(__name__)
@@ -58,6 +59,7 @@ class JsonReportStore:
         self._audit_lock = threading.RLock()
         self._job_lock = threading.RLock()
         self._report_lock = threading.RLock()
+        attach_aggregate_views(self)
 
     def _record_path(self, kind: str, identifier: str) -> Path:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "_", identifier).strip("._")
@@ -610,6 +612,7 @@ class InMemoryStore:
         self._audit_seq = 0
         self._job_idempotency: dict[str, tuple[str, str]] = {}
         self._lock = threading.RLock()
+        attach_aggregate_views(self)
 
     def create_contract(self, contract: ContractRecord) -> None:
         if contract.tenant_id != "default":
