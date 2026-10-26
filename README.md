@@ -105,7 +105,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 ├─ app/                       产品后端（FastAPI）。生产镜像只带 app/、rules/、
 │  │                          knowledge/、migrations/、scripts/、security/
 │  ├─ api.py                  应用装配、中间件与生命周期
-│  ├─ routers/                14 个路由模块，66 个端点
+│  ├─ routers/                13 个路由模块，66 个端点
 │  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
 │  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
 │  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
@@ -114,10 +114,10 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 │  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
 │                             postgres_store、storage、worker、auth 等
 ├─ frontend/                  Vue 3 + Vite 工作台（src/、e2e/、dist/）
-├─ tests/                     1,139 个测试函数；verification/ 为实验子系统的测试
+├─ tests/                     1,138 个测试函数；verification/ 为实验子系统的测试
 ├─ eval/                      LLM 评估套件、smoke 与公开基准适配（contract_nli/）
 ├─ rules/general_commercial/  运行时中文规则库（patterns / presence）
-├─ migrations/                21 个 Alembic 迁移
+├─ migrations/                19 个 Alembic 迁移
 ├─ scripts/                   运维、评估集构建与验证探针
 ├─ security/                  NLTK 回补补丁与供应链校验
 ├─ knowledge/                 RAG 演示知识库

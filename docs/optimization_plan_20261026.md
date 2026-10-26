@@ -9,7 +9,7 @@
 
 **这个仓库的工程质量明显高于它的"可维护性"。**
 
-- 能力层很扎实：14 个 router / 66 个端点、14 个 service、21 个迁移、PostgreSQL RLS + 追加式审计链 + 多租户、LangGraph 编排、1139 个测试函数、7 个 CI job、哈希锁定依赖。安全与可靠性设计是可用的。
+- 能力层很扎实：13 个 router / 66 个端点、14 个 service、19 个迁移、PostgreSQL RLS + 追加式审计链 + 多租户、LangGraph 编排、1,138 个测试函数、7 个 CI job、哈希锁定依赖。安全与可靠性设计是可用的。
 - 但仓库作为一个"可交付的工作区"已经失控：README 描述的是另一个不存在的项目，116 个文件未提交（含 66 篇文档、20 个脚本），根目录堆了 303 MB 一次性实验目录，本地 `.venv` 装不上依赖，持久层是一个 139 KB / 131 方法的上帝对象。
 - 因此**当前最大的风险不是功能缺失，而是"没人能接手"**：换一个人（或换一台机器）无法从仓库判断哪个是正式产品、怎么跑起来、哪些代码是实验。
 
@@ -24,16 +24,16 @@
 ```
 E:\Agent
 ├─ app/                 FastAPI 服务（26,730 行 / 141 文件）
-│  ├─ routers/          14 个路由模块，66 个端点
+│  ├─ routers/          13 个路由模块，66 个端点
 │  ├─ services/         14 个业务服务（reports / rules / iterations / real_samples / review_jobs ...）
 │  ├─ repositories/     3 个模块，仅覆盖评估与 payload 清理
 │  ├─ graph/ agents/ llm/ rag/ tools/ cache/ middleware/
 │  ├─ verification/     40 模块 / 7,569 行 —— 独立实验子系统（占 app 代码 28%）
 │  └─ 根级 app/*.py     26 个模块，含 postgres_store.py(139 KB)、storage.py(42 KB)、rule_engine.py(39 KB)
 ├─ frontend/            Vue 3 + Vite（src 11,658 行 / 67 文件，含 vitest + playwright）
-├─ tests/               139 文件 / 27,438 行 / 1,139 个 test 函数
+├─ tests/               139 文件 / 27,438 行 / 1,138 个 test 函数
 ├─ eval/                评估套件（29 文件 / 6,358 行）
-├─ migrations/          21 个 Alembic 迁移
+├─ migrations/          19 个 Alembic 迁移
 ├─ scripts/             32 个运维/实验脚本（其中 20 个未提交）
 ├─ docs/                107 篇文档（52 篇一次性实验日志 + 34 篇 spec）
 ├─ 根目录               data 472 MB、artifacts 544 MB、backups 26 MB、临时实验目录 303 MB
@@ -48,7 +48,7 @@ E:\Agent
 |---|---|---|
 | 后端核心代码 | 19,161 行 | 规模合理 |
 | 实验子系统 `app/verification` | 7,569 行（28%） | 侵入产品包 |
-| 测试代码 | 27,438 行 / 1,139 个 test | 覆盖意愿强，但体量与 CI 时长未知 |
+| 测试代码 | 27,438 行 / 1,138 个 test | 覆盖意愿强，但体量与 CI 时长未知 |
 | 最大单文件 | `app/postgres_store.py` 139 KB / 131 方法 | 结构性债务 |
 | 提交状态 | 8 改 + 116 未跟踪 | 单点丢失风险 |
 | 文档 | 107 篇，无索引 | 知识资产不可检索 |
@@ -108,7 +108,7 @@ E:\Agent
 
 - 根 `.venv` 是残缺的（`import fastapi` 失败，pytest 直接崩），但 `.gitignore` 里它是"正常"目录，暗示可用。
 - 唯一可用路径是 `docker compose up`，而 README 现在讲的是另一套不存在的启动方式。
-- 1,139 个测试函数没有本机能跑的入口，也没有覆盖率基线，无法回答"我这次改动破坏了什么"。
+- 1,138 个测试函数没有本机能跑的入口，也没有覆盖率基线，无法回答"我这次改动破坏了什么"。
 
 ### P2-7 文档膨胀且无入口
 
@@ -171,7 +171,7 @@ E:\Agent
 
 | # | 任务 | 具体动作 | 验收 |
 |---|---|---|---|
-| 2.1 | 本机测试入口 | `docker compose --profile test run --rm test`，或 `scripts/bootstrap_dev.ps1` 建 venv + 装 `requirements-dev.lock.txt` | 一条命令跑完 1,139 个测试 |
+| 2.1 | 本机测试入口 | `docker compose --profile test run --rm test`，或 `scripts/bootstrap_dev.ps1` 建 venv + 装 `requirements-dev.lock.txt` | 一条命令跑完 1,138 个测试 |
 | 2.2 | 覆盖率基线 | 引入 `pytest-cov`，先只报告不设卡；记录各层当前覆盖率 | 产出基线报告并写入 docs |
 | 2.3 | 分层测试门禁 | CI 拆 `fast`（单元，无 PG，<5 min）与 `slow`（PG 集成 + e2e），PR 默认跑 fast | CI 时长目标 <15 min |
 | 2.4 | 清理测试噪声 | 把 `test_platform_upgrade.py`(56 KB)、`test_job_persistence.py`(32 KB) 等超大测试按场景拆分 | 单测试文件 ≤ 15 KB |
