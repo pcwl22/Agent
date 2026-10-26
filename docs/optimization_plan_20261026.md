@@ -326,7 +326,7 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 | #4 同步审查无背压 | ✅ 完成 | 新增 `REVIEW_MAX_CONCURRENCY`（默认 4，0=不限）+ 非阻塞信号量；超限 `429` + `Retry-After`；新增 `review_inflight`、`review_admission_rejections_total` 指标 | 4 个新测试（含真实 HTTP 429） |
 | #2 双存储行为不等价 | 🟡 分页已对齐 | 本地 `JsonReportStore` / `InMemoryStore` 补上 `list_report_summaries`，与 PostgreSQL 同一套 keyset 语义与投影字段；审计链校验仍为 PostgreSQL 专属，协议已拆成 `VerifiableAuditStore` 并在文档中标注，不再假装等价 | 分页测试 ×2 + 端口契约测试 |
 | #6 PG 测试默认跳过 | ✅ 完成 | 新增 `scripts/run_postgres_tests.ps1`：一次性容器 → 迁移 → 跑测试 → 清理；并把 pytest 临时目录固定到工作区，规避本机 `%TEMP%` 的 ACL 损坏 | PG 子集 129 passed；全量 **1,754 passed / 5 skipped** |
-| #1 门面仍是 131 方法 | ✅ 接口级完成 | 新增 `app/ports/views.py`：10 个聚合 → 112 个方法的注册表 + `AggregateView`；三个适配器初始化时挂载视图；116 处调用点迁移为 `store.views.<aggregate>.<method>(...)`；越界访问 `AttributeError` 并由静态测试拦下。门面保留为兼容层 | `test_store_views` 15 项 + 全量套件 |
+| #1 门面仍是 131 方法 | ✅ 完成 | 新增 `app/ports/views.py`：10 个聚合 → 112 个方法的注册表 + `AggregateView`；三个适配器挂载 `views` 命名空间；116 处调用点迁移；随后把 112 个聚合方法改为私有，适配器公开面只剩 `for_tenant`/`close`/`views`，430 处测试调用同步迁移 | `test_store_views` 17 项 + 全量套件（1,773+） |
 | #5 worker 轮询/租约模型 | ⏸ 未做 | 需要 schema 与 claim 查询变更，当前规模不紧迫 | 见下方案 |
 
 ### #1 聚合视图：实施结果

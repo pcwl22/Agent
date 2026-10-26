@@ -85,11 +85,25 @@ store.views.reports.save_job(...)        # AttributeError（不属于该聚合�
 - 116 处 `store.<method>(...)` 调用点机械迁移到 `store.views.<aggregate>.<method>(...)`；`getattr(store, "...")` 的能力探测同步改为探测聚合视图。
 - 越界访问会立即 `AttributeError`，并由静态测试在 CI 前拦下，而不是"能跑但耦合"。
 
+### 门面已关闭（同日第三轮）
+
+适配器上的聚合方法全部改为私有（`_save_report` 等 112 个），`PostgresStore` 的公开面只剩 `for_tenant`、`close` 和初始化时挂载的 `views`：
+
+```python
+store.for_tenant("t1")                    # 允许
+store.views.reports.save_report(report)   # 允许
+store.save_report(report)                 # AttributeError：门面已关闭
+```
+
+- 112 个方法在 `app/repositories/postgres/*` 与 `app/storage.py` 中统一加 `_` 前缀，包内 `self.<method>` 引用同步更新。
+- `AggregateView` 优先解析私有实现；测试替身若在自身类里覆盖了公开方法则优先使用覆盖版本（`owner_cls.__dict__`），否则回退到公开名，保证既有假 store 不被破坏。
+- `StoreViews` 在构造时缓存每个聚合的视图对象，`store.views.reports` 是稳定标识，测试可以替换其方法。
+- 430 处测试/脚本调用点与 3 处生产代码（`agents/base.py`、`iterations._require_autonomous_store`、`review_jobs` 的死信删除）改为走视图。
+
 ### 仍未覆盖
 
-1. `PostgresStore` 仍保留 131 个转发方法的门面，作为旧调用方（测试、脚本、`worker`）的兼容层；新代码必须走视图。删除门面是纯清理工作，可在视图稳定后单独提交。
-2. Service 函数签名仍是 `store: Any`：协议与视图已存在并有契约测试，但没有 mypy 强制，注解迁移只做了文档价值最大的一部分。
-3. `app/services/*.py` 里仍有 `get_store()` 服务定位（通过 `store_access` 兜底），理想形态是由组合根显式注入。
-4. 路由层对 `app.api_helpers` 的依赖仍在（`store_name`、`get_report_or_404`），它们属于 HTTP 语义，可接受。
+1. Service 函数签名仍是 `store: Any`：协议与视图已存在并有契约测试，但没有 mypy 强制，注解迁移只做了文档价值最大的一部分。
+2. `app/services/*.py` 里仍有 `get_store()` 服务定位（通过 `store_access` 兜底），理想形态是由组合根显式注入。
+3. 路由层对 `app.api_helpers` 的依赖仍在（`store_name`、`get_report_or_404`），它们属于 HTTP 语义，可接受。
 
 
