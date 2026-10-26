@@ -67,12 +67,29 @@ repositories/     PostgreSQL 适配器实现（按聚合拆分）
 ### 约束的自动化检查
 
 - `tests/test_store_ports.py`：`PostgresStore` 必须满足 `TenantStore`、`VerifiableAuditStore`、`PagedReportStore`、`WorkQueueStore`、`RuleStore`；`JsonReportStore` / `InMemoryStore` 必须满足 `ReportStore`、`AuditStore`、`WorkQueueStore`；另有一个"故意不完整"的假 store 用于证明检查非空转。
-- 越层 import 目前**没有**自动化门禁（ruff 不做分层检查）。本轮靠代码评审与 grep 校验，后续若要强约束，可引入 `import-linter` 或一条 CI 断言脚本。
+- `tests/test_layer_boundaries.py`：静态 import 检查（服务层不得 import FastAPI / `api_helpers` / 具体适配器，路由层不得 import 适配器），外加"只能通过聚合视图访问 store"的语法检查。
+- `tests/test_store_views.py`：聚合注册表必须与 `app/repositories/postgres/*.py` 的公开方法逐一对齐，且覆盖 `PostgresStore` 的全部公开方法。
+
+## 聚合视图（2026-10-26 第二轮）
+
+门面类从 3,472 行降到 37 行后，服务的**接口面**仍是 131 个方法。第二轮把服务与路由的访问收窄到按聚合的视图：
+
+```python
+store.views.reports.save_report(report)  # 只暴露 reports 聚合的 13 个方法
+store.views.jobs.claim_jobs(...)         # 只暴露 jobs 聚合的 25 个方法
+store.views.reports.save_job(...)        # AttributeError（不属于该聚合）
+```
+
+- `app/ports/views.py` 定义 `AGGREGATE_METHODS`（10 个聚合 → 112 个公开方法）与 `AggregateView`；视图委托给同一个适配器实例，租户绑定、连接池、事务语义不变。
+- 三个适配器（`PostgresStore`、`JsonReportStore`、`InMemoryStore`）在初始化时挂载 `views` 命名空间（避免与适配器自身的 `reports`/`jobs` 数据字段冲突），因此服务无需关心后端类型。
+- 116 处 `store.<method>(...)` 调用点机械迁移到 `store.views.<aggregate>.<method>(...)`；`getattr(store, "...")` 的能力探测同步改为探测聚合视图。
+- 越界访问会立即 `AttributeError`，并由静态测试在 CI 前拦下，而不是"能跑但耦合"。
 
 ### 仍未覆盖
 
-1. Service 函数签名仍是 `store: Any`：协议已存在并有契约测试，但没有 mypy 强制，所以注解迁移只做了文档价值最大的一部分，未做全量替换。
-2. `app/services/*.py` 里仍有 `get_store()` 服务定位（通过 `store_access` 兜底），理想形态是由组合根显式注入。
-3. 路由层对 `app.api_helpers` 的依赖仍在（`store_name`、`get_report_or_404`），它们属于 HTTP 语义，可接受。
+1. `PostgresStore` 仍保留 131 个转发方法的门面，作为旧调用方（测试、脚本、`worker`）的兼容层；新代码必须走视图。删除门面是纯清理工作，可在视图稳定后单独提交。
+2. Service 函数签名仍是 `store: Any`：协议与视图已存在并有契约测试，但没有 mypy 强制，注解迁移只做了文档价值最大的一部分。
+3. `app/services/*.py` 里仍有 `get_store()` 服务定位（通过 `store_access` 兜底），理想形态是由组合根显式注入。
+4. 路由层对 `app.api_helpers` 的依赖仍在（`store_name`、`get_report_or_404`），它们属于 HTTP 语义，可接受。
 
 

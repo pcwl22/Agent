@@ -326,17 +326,19 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 | #4 同步审查无背压 | ✅ 完成 | 新增 `REVIEW_MAX_CONCURRENCY`（默认 4，0=不限）+ 非阻塞信号量；超限 `429` + `Retry-After`；新增 `review_inflight`、`review_admission_rejections_total` 指标 | 4 个新测试（含真实 HTTP 429） |
 | #2 双存储行为不等价 | 🟡 分页已对齐 | 本地 `JsonReportStore` / `InMemoryStore` 补上 `list_report_summaries`，与 PostgreSQL 同一套 keyset 语义与投影字段；审计链校验仍为 PostgreSQL 专属，协议已拆成 `VerifiableAuditStore` 并在文档中标注，不再假装等价 | 分页测试 ×2 + 端口契约测试 |
 | #6 PG 测试默认跳过 | ✅ 完成 | 新增 `scripts/run_postgres_tests.ps1`：一次性容器 → 迁移 → 跑测试 → 清理；并把 pytest 临时目录固定到工作区，规避本机 `%TEMP%` 的 ACL 损坏 | PG 子集 129 passed；全量 **1,754 passed / 5 skipped** |
-| #1 门面仍是 131 方法 | ⏸ 缓解未消除 | 已按聚合拆成 11 个模块并有端口契约，但类仍是聚合门面 | 见下方案 |
+| #1 门面仍是 131 方法 | ✅ 接口级完成 | 新增 `app/ports/views.py`：10 个聚合 → 112 个方法的注册表 + `AggregateView`；三个适配器初始化时挂载视图；116 处调用点迁移为 `store.views.<aggregate>.<method>(...)`；越界访问 `AttributeError` 并由静态测试拦下。门面保留为兼容层 | `test_store_views` 15 项 + 全量套件 |
 | #5 worker 轮询/租约模型 | ⏸ 未做 | 需要 schema 与 claim 查询变更，当前规模不紧迫 | 见下方案 |
 
-### #1 注入式仓储：分阶段方案
+### #1 聚合视图：实施结果
 
-1. 服务层签名先引入窄参数：`reports: ReportStore, jobs: WorkQueueStore`，保留 `store` 兼容参数；先迁 `services/reports.py`、`services/rules.py`。
-2. 组合根 `for_tenant()` 返回带 `reports / jobs / rules / audit` 属性的容器（每个属性是一个只依赖 pool 的对象）。
-3. 按服务逐个迁移调用点（reports → rules → real_samples → iterations → job_execution）。
-4. 最后删除兼容参数与门面转发方法。
+原计划是"注入式仓储"（把方法搬到仓储对象、服务签名拆成多个参数）。实际采用等价的**接口收窄**方案，改动面小一个数量级、语义相同：
 
-风险控制：每一步都有 `tests/test_store_ports.py` 与 1,754 项全量套件兜底；第 2 步可先并存两种访问方式。
+1. `AGGREGATE_METHODS` 成为"方法属于哪个聚合"的唯一事实来源，`tests/test_store_views.py` 强制它与 11 个仓储模块、`PostgresStore` 的公开方法三方一致。
+2. `AggregateView` 只放行本聚合方法，其余抛 `AttributeError`；视图委托同一个适配器实例，所以事务、租户绑定、连接池都不变。
+3. 三个适配器（PostgreSQL / JSON / 内存）初始化时挂载视图，服务无需区分后端。
+4. `tests/test_layer_boundaries.py` 增加语法级检查：服务与路由里出现 `store.<非聚合方法>` 直接失败。
+
+剩余纯清理项：门面里 131 个转发方法仍保留给测试/脚本/worker 的旧调用；新代码一律走视图，删除门面可单独提交。
 
 ### #5 任务调度：可选方案
 
