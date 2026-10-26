@@ -109,7 +109,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 │  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
 │  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
 │  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
-│  ├─ ports/                   持久化端口：与适配器无关的异常与 Protocol 契约
+│  ├─ ports/                   持久化端口：无关适配器的异常、Protocol 契约与按聚合的窄视图
 │  ├─ repositories/            PostgreSQL 适配器：按聚合拆分的仓储与 mixin
 │  ├─ verification/           验证实验子系统：与 API 无耦合，单独锁依赖（迁出见 Phase 1.3）
 │  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
