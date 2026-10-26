@@ -69,6 +69,8 @@ E:\Agent
 
 后果：任何外部读者（招聘方、接手同事、评审）打开仓库看到的第一屏就是错的，且正式产品的使用说明已经丢失。
 
+> **决策（2026-10-26）**：采用选项 ①，合同审查 Agent 为唯一产品。README 已从 `HEAD` 恢复，`workdesk.yml` 已删除，WorkDesk 原型保留在本地 `backups/work-removed-20261021/`（已被 Git 忽略，不随仓库分发）。
+
 ### P0-2 大量工作只存在于本地
 
 116 个未跟踪文件 + 8 个已修改文件，其中 66 篇 `docs/`（包括 34 篇 `spec_*` 设计文档、评估/验证实验记录）、20 个 `scripts/`、`app/verification/` 整个目录、`tests/verification/`、`eval/` 改动。当前分支是 `codex/local-release-candidate-20261001`，与 `main` 的关系不明。
@@ -205,14 +207,52 @@ E:\Agent
 ## 6. 风险与取舍
 
 1. **拆持久层的回归风险最高**。缓解：只搬迁不改逻辑、facade 过渡、契约测试先行；不要在同一周内同时改 schema 和拆类。
-2. **删除 303 MB 临时目录可能删掉"验收证据"**。缓解：先 7z 归档进 `backups/`（已 gitignore），观察两周再物理删除。
+2. **删除 303 MB 临时目录可能删掉"验收证据"**。缓解：先 `tar.gz` 归档进 `backups/`（已 gitignore），观察两周再物理删除。
 3. **恢复旧 README 会丢掉 WorkDesk 的岗位叙事**。如果 WorkDesk 是刻意面向求职的作品集项目，那是"产品决策"而不是"文档 bug"——需要拍板，而不是技术清理能解决。
 4. **不建议现在做**：替换任务队列（Celery/Temporal）、引入新框架、重写前端。当前瓶颈是结构清晰度，不是吞吐。
 
 ---
 
-## 7. 建议的下一步
+## 7. 下一步
 
-先做 Phase 0 的 0.1 + 0.2 + 0.4：**拍板产品、修好 README、清掉 303 MB 噪音**。这三件事合计半天，能让仓库从"看不懂"变成"能看懂"。
+Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久层按聚合拆分**，先建 `app/repositories/` 的 job/report 两个聚合，`PostgresStore` 保留 facade 转发，用契约测试兜住行为不变。
 
-在 0.1 拍板之前，Phase 1 及之后的优先级都不稳定，因为"要不要保留 WorkDesk 这条线"会决定 `app/` 与 `workdesk/` 谁是主体。
+---
+
+## 8. Phase 0 执行记录（2026-10-26）
+
+分支：`chore/phase0-repo-hygiene-20261026`（从 `codex/local-release-candidate-20261001` 切出）。
+
+| # | 状态 | 结果 |
+|---|---|---|
+| 0.1 | 完成 | 决策：合同审查 Agent 为唯一产品；README 恢复，`workdesk.yml` 删除 |
+| 0.2 | 完成 | README 恢复为 `HEAD` 的 470 行版本，仅新增优化计划链接（3 个文档链接全部有效） |
+| 0.3 | 完成 | 116 个未跟踪文件按主题提交为 5 个 commit（见下） |
+| 0.4 | 完成 | 21 个目录 / 29,543 文件 / 351 MB 归档为 `backups/scratch-20261026.tar.gz`（79 MB）后删除 |
+| 0.5 | 完成 | `.gitignore` 新增 8 类 run 目录模式 + `.ruff_cache/` |
+| 0.6 | **未执行（有意）** | `.venv` 保留：它含 `ruff`/`pytest`，本次用于校验；删除不产生收益。真正修复放到 Phase 2 的 `scripts/bootstrap_dev.ps1` |
+
+提交清单：
+
+| commit | 内容 |
+|---|---|
+| `0023a15` | docs: 恢复 README + 结构与优化计划 + 2026-09-03 审查报告移入 `docs/` |
+| `50c1232` | chore: 忽略一次性实验目录 |
+| `3bc57e8` | fix(rule-engine): 最近邻匹配、每条款保留最强命中、中文数字与日期解析修正 |
+| `ad6726f` | feat(verification): 验证子系统 + 20 个脚本 + 验证锁文件 + CI `verification-core` job |
+| `a8bcf39` | docs: 64 篇设计规格与验证运行记录 |
+
+验证结果：
+
+- `git status` 无未跟踪/未提交改动；根目录由 40+ 个同级目录降到 22 个。
+- `ruff check app eval scripts tests security --select E4,E7,E9,F` 全绿。
+- `python -m compileall app eval` 通过。
+- `npm run build`（vue-tsc + vite）通过：1,858 模块，JS 248.92 kB / gzip 83.60 kB。
+- 归档完整性：`tar -tzf` 列出 44,815 条目，抽样解压通过。
+
+遗留与偏差：
+
+1. `outputs/architecture-review-tests-4c82321929be4c4681f44a3d39d54c03` 在 OS 层 ACL 拒绝（`icacls` 也无法读取），无法删除；已把整个 `outputs/` 移到 `backups/outputs-undelatable-20261026/`。**该目录需要管理员权限 `takeown` 后再清理。**
+2. 本地 `.venv` 仍缺 FastAPI 等运行依赖，全量 pytest 依旧只能在 Docker/CI 里跑；这是 Phase 2 的 2.1。
+3. `app/verification/` 仍在产品包内（Phase 1 的 1.3 迁移）。
+4. 本次提交的 `app/rule_engine.py` 改动只经过静态检查与 lint，**未在本机跑测试**；需在 CI 或 Phase 2 的测试入口里确认。
