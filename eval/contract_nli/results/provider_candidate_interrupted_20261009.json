@@ -1,0 +1,160 @@
+{
+  "schema_version": "provider-stability-audit/v1",
+  "status": "blocked",
+  "reason": "UNKNOWN_INFLIGHT_REQUEST",
+  "plan_sha256": "22d505440dee37d4861a5554aaf51117dbb4ea253dd57f8ba5a489c5d5052b2e",
+  "journal_sha256": "6346433ff848bb88c800244a384c2baa076d351fa7967940a2ac6ac2f5735183",
+  "audit_source_sha256": "e82049d2e6c5a8cd67d445fe49ca58ab68ea583db12deb623612a85a148f5bee",
+  "provider": {
+    "endpoint": "https://elysiver.h-e.top/v1/chat/completions",
+    "requested_model": "grok-4.3",
+    "site": 2
+  },
+  "accounting": {
+    "reservations": 2,
+    "not_sent": 0,
+    "unknown_inflight": 1,
+    "recorded_requests": 1,
+    "known_usage_requests": 1,
+    "unknown_usage_requests": 0,
+    "known_prompt_tokens": 2343,
+    "known_completion_tokens": 677,
+    "unknown_inflight_usage": null
+  },
+  "planned_probes": 16,
+  "persisted_probes": 1,
+  "unknown_inflight": 1,
+  "requests_linked_to_terminal_cases": 1,
+  "receipt_only_requests": 0,
+  "unrun_probe_ids": [
+    "probe-02",
+    "probe-03",
+    "probe-04",
+    "probe-05",
+    "probe-06",
+    "probe-07",
+    "probe-08",
+    "probe-09",
+    "probe-10",
+    "probe-11",
+    "probe-12",
+    "probe-13",
+    "probe-14",
+    "probe-15",
+    "probe-16"
+  ],
+  "cells": {
+    "short-small-60": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 1,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [
+        25.594
+      ],
+      "successful_latencies_seconds": [
+        25.594
+      ]
+    },
+    "short-small-120": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "short-large-60": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "short-large-120": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "long-small-60": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "long-small-120": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "long-large-60": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "long-large-120": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    }
+  },
+  "rows": [
+    {
+      "probe_id": "probe-01",
+      "task_id": "r1-short-small",
+      "repeat": 1,
+      "context": "short",
+      "output": "small",
+      "timeout": 60,
+      "source_characters": 2975,
+      "requested_records": 3,
+      "latency_seconds": 25.594,
+      "outcome": {
+        "json_object_valid": true,
+        "exact_match": true,
+        "passed": true,
+        "finish_reason": "stop"
+      },
+      "error_code": null,
+      "terminal_case_saved": true,
+      "usage": {
+        "completion_tokens": 677,
+        "prompt_tokens": 2343,
+        "total_tokens": 3020
+      }
+    }
+  ],
+  "cost_amount": null,
+  "limitations": "Two sequential observations per cell on one proxy/model alias, fixed balanced order, no independence/production availability claim. Total provider elapsed time does not separate networking/queueing/prefill/reasoning/decoding. urllib timeout applies to blocking operations, not a guaranteed total wall deadline. Dispatch budget does not interrupt a running transport. Synthetic extraction differs from agent reasoning; longer timeout is not yet validated for the contract pipeline. No trusted price schedule or model-identity attestation."
+}

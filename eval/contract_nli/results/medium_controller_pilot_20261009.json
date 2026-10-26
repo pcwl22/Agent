@@ -1,0 +1,1220 @@
+{
+  "schema_version": "medium-controller-pilot-observation/v1",
+  "started_local_date": "2026-10-09",
+  "completed_local_date": "2026-10-10",
+  "requested_model": "mistral-medium-latest",
+  "provider": {
+    "endpoint": "https://muyuan.do/v1/chat/completions",
+    "requested_model": "mistral-medium-latest"
+  },
+  "status": "finished",
+  "case_count": 6,
+  "collection_complete": true,
+  "initial_completed": 0,
+  "initial_failed": 6,
+  "initial_failure_counts": {
+    "INVALID_AGENT_ACTION": 5,
+    "OUTPUT_NOT_COMPLETE": 1
+  },
+  "revision_model_requests": 0,
+  "role_effect_evaluation_available": false,
+  "protocol_failure_diagnosis": {
+    "non_json_prose": 4,
+    "empty_content_finish_tool_calls": 1,
+    "decision_extra_citation_start_end_fields": 1,
+    "successful_tool_json_calls_before_failure": 4
+  },
+  "accounting": {
+    "reservations": 10,
+    "not_sent": 0,
+    "unknown_inflight": 0,
+    "recorded_requests": 10,
+    "known_usage_requests": 10,
+    "unknown_usage_requests": 0,
+    "known_prompt_tokens": 92835,
+    "known_completion_tokens": 1058,
+    "unknown_inflight_usage": null
+  },
+  "cost": null,
+  "plan_sha256": "7fd24849c4f4184550848f5b31737bea2a719e6f7f4e706b04e24af59d4ac48e",
+  "audit_sha256": "5fe3da4282fe2e1770b562880d5c98d498b9c6f6ab9d37aeb54ef0758537619a",
+  "raw_operational_report": {
+    "schema_version": "controller-pilot-report/v1",
+    "status": "finished",
+    "reason": null,
+    "plan_sha256": "7fd24849c4f4184550848f5b31737bea2a719e6f7f4e706b04e24af59d4ac48e",
+    "audit_sha256": "5fe3da4282fe2e1770b562880d5c98d498b9c6f6ab9d37aeb54ef0758537619a",
+    "reporter_sha256": "31da2a76c549f6413451ff33ee16967208ba8b939fb8691355bde474515d1c8d",
+    "cases": 6,
+    "case_ids": [
+      "contractnli:13:nda-1",
+      "contractnli:13:nda-10",
+      "contractnli:13:nda-11",
+      "contractnli:13:nda-12",
+      "contractnli:13:nda-13",
+      "contractnli:13:nda-15"
+    ],
+    "order": [
+      "initial",
+      "strict_self",
+      "reliable_self",
+      "reliable_reviewer",
+      "strict_reviewer"
+    ],
+    "provider": {
+      "endpoint": "https://muyuan.do/v1/chat/completions",
+      "requested_model": "mistral-medium-latest"
+    },
+    "paired_comparison_complete": true,
+    "results": {
+      "initial": {
+        "persisted_cases": 6,
+        "unrun_case_ids": [],
+        "usage": {
+          "reservations": 10,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 10,
+          "known_usage_requests": 10,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": 92835,
+          "known_completion_tokens": 1058,
+          "unknown_inflight_usage": null
+        },
+        "metrics": {
+          "cases": 6,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 4
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 12,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        }
+      },
+      "strict_self": {
+        "persisted_cases": 6,
+        "unrun_case_ids": [],
+        "usage": {
+          "reservations": 0,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 0,
+          "known_usage_requests": 0,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": null,
+          "known_completion_tokens": null,
+          "unknown_inflight_usage": null
+        },
+        "metrics": {
+          "cases": 6,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 4
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 12,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        }
+      },
+      "reliable_self": {
+        "persisted_cases": 6,
+        "unrun_case_ids": [],
+        "usage": {
+          "reservations": 0,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 0,
+          "known_usage_requests": 0,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": null,
+          "known_completion_tokens": null,
+          "unknown_inflight_usage": null
+        },
+        "metrics": {
+          "cases": 6,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 4
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 12,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        },
+        "delivery_metrics": {
+          "status_counts": {
+            "completed": 0,
+            "provisional": 0,
+            "needs_review": 0,
+            "failed": 6
+          },
+          "consistent_skips": 0,
+          "model_adjudications_completed": 0,
+          "provisional_case_ids": [],
+          "selected_quality_including_provisional": {
+            "cases": 6,
+            "documents": 1,
+            "completed": 0,
+            "coverage": 0.0,
+            "accuracy": 0.0,
+            "selective_accuracy": null,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "failed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 4,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 4
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 4
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 2
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 12,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": 0.0
+            }
+          },
+          "note": "Full fixed denominator; provisional quality is separate from strict metrics and paired gains. Consistent skips follow the declared controller policy, not a model adjudication."
+        }
+      },
+      "reliable_reviewer": {
+        "persisted_cases": 6,
+        "unrun_case_ids": [],
+        "usage": {
+          "reservations": 0,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 0,
+          "known_usage_requests": 0,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": null,
+          "known_completion_tokens": null,
+          "unknown_inflight_usage": null
+        },
+        "metrics": {
+          "cases": 6,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 4
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 12,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        },
+        "delivery_metrics": {
+          "status_counts": {
+            "completed": 0,
+            "provisional": 0,
+            "needs_review": 0,
+            "failed": 6
+          },
+          "consistent_skips": 0,
+          "model_adjudications_completed": 0,
+          "provisional_case_ids": [],
+          "selected_quality_including_provisional": {
+            "cases": 6,
+            "documents": 1,
+            "completed": 0,
+            "coverage": 0.0,
+            "accuracy": 0.0,
+            "selective_accuracy": null,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "failed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 4,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 4
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 4
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 2
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 12,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": 0.0
+            }
+          },
+          "note": "Full fixed denominator; provisional quality is separate from strict metrics and paired gains. Consistent skips follow the declared controller policy, not a model adjudication."
+        }
+      },
+      "strict_reviewer": {
+        "persisted_cases": 6,
+        "unrun_case_ids": [],
+        "usage": {
+          "reservations": 0,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 0,
+          "known_usage_requests": 0,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": null,
+          "known_completion_tokens": null,
+          "unknown_inflight_usage": null
+        },
+        "metrics": {
+          "cases": 6,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 4,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 4
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 12,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        }
+      }
+    },
+    "persisted_status_counts": {
+      "initial": {
+        "failed": 6
+      },
+      "strict_self": {
+        "failed": 6
+      },
+      "reliable_self": {
+        "failed": 6
+      },
+      "reliable_reviewer": {
+        "failed": 6
+      },
+      "strict_reviewer": {
+        "failed": 6
+      }
+    },
+    "persisted_delivery_status_counts": {
+      "reliable_self": {
+        "failed": 6
+      },
+      "reliable_reviewer": {
+        "failed": 6
+      }
+    },
+    "policy_comparisons": {
+      "self": {
+        "strict_to_reliable": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 0,
+            "initial_incorrect_or_no_decision": 6,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 0,
+            "remained_incorrect_or_no_decision": 6,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": null,
+          "wrong_label_introduced_rate": null,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-10",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-11",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            }
+          ]
+        },
+        "branch_request_delta": 0,
+        "accuracy_delta": 0.0,
+        "joint_exact_accuracy_delta": 0.0,
+        "note": "Shared initial only; assessment/judgment replies are fresh, and arm order/service variation remain confounders. Provisional results excluded from strict gains."
+      },
+      "reviewer": {
+        "strict_to_reliable": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 0,
+            "initial_incorrect_or_no_decision": 6,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 0,
+            "remained_incorrect_or_no_decision": 6,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": null,
+          "wrong_label_introduced_rate": null,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-10",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-11",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            }
+          ]
+        },
+        "branch_request_delta": 0,
+        "accuracy_delta": 0.0,
+        "joint_exact_accuracy_delta": 0.0,
+        "note": "Shared initial only; assessment/judgment replies are fresh, and arm order/service variation remain confounders. Provisional results excluded from strict gains."
+      }
+    },
+    "role_comparisons": {
+      "strict": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      },
+      "reliable": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    },
+    "paired_revision_metrics": {
+      "strict_self": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      },
+      "reliable_self": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      },
+      "reliable_reviewer": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      },
+      "strict_reviewer": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 0,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 0,
+          "remained_incorrect_or_no_decision": 6,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": null,
+        "wrong_label_introduced_rate": null,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "contractnli:13:nda-1",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-10",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-11",
+            "document_id": "13",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-12",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-13",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "contractnli:13:nda-15",
+            "document_id": "13",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    },
+    "accounting": {
+      "reservations": 10,
+      "not_sent": 0,
+      "unknown_inflight": 0,
+      "recorded_requests": 10,
+      "known_usage_requests": 10,
+      "unknown_usage_requests": 0,
+      "known_prompt_tokens": 92835,
+      "known_completion_tokens": 1058,
+      "unknown_inflight_usage": null
+    },
+    "provider_error_counts": {},
+    "trace_error_counts": {
+      "INVALID_AGENT_ACTION": 5,
+      "OUTPUT_NOT_COMPLETE": 1
+    },
+    "recorded_provider_duration_ms_by_arm": {
+      "initial": 98983.0,
+      "strict_self": 0.0,
+      "reliable_self": 0.0,
+      "reliable_reviewer": 0.0,
+      "strict_reviewer": 0.0
+    },
+    "cost_amount": null,
+    "requests_linked_to_terminal_traces": 10,
+    "receipt_only_requests_without_terminal_trace": 0,
+    "limitations": [
+      "One previously observed development document and a predeclared hypothesis subset; one run; fresh assessment replies; fixed branch order partly reverses policy order across roles but does not eliminate service or generation confounding; no held-out or causal efficacy claim; requested model alias not independently authenticated.",
+      "No original gold-file reads or model calls during export. Missing quality metrics stay null. Provider duration excludes pacing, tools and unknown inflight; not end-to-end latency. No trusted price schedule, so cost amount is null."
+    ]
+  },
+  "limitations": "All six initial drafts failed protocol acceptance; downstream arms persisted inherited failures without requesting assessment/judgment. Raw zero scores and complete-case flags describe operational records, not substantive role trials, model ability, equivalence, savings or multi-agent gains. Public previously observed development data, no heldout claim.",
+  "next_step": "Isolate JSON action adherence and citation field constraints; validate a model/transport adapter and explicit schemas before a fresh paired pilot. Keep native tool_calls distinct, do not silently accept malformed replies or weaken citation validation."
+}

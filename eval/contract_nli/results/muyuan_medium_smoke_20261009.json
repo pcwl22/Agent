@@ -1,0 +1,76 @@
+{
+  "schema_version": "provider-user-channel-smoke/v2",
+  "date": "2026-10-09",
+  "provider": {
+    "endpoint": "https://muyuan.do/v1/chat/completions",
+    "requested_model": "mistral-medium-latest"
+  },
+  "catalog_model_count": 30,
+  "catalog_status": "ok",
+  "metadata_requests": 1,
+  "inference_requests": 2,
+  "records": [
+    {
+      "id": "short",
+      "valid_json": true,
+      "passed": true,
+      "error_code": null,
+      "latency_seconds": 2.062,
+      "strict_pass": true,
+      "finish_reason": "stop",
+      "returned_model": "mistral-medium-latest",
+      "usage": {
+        "prompt_tokens": 57,
+        "completion_tokens": 37,
+        "total_tokens": 94
+      },
+      "http_status": 200,
+      "headers_elapsed_ms": 2047.0,
+      "receipt_sha256": "652fc5f6880ac1b8c4491f08ea2fbd0debab4a933c50d4ab690e6434314e7199",
+      "transport_sha256": "565bae1586a7c2f2d9a4b15ae2900cfef1018ed7c28d898ab016ac5a7ace68e5"
+    },
+    {
+      "id": "long",
+      "valid_json": true,
+      "passed": true,
+      "error_code": null,
+      "latency_seconds": 5.75,
+      "strict_pass": true,
+      "finish_reason": "stop",
+      "returned_model": "mistral-medium-latest",
+      "usage": {
+        "prompt_tokens": 18260,
+        "completion_tokens": 88,
+        "total_tokens": 18348
+      },
+      "http_status": 200,
+      "headers_elapsed_ms": 5750.0,
+      "receipt_sha256": "f58ecc0bcd2b0e862ad87a233a3bfdd7575afd8f186904ce5aba6fda097ded3a",
+      "transport_sha256": "3ff1393afdb7d4ff6320a2008690c2764a88c52f0ffee84959b780772e78e67e"
+    }
+  ],
+  "unknown_inflight": [],
+  "unsent": [],
+  "usage_known": 2,
+  "usage_unknown": 0,
+  "reported_usage_total": {
+    "prompt_tokens": 18317,
+    "completion_tokens": 125,
+    "total_tokens": 18442
+  },
+  "estimated_cost": null,
+  "synthetic_smoke_accepted": true,
+  "contract_quality_verified": false,
+  "production_stability_verified": false,
+  "long_document_characters": 62320,
+  "long_record_count": 650,
+  "long_requested_records": 3,
+  "probe_plan_sha256": "871a63fcf47bdc4d71b571f20ed976a9d0a76bdf4f6980771b328d48f176e117",
+  "catalog_sha256": "320b655ebb48d1665e78a167e580b8f49eb8777900a64b0de09ef8f3f40e1113",
+  "limitations": "One observation per synthetic task. No population accuracy or long-term stability estimate, verified upstream identity, contract quality claim, measured context limit or billing estimate. Reported token usage is provider metadata. Header latency includes local/network/server waiting; non-streaming completion, no TTFT.",
+  "official_references": [
+    "https://docs.mistral.ai/studio/conversations/chat-completion",
+    "https://docs.mistral.ai/studio/conversations/structured-output"
+  ],
+  "next_step": "Freeze a new small real ContractNLI development comparison with this private profile; assess labels and evidence jointly before any multi-agent benefit claim."
+}

@@ -1,0 +1,104 @@
+{
+  "schema_version": "fulltext-medium-contract-pilot/v1",
+  "provider": {
+    "endpoint": "https://muyuan.do/v1/chat/completions",
+    "requested_model": "mistral-medium-latest"
+  },
+  "collection_status": "finished",
+  "stop_reason": null,
+  "case_count": 17,
+  "document_id": "13",
+  "document_characters": 22109,
+  "label_correct": 13,
+  "joint_exact_correct": 5,
+  "metrics": {
+    "cases": 17,
+    "documents": 1,
+    "completed": 17,
+    "coverage": 1.0,
+    "accuracy": 0.7647058823529411,
+    "selective_accuracy": 0.7647058823529411,
+    "macro_f1": 0.5634920634920635,
+    "document_macro_accuracy": 0.7647058823529411,
+    "joint_exact_accuracy": 0.29411764705882354,
+    "status_counts": {
+      "completed": 17
+    },
+    "by_class": {
+      "Entailment": {
+        "tp": 10,
+        "fp": 1,
+        "fn": 3,
+        "precision": 0.9090909090909091,
+        "recall": 0.7692307692307693,
+        "f1": 0.8333333333333334,
+        "support": 13
+      },
+      "Contradiction": {
+        "tp": 0,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "NotMentioned": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "support": 4
+      }
+    },
+    "confusion_matrix": {
+      "Entailment": {
+        "Entailment": 10,
+        "Contradiction": 3,
+        "NotMentioned": 0,
+        "NoDecision": 0
+      },
+      "Contradiction": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 0
+      },
+      "NotMentioned": {
+        "Entailment": 1,
+        "Contradiction": 0,
+        "NotMentioned": 3,
+        "NoDecision": 0
+      }
+    },
+    "evidence": {
+      "eligible_cases": 13,
+      "unit": "official_span_id",
+      "tp": 26,
+      "fp": 13,
+      "fn": 14,
+      "precision": 0.6666666666666666,
+      "recall": 0.65,
+      "f1": 0.6582278481012658,
+      "exact_match": 0.15384615384615385
+    }
+  },
+  "accounting": {
+    "recorded_requests": 17,
+    "unknown_inflight": 0,
+    "known_usage_requests": 17,
+    "unknown_usage_requests": 0,
+    "known_prompt_tokens": 235829,
+    "known_completion_tokens": 1869,
+    "unsent_case_ids": []
+  },
+  "duration_seconds": 191.656,
+  "cost": null,
+  "plan_sha256": "fd8e3d9c596b984457de829a04e1d3bde9a130ef93b30f75e4bbaf2e06f68c75",
+  "gold_sha256": "067516cffa87b2909c1a0b750c695b4d40e3332a5d6c53fe1be24ee89fbfbb33",
+  "next_gate_passed": true,
+  "limitations": "One previously observed development document; hypotheses correlated; no heldout or multi-agent benefit claim. Provider model and usage self-reported, price unknown. Socket timeout is not a hard total deadline.",
+  "audit_api_calls": 0
+}

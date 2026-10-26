@@ -1,0 +1,794 @@
+{
+  "schema_version": "contract-review-analysis/v1",
+  "protocol_sha256": "85822b8f0651f392152da817473d284ca3f19c53a7c4d44cb45c5005024c87c6",
+  "experiment_sha256": "810bffc99b37c2ddb033f970546dfe3d2d47adffd7ef5d251bf66f5097d299a9",
+  "analysis_source_sha256": "d62cf2b31eb5bad67bada709f30a0257534c4889cfe73f4cfe5a20680a19df18",
+  "case_ids": [
+    "contractnli:3:nda-1",
+    "contractnli:3:nda-10",
+    "contractnli:3:nda-11"
+  ],
+  "unrun_modes": [],
+  "results": {
+    "self": {
+      "initial_metrics": {
+        "cases": 3,
+        "documents": 1,
+        "completed": 3,
+        "coverage": 1.0,
+        "accuracy": 1.0,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 1.0,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 3
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 3
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 3,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 3,
+          "unit": "official_span_id",
+          "tp": 4,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.6666666666666666,
+          "recall": 0.8,
+          "f1": 0.7272727272727273,
+          "exact_match": 0.3333333333333333
+        }
+      },
+      "final": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 3,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.26666666666666666,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "completed": 3
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 0,
+              "NotMentioned": 1,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 3,
+            "fp": 4,
+            "fn": 2,
+            "precision": 0.42857142857142855,
+            "recall": 0.6,
+            "f1": 0.5,
+            "exact_match": 0.0
+          }
+        },
+        "runtime": {
+          "wall_seconds": 146.8,
+          "response_models": {
+            "ministral-14b-latest": 25
+          },
+          "case_latency_p50_ms": 42500.0,
+          "case_latency_p95_ms": 65140.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 25,
+            "known_usage_attempts": 25,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 181075,
+            "reported_completion_tokens": 1234
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "label_error": 1,
+          "evidence_missing": 2,
+          "evidence_extra": 2
+        },
+        "provenance": {
+          "run_manifest_sha256": "6ae8c66cf8ac796616462ad99e2516a5b19160b15aab2af70151c11553ce2257",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "bounded-self-review-v1",
+          "analysis_sources": {
+            "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "initial_evidence": {
+        "cases": 3,
+        "documents": 1,
+        "evidence_eligible_cases": 3,
+        "gold_spans": 5,
+        "returned_gold_spans": 4,
+        "submitted_gold_spans": 4,
+        "returned_span_micro_recall": 0.8,
+        "submitted_span_micro_recall": 0.8,
+        "all_gold_submitted_cases": 2,
+        "all_gold_submitted_rate": 0.6666666666666666,
+        "document_macro_submitted_recall": 0.8,
+        "mean_source_character_fraction": 0.1608328845808652,
+        "gold_not_retrieved": 1,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 0,
+        "extra_citations": 2,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "completed": 3
+        },
+        "tool_calls": 10,
+        "unsubmitted_tool_calls": 0
+      },
+      "final_evidence": {
+        "cases": 3,
+        "documents": 1,
+        "evidence_eligible_cases": 3,
+        "gold_spans": 5,
+        "returned_gold_spans": 4,
+        "submitted_gold_spans": 4,
+        "returned_span_micro_recall": 0.8,
+        "submitted_span_micro_recall": 0.8,
+        "all_gold_submitted_cases": 2,
+        "all_gold_submitted_rate": 0.6666666666666666,
+        "document_macro_submitted_recall": 0.8,
+        "mean_source_character_fraction": 0.19457907018488604,
+        "gold_not_retrieved": 1,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 1,
+        "extra_citations": 4,
+        "completed_label_errors_with_all_gold_submitted": 1,
+        "status_counts": {
+          "completed": 3
+        },
+        "tool_calls": 19,
+        "unsubmitted_tool_calls": 0
+      },
+      "stage_model_calls": {
+        "initial": 13,
+        "followup": 12
+      },
+      "missing_stage_traces": [],
+      "transitions": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-1",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              18,
+              19
+            ],
+            "reason": "Span 18 requires Confidential Information in documentary or tangible form to be 'marked by the Disclosing Party as confidential' or otherwise designated to show it is imparted in confidence. Span 19 mandates that Confidential Information disclosed orally or visually must be 'identified as such prior to disclosure' and summarized in writing within 30 days. Both spans explicitly require the Disclosing Party to identify Confidential Information, either directly or through implication, before or after disclosure."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-1",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The contract requires Confidential Information to be **marked as confidential** or **designated to show expressly or by necessary implication** that it is imparted in confidence (span 18), and to be **identified as such prior to disclosure** (span 19). However, the hypothesis specifies that **all Confidential Information shall be expressly identified by the Disclosing Party**, which is not explicitly stated as a blanket requirement. The contract allows for **implication** (span 18) and does not universally mandate **express identification** in all contexts (e.g., oral/visual disclosure is identified but not necessarily 'expressly' in the strictest sense). Thus, the hypothesis is not fully supported."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": false,
+          "initial_joint_exact": false,
+          "final_joint_exact": false,
+          "initial_evidence": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6666666666666666
+          },
+          "final_evidence": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-10",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              90,
+              89
+            ],
+            "reason": "Span 90 explicitly prohibits disclosure of the Agreement being in force or negotiated, and span 89 reinforces this by stating the existence of the Agreement cannot be disclosed to any third party. Both spans directly support the hypothesis that the Receiving Party shall not disclose the fact that the Agreement was agreed or negotiated."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-10",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              90,
+              89,
+              22
+            ],
+            "reason": "Span 90 explicitly prohibits any disclosure of the Agreement being in force or negotiated, and span 89 reinforces that the existence of the Agreement cannot be disclosed. Span 22 defines the Receiving Party as the entity receiving Confidential Information, confirming the restriction applies to it. These spans collectively confirm the hypothesis that the Receiving Party shall not disclose the fact that the Agreement was agreed or negotiated."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": true,
+          "initial_joint_exact": true,
+          "final_joint_exact": false,
+          "initial_evidence": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "final_evidence": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.6666666666666666,
+            "recall": 1.0,
+            "f1": 0.8
+          }
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-11",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              39,
+              17
+            ],
+            "reason": "Span 39 explicitly prohibits the Receiving Party from 'reverse engineer[ing] any Confidential Information.' Span 17 defines 'Confidential Information' as including scientific, technical, and proprietary material, which aligns with the hypothesis. The prohibition in span 39 directly supports the hypothesis."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-11",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              39,
+              17,
+              36,
+              13
+            ],
+            "reason": "Span 39 explicitly prohibits the Receiving Party from reverse engineering Confidential Information. Span 17 defines Confidential Information broadly, and spans 36 and 13 clarify that its use is restricted to the Permitted Purpose, with no exceptions or permissions for reverse engineering. The absence of any exceptions or limitations for reverse engineering further supports the hypothesis."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": true,
+          "initial_joint_exact": false,
+          "final_joint_exact": false,
+          "initial_evidence": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5
+          },
+          "final_evidence": {
+            "tp": 1,
+            "fp": 3,
+            "fn": 1,
+            "precision": 0.25,
+            "recall": 0.5,
+            "f1": 0.3333333333333333
+          }
+        }
+      ]
+    },
+    "reviewer": {
+      "initial_metrics": {
+        "cases": 3,
+        "documents": 1,
+        "completed": 3,
+        "coverage": 1.0,
+        "accuracy": 1.0,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 1.0,
+        "joint_exact_accuracy": 0.0,
+        "status_counts": {
+          "completed": 3
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 3,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 3
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 3,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 3,
+          "unit": "official_span_id",
+          "tp": 3,
+          "fp": 3,
+          "fn": 2,
+          "precision": 0.5,
+          "recall": 0.6,
+          "f1": 0.5454545454545454,
+          "exact_match": 0.0
+        }
+      },
+      "final": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 3,
+          "coverage": 1.0,
+          "accuracy": 1.0,
+          "selective_accuracy": 1.0,
+          "macro_f1": 0.3333333333333333,
+          "document_macro_accuracy": 1.0,
+          "joint_exact_accuracy": 0.3333333333333333,
+          "status_counts": {
+            "completed": 3
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 3,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 3,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 4,
+            "fp": 5,
+            "fn": 1,
+            "precision": 0.4444444444444444,
+            "recall": 0.8,
+            "f1": 0.5714285714285714,
+            "exact_match": 0.3333333333333333
+          }
+        },
+        "runtime": {
+          "wall_seconds": 142.55,
+          "response_models": {
+            "ministral-14b-latest": 24
+          },
+          "case_latency_p50_ms": 41594.0,
+          "case_latency_p95_ms": 60813.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 24,
+            "known_usage_attempts": 24,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 163894,
+            "reported_completion_tokens": 1164
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "evidence_extra": 2,
+          "evidence_missing": 1
+        },
+        "provenance": {
+          "run_manifest_sha256": "b36b1e9c5f80f84ce638006f3de7793e7a804b68e0401399c0a0146842ecaadc",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "bounded-reviewer-review-v1",
+          "analysis_sources": {
+            "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "initial_evidence": {
+        "cases": 3,
+        "documents": 1,
+        "evidence_eligible_cases": 3,
+        "gold_spans": 5,
+        "returned_gold_spans": 3,
+        "submitted_gold_spans": 3,
+        "returned_span_micro_recall": 0.6,
+        "submitted_span_micro_recall": 0.6,
+        "all_gold_submitted_cases": 1,
+        "all_gold_submitted_rate": 0.3333333333333333,
+        "document_macro_submitted_recall": 0.6,
+        "mean_source_character_fraction": 0.13594208101477892,
+        "gold_not_retrieved": 2,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 0,
+        "extra_citations": 3,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "completed": 3
+        },
+        "tool_calls": 9,
+        "unsubmitted_tool_calls": 0
+      },
+      "final_evidence": {
+        "cases": 3,
+        "documents": 1,
+        "evidence_eligible_cases": 3,
+        "gold_spans": 5,
+        "returned_gold_spans": 4,
+        "submitted_gold_spans": 4,
+        "returned_span_micro_recall": 0.8,
+        "submitted_span_micro_recall": 0.8,
+        "all_gold_submitted_cases": 2,
+        "all_gold_submitted_rate": 0.6666666666666666,
+        "document_macro_submitted_recall": 0.8,
+        "mean_source_character_fraction": 0.20032310177705978,
+        "gold_not_retrieved": 1,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 0,
+        "extra_citations": 5,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "completed": 3
+        },
+        "tool_calls": 18,
+        "unsubmitted_tool_calls": 0
+      },
+      "stage_model_calls": {
+        "initial": 12,
+        "followup": 12
+      },
+      "missing_stage_traces": [],
+      "transitions": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-1",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              18,
+              19,
+              21
+            ],
+            "reason": "Span 18 requires Confidential Information in documentary form to be marked or designated as confidential by the Disclosing Party, fulfilling the 'expressly identified' requirement. Span 19 mandates that orally or visually disclosed Confidential Information must be identified prior to disclosure and summarized in writing by the Disclosing Party, further supporting the hypothesis. Span 21 defines the Disclosing Party as the entity disclosing Confidential Information, clarifying the role."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-1",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              17,
+              18,
+              19,
+              21
+            ],
+            "reason": "Span 17 defines **Confidential Information** as specific categories of sensitive data. Span 18 mandates that **documentary or tangible-form Confidential Information must be marked or designated as confidential by the Disclosing Party**, fulfilling the 'expressly identified' requirement. Span 19 requires **oral or visual Confidential Information to be identified prior to disclosure and summarized in writing**, further supporting the hypothesis. Span 21 clarifies the **Disclosing Party's role** as the entity responsible for disclosure. No exceptions or contradictions are present in the observed evidence."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": true,
+          "initial_joint_exact": false,
+          "final_joint_exact": false,
+          "initial_evidence": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.3333333333333333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "final_evidence": {
+            "tp": 1,
+            "fp": 3,
+            "fn": 0,
+            "precision": 0.25,
+            "recall": 1.0,
+            "f1": 0.4
+          }
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-10",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              90
+            ],
+            "reason": "Span 90 explicitly prohibits any oral or written disclosure of the Agreement being in force or of potential cooperation negotiations without prior written authorization, directly supporting the hypothesis."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-10",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              89,
+              90
+            ],
+            "reason": "Span 89 explicitly states that 'The existence of this Agreement cannot be disclosed to any third party,' and span 90 prohibits any disclosure of the Agreement being in force or potential cooperation negotiations without prior written authorization. These spans directly support the hypothesis that the Receiving Party shall not disclose the fact that the Agreement was agreed or negotiated."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": true,
+          "initial_joint_exact": false,
+          "final_joint_exact": true,
+          "initial_evidence": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6666666666666666
+          },
+          "final_evidence": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "initial": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-11",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              39,
+              22
+            ],
+            "reason": "Span 39 explicitly prohibits the Receiving Party from reverse engineering Confidential Information, directly supporting the hypothesis. Span 22 defines the Receiving Party as the entity receiving Confidential Information, confirming the role targeted by the hypothesis."
+          },
+          "final": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-11",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              39,
+              17,
+              22
+            ],
+            "reason": "Span 39 explicitly prohibits the Receiving Party from reverse engineering Confidential Information, directly addressing the hypothesis. Span 17 defines Confidential Information broadly to include tangible forms (e.g., models, designs, product designs), which may be embodied in objects. Span 22 confirms the Receiving Party's role as the entity bound by these restrictions. No evidence contradicts this interpretation, and the absence of explicit mention of 'objects' does not negate the prohibition on reverse engineering Confidential Information in any form."
+          },
+          "followup_model_calls": 4,
+          "new_tool_calls": 3,
+          "followup_skipped": null,
+          "initial_label_correct": true,
+          "final_label_correct": true,
+          "initial_joint_exact": false,
+          "final_joint_exact": false,
+          "initial_evidence": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5
+          },
+          "final_evidence": {
+            "tp": 1,
+            "fp": 2,
+            "fn": 1,
+            "precision": 0.3333333333333333,
+            "recall": 0.5,
+            "f1": 0.4
+          }
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Small partial-document development smoke; no generalization/multi-agent superiority claim.",
+    "Reviewer role and context both change; initial drafts are independently generated, not paired identical drafts.",
+    "Equal budget ceilings do not mean equal actual calls, tokens or latency.",
+    "No blind investigation, arbitration or persistent recovery implemented in this prototype."
+  ]
+}

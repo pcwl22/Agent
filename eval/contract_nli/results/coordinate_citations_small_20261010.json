@@ -1,0 +1,181 @@
+{
+  "schema_version": "coordinate-citations-observation/v1",
+  "date": "2026-10-10",
+  "comparison_plan_sha256": "64164fcc3c335c8defca48aa1af8a28fafea9c2150539ba1ee5ce95c6f8d913f",
+  "provider": {
+    "endpoint": "https://x666.me/v1/chat/completions",
+    "requested_model": "mistral-small-latest",
+    "site": 1
+  },
+  "conditions": [
+    {
+      "name": "baseline",
+      "initial_protocol": "source-staged-v1",
+      "plan_sha256": "10958437d456bc3f6e40dd6171db8445b18c7f86e0cc18999ce2126fcef31758",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "10958437d456bc3f6e40dd6171db8445b18c7f86e0cc18999ce2126fcef31758",
+        "auditor_sha256": "7d8dff624d198d68c78740fa38aef3b77519c6f6fd5b83ba88a43c49c0602128",
+        "chain_gate_passed": false,
+        "decision_status": "failed",
+        "reason": "HTTP_500",
+        "accounting": {
+          "reservations": 2,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 2,
+          "known_usage_requests": 1,
+          "unknown_usage_requests": 1,
+          "known_prompt_tokens": 4918,
+          "known_completion_tokens": 51,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 1,
+        "tool_calls": 1,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      },
+      "diagnostics": {
+        "tool_requests_executed": [
+          {
+            "operation": "read_spans",
+            "span_ids": [
+              0,
+              1
+            ]
+          }
+        ],
+        "last_model_action": null,
+        "last_control": {
+          "step": 2,
+          "phase": "investigate",
+          "remaining_steps_including_this": 5,
+          "remaining_case_model_calls": 5,
+          "remaining_tool_calls": 15,
+          "remaining_parameter_repairs": 2,
+          "instruction": "Read original source with one tool, or submit review with the actual evidence gap. No decision in this stage. Read complete document coverage within budgets, including scope, exceptions and references. Do not repeat fully returned reads.",
+          "action_stage": "evidence"
+        },
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "action-smoke:amber:1",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "HTTP_500"
+        },
+        "citation_position_checks": null,
+        "protocol_output_preserves_raw_terminal_action": false,
+        "original_source_character_coverage_complete": false,
+        "note": "Source coverage and exact quotation establish visibility and identity, not semantic correctness. One short already observed case; no role-effect or long-contract quality measured."
+      }
+    },
+    {
+      "name": "coordinates",
+      "initial_protocol": "source-staged-coordinates-v1",
+      "plan_sha256": "66fbcd42b93d947dbfac701da8b314d4d606fd6c72ebd36194a379e9876f0edc",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "66fbcd42b93d947dbfac701da8b314d4d606fd6c72ebd36194a379e9876f0edc",
+        "auditor_sha256": "7d8dff624d198d68c78740fa38aef3b77519c6f6fd5b83ba88a43c49c0602128",
+        "chain_gate_passed": true,
+        "decision_status": "completed",
+        "reason": "The hypothesis exactly matches the contractual text in span 0, which explicitly grants employees on Project Amber the right to view the project records.",
+        "accounting": {
+          "reservations": 2,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 2,
+          "known_usage_requests": 2,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": 10301,
+          "known_completion_tokens": 168,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 2,
+        "tool_calls": 1,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      },
+      "diagnostics": {
+        "tool_requests_executed": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 101
+          }
+        ],
+        "last_model_action": {
+          "kind": "decision",
+          "answer": {
+            "outcome": "Entailment",
+            "citations": [
+              {
+                "span_id": 0,
+                "start": 0,
+                "end": 56,
+                "quote": "Employees on Project Amber may view the project records."
+              }
+            ],
+            "reason": "The hypothesis exactly matches the contractual text in span 0, which explicitly grants employees on Project Amber the right to view the project records."
+          }
+        },
+        "last_control": {
+          "step": 2,
+          "phase": "final",
+          "remaining_steps_including_this": 5,
+          "remaining_case_model_calls": 5,
+          "remaining_tool_calls": 15,
+          "remaining_parameter_repairs": 2,
+          "instruction": "Submit decision with answer using observed original evidence, or review with an actual unresolved interpretation or coverage gap. No tools. THIS response is available for the terminal action; no further model call is needed. Full source coverage proves availability, not semantic support.",
+          "action_stage": "decision"
+        },
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "action-smoke:amber:1",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            0
+          ],
+          "reason": "The hypothesis exactly matches the contractual text in span 0, which explicitly grants employees on Project Amber the right to view the project records."
+        },
+        "citation_position_checks": [
+          {
+            "span_id": 0,
+            "start": 0,
+            "end": 56,
+            "expected_start": 0,
+            "expected_end": 56,
+            "valid": true
+          }
+        ],
+        "protocol_output_preserves_raw_terminal_action": true,
+        "original_source_character_coverage_complete": true,
+        "note": "Source coverage and exact quotation establish visibility and identity, not semantic correctness. One short already observed case; no role-effect or long-contract quality measured."
+      }
+    }
+  ],
+  "metadata_requests_this_pair": 0,
+  "accepted_chains": 1,
+  "accounting": {
+    "recorded_requests": 4,
+    "known_usage_requests": 3,
+    "unknown_usage_requests": 1,
+    "unknown_inflight": 0,
+    "known_prompt_tokens": 15219,
+    "known_completion_tokens": 219
+  },
+  "cost_amount": null,
+  "global_stop_reason": null,
+  "unrun_conditions": [],
+  "role_effect_evaluation_available": false,
+  "offline_tests": {
+    "full_passed": 660,
+    "junit_sha256": "1c30f6fa3f03b52d66de97b726bc3364a63bd6d58e74f8f3b79bef451a742bcc"
+  },
+  "prior_files_unchanged": 1262,
+  "api_calls_in_audit": 0,
+  "intervention": "Both conditions retain the same source-staged controller. New opt-in decision schema accepts either plain citations or paired exact original span coordinates, validates coordinate identity and preserves raw metadata and position-check receipts. Exact quote, source visibility, unknown-field, repeat and budget gates retained. Old staged prompt unchanged. Prompt/schema/output contract change together, not an isolated prompting intervention.",
+  "limitations": "One already observed short original synthetic case, one run per condition in fixed baseline->coordinates order. Single pair does not establish improvement, cost savings, semantic accuracy, long-contract reliability or multi-Agent benefit."
+}

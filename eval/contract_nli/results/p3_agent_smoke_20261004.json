@@ -1,0 +1,1008 @@
+{
+  "schema_version": "contract-verification-p3-smoke/v1",
+  "date": "2026-10-04",
+  "scope": "First 3 input-order cases from 1 dev_smoke document; development protocol validation only.",
+  "quality_comparison_claim_available": false,
+  "iterations": [
+    "Fixed v1 advertises shared tool/final schema; 2/3 request extra tools and stop. Fixed v2 advertises final-only schema; same retrieval policy.",
+    "Agent v1 has one malformed action and rejects it. Agent v2 adds format-only examples; same tools, budgets and semantic instructions.",
+    "Changes were made before independent scoring; all original runs retained. These are not independent held-out evaluations."
+  ],
+  "runs": [
+    {
+      "run": "p3-fixed-smoke3-site1-20261004",
+      "manifest_sha256": "648af10bb6e1505e83d5b4b7320afd7fc5fe56223ca12667a2151ef3264d112e",
+      "provider": {
+        "endpoint": "https://x666.me/v1/chat/completions",
+        "requested_model": "ministral-14b-latest",
+        "site": 1
+      },
+      "execution_profile": {
+        "name": "fixed-retrieval-single-model",
+        "prompt_version": "bounded-tool-agent-v1",
+        "prompt_sha256": "63a850cc11872e81c84f073eb13ac4e7a6404d7dc382e0672994668253201c32",
+        "settings": {
+          "mode": "fixed",
+          "max_steps": 8,
+          "max_model_calls": 10,
+          "max_reserved_tokens": 400000,
+          "max_seconds": 240.0,
+          "max_repeated_tool_requests": 2,
+          "tools": {
+            "max_calls": 16,
+            "max_returned_characters": 40000
+          },
+          "fixed_policy": "fixed-lexical-neighbors-definitions-v1",
+          "definition_terms": [
+            "Confidential Information",
+            "Receiving Party",
+            "Disclosing Party",
+            "Representatives"
+          ]
+        }
+      },
+      "config": {
+        "concurrency": 1,
+        "max_attempts": 2,
+        "request_timeout": 60,
+        "max_output_tokens": 2048,
+        "context_token_limit": 131072,
+        "max_reserved_tokens": 50000000,
+        "max_calls": 6,
+        "max_seconds": 300.0,
+        "min_request_interval": 6,
+        "rate_limit_cooldown": 30,
+        "max_rate_limit_events": 1
+      },
+      "selected_inputs_sha256": "957f05202a03cdfd2b82942c8bcb408b4c13a517d248d7e6a68dd1d1ad471d7a",
+      "calls": 3,
+      "rate_limit_events": 0,
+      "abort_code": null,
+      "outcome": "degraded",
+      "summary": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 1,
+          "coverage": 0.3333333333333333,
+          "accuracy": 0.0,
+          "selective_accuracy": 0.0,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "completed": 1,
+            "needs_review": 2
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 3,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 1,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 1,
+            "fp": 1,
+            "fn": 4,
+            "precision": 0.5,
+            "recall": 0.2,
+            "f1": 0.2857142857142857,
+            "exact_match": 0.0
+          }
+        },
+        "runtime": {
+          "wall_seconds": 13.94,
+          "response_models": {
+            "ministral-14b-latest": 3
+          },
+          "case_latency_p50_ms": 5188.0,
+          "case_latency_p95_ms": 5437.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 3,
+            "known_usage_attempts": 3,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 22431,
+            "reported_completion_tokens": 239
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "label_error": 1,
+          "evidence_extra": 1,
+          "not_completed": 2
+        },
+        "provenance": {
+          "run_manifest_sha256": "648af10bb6e1505e83d5b4b7320afd7fc5fe56223ca12667a2151ef3264d112e",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "bounded-tool-agent-v1",
+          "analysis_sources": {
+            "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "actual_error_counts": {},
+      "cases": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Contradiction",
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4860,
+          "evidence_checks": [
+            {
+              "step": 1,
+              "checks": [
+                {
+                  "span_id": 18,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 19,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "status": "needs_review",
+          "stop_reason": null,
+          "label": null,
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4047,
+          "evidence_checks": []
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "status": "needs_review",
+          "stop_reason": null,
+          "label": null,
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4270,
+          "evidence_checks": []
+        }
+      ]
+    },
+    {
+      "run": "p3-agent-smoke3-site1-20261004",
+      "manifest_sha256": "7cf9371dead6835466901b767ba520d0853bed3804ebb916ab86641022dad993",
+      "provider": {
+        "endpoint": "https://x666.me/v1/chat/completions",
+        "requested_model": "ministral-14b-latest",
+        "site": 1
+      },
+      "execution_profile": {
+        "name": "single-agent-tools",
+        "prompt_version": "bounded-tool-agent-v1",
+        "prompt_sha256": "9f25c2b817d18ff9108d06ed50412a0348bf93a0246302d34631f691163ecc20",
+        "settings": {
+          "mode": "agent",
+          "max_steps": 8,
+          "max_model_calls": 10,
+          "max_reserved_tokens": 400000,
+          "max_seconds": 240.0,
+          "max_repeated_tool_requests": 2,
+          "tools": {
+            "max_calls": 16,
+            "max_returned_characters": 40000
+          },
+          "fixed_policy": null,
+          "definition_terms": []
+        }
+      },
+      "config": {
+        "concurrency": 1,
+        "max_attempts": 2,
+        "request_timeout": 60,
+        "max_output_tokens": 2048,
+        "context_token_limit": 131072,
+        "max_reserved_tokens": 50000000,
+        "max_calls": 30,
+        "max_seconds": 900.0,
+        "min_request_interval": 6,
+        "rate_limit_cooldown": 30,
+        "max_rate_limit_events": 1
+      },
+      "selected_inputs_sha256": "957f05202a03cdfd2b82942c8bcb408b4c13a517d248d7e6a68dd1d1ad471d7a",
+      "calls": 12,
+      "rate_limit_events": 0,
+      "abort_code": null,
+      "outcome": "degraded",
+      "summary": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 2,
+          "coverage": 0.6666666666666666,
+          "accuracy": 0.3333333333333333,
+          "selective_accuracy": 0.5,
+          "macro_f1": 0.16666666666666666,
+          "document_macro_accuracy": 0.3333333333333333,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "completed": 2,
+            "failed": 1
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 2,
+              "precision": 1.0,
+              "recall": 0.3333333333333333,
+              "f1": 0.5,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 1,
+              "Contradiction": 1,
+              "NotMentioned": 0,
+              "NoDecision": 1
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 2,
+            "fp": 2,
+            "fn": 3,
+            "precision": 0.5,
+            "recall": 0.4,
+            "f1": 0.4444444444444444,
+            "exact_match": 0.0
+          }
+        },
+        "runtime": {
+          "wall_seconds": 67.8,
+          "response_models": {
+            "ministral-14b-latest": 12
+          },
+          "case_latency_p50_ms": 15375.0,
+          "case_latency_p95_ms": 49859.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 12,
+            "known_usage_attempts": 12,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 66932,
+            "reported_completion_tokens": 584
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "label_error": 1,
+          "evidence_extra": 2,
+          "evidence_missing": 1,
+          "not_completed": 1
+        },
+        "provenance": {
+          "run_manifest_sha256": "7cf9371dead6835466901b767ba520d0853bed3804ebb916ab86641022dad993",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "bounded-tool-agent-v1",
+          "analysis_sources": {
+            "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "actual_error_counts": {
+        "INVALID_AGENT_ACTION": 1
+      },
+      "cases": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Contradiction",
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 3,
+          "tool_operations": [
+            "search_clauses",
+            "read_spans"
+          ],
+          "tool_returned_characters": 2182,
+          "evidence_checks": [
+            {
+              "step": 3,
+              "checks": [
+                {
+                  "span_id": 18,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 19,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Entailment",
+          "label_correct": true,
+          "joint_exact": false,
+          "model_calls": 8,
+          "tool_operations": [
+            "search_clauses",
+            "search_clauses",
+            "read_spans",
+            "read_neighbors",
+            "search_clauses",
+            "read_spans",
+            "search_clauses"
+          ],
+          "tool_returned_characters": 4158,
+          "evidence_checks": [
+            {
+              "step": 8,
+              "checks": [
+                {
+                  "span_id": 35,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 90,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "status": "failed",
+          "stop_reason": "INVALID_AGENT_ACTION",
+          "label": null,
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [],
+          "tool_returned_characters": 0,
+          "evidence_checks": []
+        }
+      ]
+    },
+    {
+      "run": "p3-fixed-v2-smoke3-site1-20261004",
+      "manifest_sha256": "2bdf0576b2defef1dbd6cb9e6b8859a0b3b8fffbafdf4eaba41728760e1bc224",
+      "provider": {
+        "endpoint": "https://x666.me/v1/chat/completions",
+        "requested_model": "ministral-14b-latest",
+        "site": 1
+      },
+      "execution_profile": {
+        "name": "fixed-retrieval-single-model",
+        "prompt_version": "fixed-retrieval-decision-v2",
+        "prompt_sha256": "1bf3a87b449bb2d8456b5cae510c671033b162e99b604e4d970a8233b328a6c2",
+        "settings": {
+          "mode": "fixed",
+          "max_steps": 8,
+          "max_model_calls": 10,
+          "max_reserved_tokens": 400000,
+          "max_seconds": 240.0,
+          "max_repeated_tool_requests": 2,
+          "tools": {
+            "max_calls": 16,
+            "max_returned_characters": 40000
+          },
+          "fixed_policy": "fixed-lexical-neighbors-definitions-v1",
+          "definition_terms": [
+            "Confidential Information",
+            "Receiving Party",
+            "Disclosing Party",
+            "Representatives"
+          ]
+        }
+      },
+      "config": {
+        "concurrency": 1,
+        "max_attempts": 2,
+        "request_timeout": 60,
+        "max_output_tokens": 2048,
+        "context_token_limit": 131072,
+        "max_reserved_tokens": 50000000,
+        "max_calls": 6,
+        "max_seconds": 300.0,
+        "min_request_interval": 6,
+        "rate_limit_cooldown": 30,
+        "max_rate_limit_events": 1
+      },
+      "selected_inputs_sha256": "957f05202a03cdfd2b82942c8bcb408b4c13a517d248d7e6a68dd1d1ad471d7a",
+      "calls": 3,
+      "rate_limit_events": 0,
+      "abort_code": null,
+      "outcome": "degraded",
+      "summary": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 1,
+          "coverage": 0.3333333333333333,
+          "accuracy": 0.0,
+          "selective_accuracy": 0.0,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "completed": 1,
+            "needs_review": 2
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 3,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 1,
+              "NotMentioned": 0,
+              "NoDecision": 2
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 1,
+            "fp": 1,
+            "fn": 4,
+            "precision": 0.5,
+            "recall": 0.2,
+            "f1": 0.2857142857142857,
+            "exact_match": 0.0
+          }
+        },
+        "runtime": {
+          "wall_seconds": 13.91,
+          "response_models": {
+            "ministral-14b-latest": 3
+          },
+          "case_latency_p50_ms": 4672.0,
+          "case_latency_p95_ms": 5938.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 3,
+            "known_usage_attempts": 3,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 18393,
+            "reported_completion_tokens": 338
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "label_error": 1,
+          "evidence_extra": 1,
+          "not_completed": 2
+        },
+        "provenance": {
+          "run_manifest_sha256": "2bdf0576b2defef1dbd6cb9e6b8859a0b3b8fffbafdf4eaba41728760e1bc224",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "fixed-retrieval-decision-v2",
+          "analysis_sources": {
+            "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "actual_error_counts": {},
+      "cases": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Contradiction",
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4860,
+          "evidence_checks": [
+            {
+              "step": 1,
+              "checks": [
+                {
+                  "span_id": 18,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 19,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "status": "needs_review",
+          "stop_reason": null,
+          "label": null,
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4047,
+          "evidence_checks": []
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "status": "needs_review",
+          "stop_reason": null,
+          "label": null,
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 1,
+          "tool_operations": [
+            "read_document",
+            "search_clauses",
+            "read_neighbors",
+            "read_neighbors",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_definitions",
+            "find_references",
+            "find_references"
+          ],
+          "tool_returned_characters": 4270,
+          "evidence_checks": []
+        }
+      ]
+    },
+    {
+      "run": "p3-agent-v2-smoke3-site1-20261004",
+      "manifest_sha256": "a74698c1c98b3ddbbd0873bdd23d39f4b859b059b27f3cd8e7ef65856ea9d189",
+      "provider": {
+        "endpoint": "https://x666.me/v1/chat/completions",
+        "requested_model": "ministral-14b-latest",
+        "site": 1
+      },
+      "execution_profile": {
+        "name": "single-agent-tools",
+        "prompt_version": "bounded-tool-agent-v2",
+        "prompt_sha256": "5baf1b9934f3cab7c58a8537daf91d72a37017e40c2ecb7b2408b7b3d2e9e95c",
+        "settings": {
+          "mode": "agent",
+          "max_steps": 8,
+          "max_model_calls": 10,
+          "max_reserved_tokens": 400000,
+          "max_seconds": 240.0,
+          "max_repeated_tool_requests": 2,
+          "tools": {
+            "max_calls": 16,
+            "max_returned_characters": 40000
+          },
+          "fixed_policy": null,
+          "definition_terms": []
+        }
+      },
+      "config": {
+        "concurrency": 1,
+        "max_attempts": 2,
+        "request_timeout": 60,
+        "max_output_tokens": 2048,
+        "context_token_limit": 131072,
+        "max_reserved_tokens": 50000000,
+        "max_calls": 30,
+        "max_seconds": 900.0,
+        "min_request_interval": 6,
+        "rate_limit_cooldown": 30,
+        "max_rate_limit_events": 1
+      },
+      "selected_inputs_sha256": "957f05202a03cdfd2b82942c8bcb408b4c13a517d248d7e6a68dd1d1ad471d7a",
+      "calls": 11,
+      "rate_limit_events": 0,
+      "abort_code": null,
+      "outcome": "complete",
+      "summary": {
+        "model_quality_evaluation_available": true,
+        "metrics": {
+          "cases": 3,
+          "documents": 1,
+          "completed": 3,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.26666666666666666,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "completed": 3
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8,
+              "support": 3
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 1,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 3,
+            "unit": "official_span_id",
+            "tp": 2,
+            "fp": 3,
+            "fn": 3,
+            "precision": 0.4,
+            "recall": 0.4,
+            "f1": 0.4,
+            "exact_match": 0.0
+          }
+        },
+        "runtime": {
+          "wall_seconds": 62.23,
+          "response_models": {
+            "ministral-14b-latest": 11
+          },
+          "case_latency_p50_ms": 16890.0,
+          "case_latency_p95_ms": 30016.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 11,
+            "known_usage_attempts": 11,
+            "unknown_usage_attempts": 0,
+            "reported_prompt_tokens": 59496,
+            "reported_completion_tokens": 579
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "error_categories": {
+          "label_error": 1,
+          "evidence_missing": 3,
+          "evidence_extra": 2
+        },
+        "provenance": {
+          "run_manifest_sha256": "a74698c1c98b3ddbbd0873bdd23d39f4b859b059b27f3cd8e7ef65856ea9d189",
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "split": "dev",
+          "prompt_version": "bounded-tool-agent-v2",
+          "analysis_sources": {
+            "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+            "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+          }
+        },
+        "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+      },
+      "actual_error_counts": {},
+      "cases": [
+        {
+          "case_id": "contractnli:3:nda-1",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Contradiction",
+          "label_correct": false,
+          "joint_exact": false,
+          "model_calls": 3,
+          "tool_operations": [
+            "search_clauses",
+            "read_spans"
+          ],
+          "tool_returned_characters": 3162,
+          "evidence_checks": [
+            {
+              "step": 3,
+              "checks": [
+                {
+                  "span_id": 19,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-10",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Entailment",
+          "label_correct": true,
+          "joint_exact": false,
+          "model_calls": 3,
+          "tool_operations": [
+            "search_clauses",
+            "search_clauses"
+          ],
+          "tool_returned_characters": 4335,
+          "evidence_checks": [
+            {
+              "step": 3,
+              "checks": [
+                {
+                  "span_id": 90,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:3:nda-11",
+          "status": "completed",
+          "stop_reason": null,
+          "label": "Entailment",
+          "label_correct": true,
+          "joint_exact": false,
+          "model_calls": 5,
+          "tool_operations": [
+            "search_clauses",
+            "search_clauses",
+            "search_clauses",
+            "read_spans"
+          ],
+          "tool_returned_characters": 3694,
+          "evidence_checks": [
+            {
+              "step": 5,
+              "checks": [
+                {
+                  "span_id": 39,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 22,
+                  "valid": true,
+                  "error": null
+                },
+                {
+                  "span_id": 17,
+                  "valid": true,
+                  "error": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

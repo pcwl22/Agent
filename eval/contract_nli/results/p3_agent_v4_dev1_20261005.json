@@ -1,0 +1,482 @@
+{
+  "schema_version": "agent-control-comparison/v1",
+  "date": "2026-10-05",
+  "protocol_sha256": "0ab39ef5398091c5f2ec1acc57e79509f00f7407186878aa79ddce427ff7133e",
+  "analysis_script_sha256": "ba57fa8c348aa29213ab076291df721729784889d2f2bc575ab3aea52ae391d5",
+  "selection": "Same previously observed development document, all 17 hypotheses; V2 restricted to matching case IDs.",
+  "case_ids": [
+    "contractnli:3:nda-1",
+    "contractnli:3:nda-10",
+    "contractnli:3:nda-11",
+    "contractnli:3:nda-12",
+    "contractnli:3:nda-13",
+    "contractnli:3:nda-15",
+    "contractnli:3:nda-16",
+    "contractnli:3:nda-17",
+    "contractnli:3:nda-18",
+    "contractnli:3:nda-19",
+    "contractnli:3:nda-2",
+    "contractnli:3:nda-20",
+    "contractnli:3:nda-3",
+    "contractnli:3:nda-4",
+    "contractnli:3:nda-5",
+    "contractnli:3:nda-7",
+    "contractnli:3:nda-8"
+  ],
+  "versions": {
+    "v2": {
+      "run": "artifacts/verification/p3-compare-dev2-recovered-20261005/agent",
+      "manifest_sha256": "93e00a27d4cc32e7fe7866a11bce7a7fdaffca844e0a60ba2e9bbdfc0d857702",
+      "metrics": {
+        "cases": 17,
+        "documents": 1,
+        "completed": 15,
+        "coverage": 0.8823529411764706,
+        "accuracy": 0.6470588235294118,
+        "selective_accuracy": 0.7333333333333333,
+        "macro_f1": 0.41111111111111115,
+        "document_macro_accuracy": 0.6470588235294118,
+        "joint_exact_accuracy": 0.11764705882352941,
+        "status_counts": {
+          "completed": 15,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 10,
+            "fp": 0,
+            "fn": 4,
+            "precision": 1.0,
+            "recall": 0.7142857142857143,
+            "f1": 0.8333333333333334,
+            "support": 14
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 3,
+            "fn": 0,
+            "precision": 0.25,
+            "recall": 1.0,
+            "f1": 0.4,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 10,
+            "Contradiction": 3,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 2
+          }
+        },
+        "evidence": {
+          "eligible_cases": 15,
+          "unit": "official_span_id",
+          "tp": 13,
+          "fp": 14,
+          "fn": 11,
+          "precision": 0.48148148148148145,
+          "recall": 0.5416666666666666,
+          "f1": 0.5098039215686274,
+          "exact_match": 0.13333333333333333
+        }
+      },
+      "evidence": {
+        "cases": 17,
+        "documents": 1,
+        "evidence_eligible_cases": 15,
+        "gold_spans": 24,
+        "returned_gold_spans": 16,
+        "submitted_gold_spans": 16,
+        "returned_span_micro_recall": 0.6666666666666666,
+        "submitted_span_micro_recall": 0.6666666666666666,
+        "all_gold_submitted_cases": 7,
+        "all_gold_submitted_rate": 0.4666666666666667,
+        "document_macro_submitted_recall": 0.6666666666666666,
+        "mean_source_character_fraction": 0.20786214324178784,
+        "gold_not_retrieved": 8,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 3,
+        "extra_citations": 14,
+        "completed_label_errors_with_all_gold_submitted": 1,
+        "status_counts": {
+          "completed": 15,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "tool_calls": 66,
+        "unsubmitted_tool_calls": 1
+      },
+      "controls": {
+        "calls": 82,
+        "tool_calls": 66,
+        "non_completed": [
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-18",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_AGENT_ACTION"
+          },
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-8",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "STEP_BUDGET"
+          }
+        ],
+        "attempt_errors": {
+          "INVALID_AGENT_ACTION": 1
+        },
+        "unknown_usage_attempts": 0,
+        "prompt_tokens": 488523,
+        "completion_tokens": 3648,
+        "parameter_repair_feedbacks": 0,
+        "final_phase_cases": []
+      }
+    },
+    "v3": {
+      "run": "artifacts/verification/p3-agent-v3-dev1-20261005",
+      "manifest_sha256": "9d3599d007a7aa0b08696d508e31ee41203309879defc60dcf01b7921b01b96f",
+      "metrics": {
+        "cases": 17,
+        "documents": 1,
+        "completed": 13,
+        "coverage": 0.7647058823529411,
+        "accuracy": 0.6470588235294118,
+        "selective_accuracy": 0.8461538461538461,
+        "macro_f1": 0.29333333333333333,
+        "document_macro_accuracy": 0.6470588235294118,
+        "joint_exact_accuracy": 0.17647058823529413,
+        "status_counts": {
+          "completed": 13,
+          "failed": 3,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 11,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857142857142857,
+            "f1": 0.88,
+            "support": 14
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 2,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 11,
+            "Contradiction": 2,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 2
+          }
+        },
+        "evidence": {
+          "eligible_cases": 15,
+          "unit": "official_span_id",
+          "tp": 13,
+          "fp": 9,
+          "fn": 11,
+          "precision": 0.5909090909090909,
+          "recall": 0.5416666666666666,
+          "f1": 0.5652173913043478,
+          "exact_match": 0.2
+        }
+      },
+      "evidence": {
+        "cases": 17,
+        "documents": 1,
+        "evidence_eligible_cases": 15,
+        "gold_spans": 24,
+        "returned_gold_spans": 18,
+        "submitted_gold_spans": 18,
+        "returned_span_micro_recall": 0.75,
+        "submitted_span_micro_recall": 0.75,
+        "all_gold_submitted_cases": 9,
+        "all_gold_submitted_rate": 0.6,
+        "document_macro_submitted_recall": 0.75,
+        "mean_source_character_fraction": 0.16996103772688395,
+        "gold_not_retrieved": 6,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 5,
+        "extra_citations": 9,
+        "completed_label_errors_with_all_gold_submitted": 1,
+        "status_counts": {
+          "completed": 13,
+          "failed": 3,
+          "needs_review": 1
+        },
+        "tool_calls": 63,
+        "unsubmitted_tool_calls": 0
+      },
+      "controls": {
+        "calls": 80,
+        "tool_calls": 63,
+        "non_completed": [
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-18",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_AGENT_ACTION"
+          },
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-2",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_AGENT_ACTION"
+          },
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-7",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_AGENT_ACTION"
+          },
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-8",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "No explicit clause in the provided spans mandates the Receiving Party to notify the Disclosing Party when required by law, regulation, or judicial process to disclose Confidential Information. The document does not mention such a notification obligation."
+          }
+        ],
+        "attempt_errors": {
+          "INVALID_AGENT_ACTION": 3
+        },
+        "unknown_usage_attempts": 0,
+        "prompt_tokens": 501697,
+        "completion_tokens": 3421,
+        "parameter_repair_feedbacks": 0,
+        "final_phase_cases": [
+          "contractnli:3:nda-7",
+          "contractnli:3:nda-8"
+        ]
+      }
+    },
+    "v4": {
+      "run": "artifacts/verification/p3-agent-v4-dev1-20261005",
+      "manifest_sha256": "7d0b65691cf2f679fd3b98d9ff16f3364c2bce1d412f19a8c6741ebaf711c098",
+      "metrics": {
+        "cases": 17,
+        "documents": 1,
+        "completed": 15,
+        "coverage": 0.8823529411764706,
+        "accuracy": 0.8235294117647058,
+        "selective_accuracy": 0.9333333333333333,
+        "macro_f1": 0.5432098765432098,
+        "document_macro_accuracy": 0.8235294117647058,
+        "joint_exact_accuracy": 0.11764705882352941,
+        "status_counts": {
+          "completed": 15,
+          "needs_review": 2
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 13,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9285714285714286,
+            "f1": 0.9629629629629629,
+            "support": 14
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6666666666666666,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 13,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 2
+          }
+        },
+        "evidence": {
+          "eligible_cases": 15,
+          "unit": "official_span_id",
+          "tp": 15,
+          "fp": 12,
+          "fn": 9,
+          "precision": 0.5555555555555556,
+          "recall": 0.625,
+          "f1": 0.5882352941176471,
+          "exact_match": 0.13333333333333333
+        }
+      },
+      "evidence": {
+        "cases": 17,
+        "documents": 1,
+        "evidence_eligible_cases": 15,
+        "gold_spans": 24,
+        "returned_gold_spans": 17,
+        "submitted_gold_spans": 17,
+        "returned_span_micro_recall": 0.7083333333333334,
+        "submitted_span_micro_recall": 0.7083333333333334,
+        "all_gold_submitted_cases": 8,
+        "all_gold_submitted_rate": 0.5333333333333333,
+        "document_macro_submitted_recall": 0.7083333333333334,
+        "mean_source_character_fraction": 0.2043565945495053,
+        "gold_not_retrieved": 7,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": 2,
+        "extra_citations": 12,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "completed": 15,
+          "needs_review": 2
+        },
+        "tool_calls": 83,
+        "unsubmitted_tool_calls": 0
+      },
+      "controls": {
+        "calls": 100,
+        "tool_calls": 83,
+        "non_completed": [
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-18",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "Insufficient evidence to determine whether the Receiving Party is explicitly prohibited from soliciting the Disclosing Party's representatives. No clause explicitly mentions a non-solicitation or restriction on solicitation of the Disclosing Party's representatives."
+          },
+          {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:3:nda-8",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "Insufficient evidence to confirm or deny whether the Receiving Party is required to notify the Disclosing Party when compelled by law, regulation, or judicial process to disclose Confidential Information. No explicit clause addresses this obligation."
+          }
+        ],
+        "attempt_errors": {},
+        "unknown_usage_attempts": 0,
+        "prompt_tokens": 662767,
+        "completion_tokens": 3773,
+        "parameter_repair_feedbacks": 0,
+        "final_phase_cases": [
+          "contractnli:3:nda-10",
+          "contractnli:3:nda-15",
+          "contractnli:3:nda-18",
+          "contractnli:3:nda-7",
+          "contractnli:3:nda-8"
+        ]
+      },
+      "runtime": {
+        "wall_seconds": 596.39,
+        "response_models": {
+          "ministral-14b-latest": 100
+        },
+        "case_latency_p50_ms": 36375.0,
+        "case_latency_p95_ms": 48594.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 100,
+          "known_usage_attempts": 100,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 662767,
+          "reported_completion_tokens": 3773
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      }
+    }
+  },
+  "limitations": [
+    "One previously observed development document, no held-out or significance claim.",
+    "V4 changes final action schema and corresponding prompt/controller wording together.",
+    "Gateway runs at different times; underlying model identity not independently verified.",
+    "All failures and reviews retained in denominator; no outcome-selected reruns.",
+    "Default remains V2; no multi-agent improvement claim."
+  ]
+}

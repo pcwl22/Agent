@@ -1,0 +1,300 @@
+{
+  "schema_version": "provider-phase-audit/v1",
+  "phase_plan_sha256": "5668b8e6f3e131469e21e20e677f639adeba730e963b93613989be31752cb7dd",
+  "journal_sha256": "e0bb31c83bcdc78fe5f575ff34c99d87362ca48df36924c367a7ce64ada180e4",
+  "status": "stopped",
+  "reason": "HTTP_401",
+  "base": {
+    "schema_version": "provider-stability-audit/v1",
+    "status": "stopped",
+    "reason": "HTTP_401",
+    "plan_sha256": "6030641e6b9dafac4c91cf6265bd366795adc6ad2d4d864cbb496674912cf144",
+    "journal_sha256": "e0bb31c83bcdc78fe5f575ff34c99d87362ca48df36924c367a7ce64ada180e4",
+    "audit_source_sha256": "e82049d2e6c5a8cd67d445fe49ca58ab68ea583db12deb623612a85a148f5bee",
+    "provider": {
+      "endpoint": "https://x666.me/v1/chat/completions",
+      "requested_model": "ministral-14b-latest",
+      "site": 1
+    },
+    "accounting": {
+      "reservations": 3,
+      "not_sent": 0,
+      "unknown_inflight": 0,
+      "recorded_requests": 3,
+      "known_usage_requests": 2,
+      "unknown_usage_requests": 1,
+      "known_prompt_tokens": 19817,
+      "known_completion_tokens": 1867,
+      "unknown_inflight_usage": null
+    },
+    "planned_probes": 16,
+    "persisted_probes": 3,
+    "unknown_inflight": 0,
+    "requests_linked_to_terminal_cases": 3,
+    "receipt_only_requests": 0,
+    "unrun_probe_ids": [
+      "probe-04",
+      "probe-05",
+      "probe-06",
+      "probe-07",
+      "probe-08",
+      "probe-09",
+      "probe-10",
+      "probe-11",
+      "probe-12",
+      "probe-13",
+      "probe-14",
+      "probe-15",
+      "probe-16"
+    ],
+    "cells": {
+      "short-small-60": {
+        "planned": 2,
+        "recorded": 1,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [
+          4.141
+        ],
+        "successful_latencies_seconds": []
+      },
+      "short-small-120": {
+        "planned": 2,
+        "recorded": 0,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [],
+        "successful_latencies_seconds": []
+      },
+      "short-large-60": {
+        "planned": 2,
+        "recorded": 0,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [],
+        "successful_latencies_seconds": []
+      },
+      "short-large-120": {
+        "planned": 2,
+        "recorded": 1,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {
+          "HTTP_401": 1
+        },
+        "recorded_latencies_seconds": [
+          1.64
+        ],
+        "successful_latencies_seconds": []
+      },
+      "long-small-60": {
+        "planned": 2,
+        "recorded": 0,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [],
+        "successful_latencies_seconds": []
+      },
+      "long-small-120": {
+        "planned": 2,
+        "recorded": 0,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [],
+        "successful_latencies_seconds": []
+      },
+      "long-large-60": {
+        "planned": 2,
+        "recorded": 0,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [],
+        "successful_latencies_seconds": []
+      },
+      "long-large-120": {
+        "planned": 2,
+        "recorded": 1,
+        "complete_cell": false,
+        "passed": 0,
+        "pass_rate": null,
+        "provider_errors": {},
+        "recorded_latencies_seconds": [
+          24.531
+        ],
+        "successful_latencies_seconds": []
+      }
+    },
+    "rows": [
+      {
+        "probe_id": "probe-01",
+        "task_id": "r1-short-small",
+        "repeat": 1,
+        "context": "short",
+        "output": "small",
+        "timeout": 60,
+        "source_characters": 2975,
+        "requested_records": 3,
+        "latency_seconds": 4.141,
+        "outcome": {
+          "json_object_valid": true,
+          "exact_match": false,
+          "passed": false,
+          "finish_reason": "stop"
+        },
+        "error_code": null,
+        "terminal_case_saved": true,
+        "usage": {
+          "completion_tokens": 113,
+          "prompt_tokens": 1368,
+          "total_tokens": 1481
+        }
+      },
+      {
+        "probe_id": "probe-02",
+        "task_id": "r1-long-large",
+        "repeat": 1,
+        "context": "long",
+        "output": "large",
+        "timeout": 120,
+        "source_characters": 60767,
+        "requested_records": 48,
+        "latency_seconds": 24.531,
+        "outcome": {
+          "json_object_valid": true,
+          "exact_match": false,
+          "passed": false,
+          "finish_reason": "stop"
+        },
+        "error_code": null,
+        "terminal_case_saved": true,
+        "usage": {
+          "completion_tokens": 1754,
+          "prompt_tokens": 18449,
+          "total_tokens": 20203
+        }
+      },
+      {
+        "probe_id": "probe-03",
+        "task_id": "r1-short-large",
+        "repeat": 1,
+        "context": "short",
+        "output": "large",
+        "timeout": 120,
+        "source_characters": 2975,
+        "requested_records": 48,
+        "latency_seconds": 1.64,
+        "outcome": null,
+        "error_code": "HTTP_401",
+        "terminal_case_saved": true,
+        "usage": null
+      }
+    ],
+    "cost_amount": null,
+    "limitations": "Two sequential observations per cell on one proxy/model alias, fixed balanced order, no independence/production availability claim. Total provider elapsed time does not separate networking/queueing/prefill/reasoning/decoding. urllib timeout applies to blocking operations, not a guaranteed total wall deadline. Dispatch budget does not interrupt a running transport. Synthetic extraction differs from agent reasoning; longer timeout is not yet validated for the contract pipeline. No trusted price schedule or model-identity attestation."
+  },
+  "phase_rows": [
+    {
+      "probe_id": "probe-01",
+      "request_state": "done",
+      "trace_state": "finished",
+      "headers_elapsed_ms": 4109.0,
+      "body_read_ms": 16.0,
+      "body_scope": "complete",
+      "bytes_read": 676,
+      "failed_phase": null,
+      "events": [
+        {
+          "event": "request_started",
+          "elapsed_ms": 0.0
+        },
+        {
+          "event": "response_headers",
+          "elapsed_ms": 4109.0,
+          "http_status": 200
+        },
+        {
+          "event": "response_body",
+          "elapsed_ms": 4125.0,
+          "bytes_read": 676,
+          "body_scope": "complete"
+        },
+        {
+          "event": "decoded",
+          "elapsed_ms": 4125.0
+        }
+      ]
+    },
+    {
+      "probe_id": "probe-02",
+      "request_state": "done",
+      "trace_state": "finished",
+      "headers_elapsed_ms": 24500.0,
+      "body_read_ms": 16.0,
+      "body_scope": "complete",
+      "bytes_read": 4184,
+      "failed_phase": null,
+      "events": [
+        {
+          "event": "request_started",
+          "elapsed_ms": 0.0
+        },
+        {
+          "event": "response_headers",
+          "elapsed_ms": 24500.0,
+          "http_status": 200
+        },
+        {
+          "event": "response_body",
+          "elapsed_ms": 24516.0,
+          "bytes_read": 4184,
+          "body_scope": "complete"
+        },
+        {
+          "event": "decoded",
+          "elapsed_ms": 24516.0
+        }
+      ]
+    },
+    {
+      "probe_id": "probe-03",
+      "request_state": "done",
+      "trace_state": "finished",
+      "headers_elapsed_ms": 1625.0,
+      "body_read_ms": null,
+      "body_scope": null,
+      "bytes_read": null,
+      "failed_phase": "http_error_status",
+      "events": [
+        {
+          "event": "request_started",
+          "elapsed_ms": 0.0
+        },
+        {
+          "event": "response_headers",
+          "elapsed_ms": 1625.0,
+          "http_status": 401
+        },
+        {
+          "event": "failure",
+          "elapsed_ms": 1625.0,
+          "failed_phase": "http_error_status",
+          "error_code": "HTTP_401"
+        }
+      ]
+    }
+  ],
+  "limitations": "Awaiting headers includes local work/DNS/connect/TLS/upload/remote waiting, not isolated model time or TTFT. Body timing is non-streaming full read, not decoding throughput. Observer checkpoint overhead is included. Phase and main receipt commits are separate: interruption between them remains unknown inflight, never resent. Old experiments use archived code, not current-code replay."
+}

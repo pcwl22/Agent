@@ -1,0 +1,436 @@
+{
+  "schema_version": "flat-citation-gated-six-case-pilot/v1/audit",
+  "plan_sha256": "06202e822ea514fb658ec0924aef94b9c1c3200812c0ff079d7f017520adce62",
+  "auditor_sha256": "85ccec9962cf69500b5f6df244ddbc18f8dd7939e039c6017c4139a73d2c6246",
+  "status": "stopped",
+  "reason": "SHORT_PROTOCOL_GATE_FAILED",
+  "provider": {
+    "endpoint": "https://elysiver.h-e.top/v1/chat/completions",
+    "requested_model": "glm-5.3",
+    "site": 2,
+    "transport": {
+      "version": "single-original-stream-diagnostic/v1",
+      "mode": "json_object_stream_local_schema",
+      "prompt_sha256": "a803652c5264b7676b789861400f7f2637f5e8194eb235684fbd1d0cd7d9bcd2",
+      "local_schema_sha256": "146e21427605fcf5f55bfdc016435b25c3d1942b2502e4ffd74bbd2bfce650c4",
+      "body_options": {
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      },
+      "server_schema_enforcement_assumed": false,
+      "context_byte_limit": 131072,
+      "fallback": false,
+      "source_preparation_policy": "ascending-full-document-chunks-8000/v1",
+      "source_presentation": "flat-single-original-source/v1",
+      "local_read_history": "retained in audit; one prepared original in model messages",
+      "stream_bounds": {
+        "max_bytes": 2097152,
+        "max_frame_bytes": 65536,
+        "deadline": "monotonic request timeout checked before/after reads; socket read timeout uses remaining budget; DNS/one lower-level operation may overrun"
+      },
+      "partial_output_retained": false,
+      "reasoning_text_retained": false
+    }
+  },
+  "source_protocol": "single-original-stream-diagnostic/v1",
+  "planned_public_cases": 1,
+  "smoke_gate_passed": false,
+  "public_cases_collected": 0,
+  "public_completed": 0,
+  "label_correct": 0,
+  "joint_exact_correct": 0,
+  "metrics": {
+    "cases": 6,
+    "documents": 1,
+    "completed": 0,
+    "coverage": 0.0,
+    "accuracy": 0.0,
+    "selective_accuracy": null,
+    "macro_f1": 0.0,
+    "document_macro_accuracy": 0.0,
+    "joint_exact_accuracy": 0.0,
+    "status_counts": {
+      "missing": 6
+    },
+    "by_class": {
+      "Entailment": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 4,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "Contradiction": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "NotMentioned": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 2
+      }
+    },
+    "confusion_matrix": {
+      "Entailment": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 4
+      },
+      "Contradiction": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 0
+      },
+      "NotMentioned": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 2
+      }
+    },
+    "evidence": {
+      "eligible_cases": 4,
+      "unit": "official_span_id",
+      "tp": 0,
+      "fp": 0,
+      "fn": 12,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "exact_match": 0.0
+    }
+  },
+  "public_full_source_coverage_cases": 0,
+  "accounting": {
+    "reservations": 1,
+    "not_sent": 0,
+    "unknown_inflight": 0,
+    "recorded_requests": 1,
+    "known_usage_requests": 1,
+    "unknown_usage_requests": 0,
+    "known_prompt_tokens": 2169,
+    "known_completion_tokens": 512,
+    "unknown_inflight_usage": null
+  },
+  "metadata_requests": 0,
+  "amount": null,
+  "role_effect_evaluation_available": false,
+  "api_calls_in_audit": 0,
+  "limitations": "New single-Agent protocol/transport prompt, not a controlled multi-Agent effect comparison. One previously observed development document, no Contradiction gold or holdout. Exact quotes establish source identity, not entailment or evidence completeness. Requested aliases do not authenticate upstream identity. No price assumption.",
+  "date": "2026-10-12",
+  "comparison": {
+    "reference_root": "E:\\Agent\\artifacts\\verification\\glm-single-source-pilot-20261012",
+    "reference_plan_sha256": "62ef99a6113b33d62977d9ef31414e88b302883a075eb34769e19419a2b736a0",
+    "reference_collection_sha256": "ac4fb44dad986477be389cd26a150319b39a6681cacb6717734d77962feb3eb2",
+    "same_inputs_prompt_schema": true,
+    "same_model_endpoint_per_request_budget": true,
+    "changed_transport": "SSE with include_usage; no JSON fallback",
+    "changed_batch_budget": {
+      "max_calls": 2,
+      "max_seconds": 180,
+      "planned_public_cases": 1
+    },
+    "api_calls": 0,
+    "full_tests_passed": 841,
+    "tests_xml_sha256": "80c7c465b96b600fd40939c9956c21e65173152e3488120fa5f65206903b3b4b",
+    "limitations": "Independent later diagnostic, not simultaneous controlled comparison, stable-service or multi-Agent proof."
+  },
+  "context_preview": {
+    "plan_sha256": "06202e822ea514fb658ec0924aef94b9c1c3200812c0ff079d7f017520adce62",
+    "api_calls": 0,
+    "cases": [
+      {
+        "case_id": "action-smoke:amber:1",
+        "document_sha256": "3ddee39482c0e337a4c4305c3dc2d22f1670f47a842fd9b369bad1c84523651c",
+        "request_hash": "e3498cf70a24394c8c3765e6644252ca3a41b3f272cc62ff15f5b6eea16c848e",
+        "size_estimate": 13457,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": true
+      },
+      {
+        "case_id": "contractnli:13:nda-1",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "af1c71b55b937e98d379d8ecccc3abf8a54aaf982625246dd9bb17200fe2c98f",
+        "size_estimate": 51100,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": true
+      },
+      {
+        "case_id": "contractnli:13:nda-10",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "16d15a4ac253d7cbf779a5aafba046e55d3f7a93615f2bea16c27855ff95f5d8",
+        "size_estimate": 51101,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": false
+      },
+      {
+        "case_id": "contractnli:13:nda-11",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "0db25cd16ed5fe156e8d7593d492d18239a4bbe3db4f135ec6e6fd236fea029c",
+        "size_estimate": 51129,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": false
+      },
+      {
+        "case_id": "contractnli:13:nda-12",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "fd2f143da72d465c3e67d544178773162817e3715348c033420b90bd227ccfa1",
+        "size_estimate": 51107,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": false
+      },
+      {
+        "case_id": "contractnli:13:nda-13",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "bb0ac33ecb21843fcec0ec7138e93458f9b057ad226b61d13de0d31011c175f7",
+        "size_estimate": 51112,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": false
+      },
+      {
+        "case_id": "contractnli:13:nda-15",
+        "document_sha256": "4e5eeadfcf7be3c372846f635247ca7d4cbc1849f40b9fde20a33eb483a25ec4",
+        "request_hash": "b0adb70e1403779dbb9a8cc0e2d97504025591c5d688e90f0ff7787c5ef21c50",
+        "size_estimate": 51097,
+        "body_options_sha256": "fcb5458999ad8536dad2d46d3a4c10b44a967fedebcb7066460a0c90af445d11",
+        "complete_original_once": true,
+        "planned": false
+      }
+    ]
+  },
+  "transport_diagnostics": [
+    {
+      "case_id": "action-smoke:amber:1",
+      "receipt_kind": "completion",
+      "code": null,
+      "failed_phase": null,
+      "duration_ms": 10891.0,
+      "phase_elapsed_ms": {
+        "response_headers": 1766.0,
+        "stream_first_bytes": 1766.0,
+        "stream_first_delta": 1766.0,
+        "stream_first_reasoning_signal": 1766.0,
+        "stream_first_content": 9469.0,
+        "stream_complete": 10891.0
+      },
+      "decision_status": "failed",
+      "decision_reason": "INVALID_AGENT_ACTION",
+      "wire_size_estimate": 13457,
+      "complete_counts": {
+        "event": "stream_complete",
+        "elapsed_ms": 10891.0,
+        "bytes_read": 31016,
+        "delta_chunks": 105,
+        "content_deltas": 22,
+        "usage_present": true
+      }
+    }
+  ],
+  "planned_case_ids": [
+    "action-smoke:amber:1",
+    "contractnli:13:nda-1"
+  ],
+  "unplanned_public_case_ids": [
+    "contractnli:13:nda-10",
+    "contractnli:13:nda-11",
+    "contractnli:13:nda-12",
+    "contractnli:13:nda-13",
+    "contractnli:13:nda-15"
+  ],
+  "config": {
+    "concurrency": 1,
+    "max_attempts": 1,
+    "request_timeout": 60,
+    "max_output_tokens": 4096,
+    "context_token_limit": 131072,
+    "max_reserved_tokens": 50000000,
+    "max_calls": 2,
+    "max_seconds": 180,
+    "min_request_interval": 10,
+    "rate_limit_cooldown": 30,
+    "max_rate_limit_events": 1
+  },
+  "settings": {
+    "max_steps": 1,
+    "max_model_calls": 1,
+    "max_reserved_tokens": 400000,
+    "max_seconds": 120.0,
+    "max_repeated_tool_requests": 2,
+    "tools": {
+      "max_calls": 16,
+      "max_returned_characters": 40000
+    }
+  },
+  "public_cases": [
+    {
+      "case_id": "contractnli:13:nda-1",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        90,
+        93,
+        94
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-10",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-11",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-12",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        101
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-13",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        96,
+        97,
+        100
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 5,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-15",
+      "document_id": "13",
+      "status": "missing",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        113
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    }
+  ],
+  "public_evaluation_sample_size": 0,
+  "terminal_schema_diagnosis": {
+    "api_calls": 0,
+    "raw_output_changed": false,
+    "finish_reason": "stop",
+    "content_characters": 518,
+    "starts_markdown_fence": true,
+    "ends_markdown_fence": true,
+    "valid_json": false,
+    "schema_valid": false,
+    "json_error": {
+      "message": "Expecting value",
+      "line": 1,
+      "column": 1,
+      "position": 0
+    }
+  },
+  "terminal_schema_diagnosis_sha256": "1cafe96a87abe09ef75385c8915b3a609454ebbb52bac7aed74ecf54af6cad29",
+  "verification": {
+    "full_tests_passed": 841,
+    "independent_rechecks_identical": true,
+    "historical_files_unchanged": 2839,
+    "api_calls_in_audit": 0
+  }
+}

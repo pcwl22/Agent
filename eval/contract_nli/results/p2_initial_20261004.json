@@ -1,0 +1,569 @@
+{
+  "status": "pilot_completed_bulk_blocked",
+  "model_ranking_available": false,
+  "note": "Canary is one complete shared document. Bulk comparison is confounded by incomplete coverage and HTTP errors. Do not rank model quality from bulk aggregate scores or differing completed subsets.",
+  "cohorts": {
+    "canary": [
+      {
+        "label": "网站1 / ministral-14b-latest",
+        "run": "p2-canary-site1-ministral14b-20261004",
+        "selected_inputs_sha256": "7cd2c9f70f36d45eb366832a5cee4bfd58342fb2cac7b991ba7805fe832aa2ee",
+        "prompt_sha256": "426adede3e692ced56f892f1a5b557af2fda92cb7e5cd7da0f9b0f704b080b8e",
+        "config": {
+          "concurrency": 2,
+          "max_attempts": 2,
+          "request_timeout": 90.0,
+          "max_output_tokens": 4096,
+          "context_token_limit": 131072,
+          "max_reserved_tokens": 50000000,
+          "max_calls": 34,
+          "max_seconds": 600.0
+        },
+        "executed_sources": {
+          "app/verification/__init__.py": "b6cc19bd05fe60c28de669e519d635219067c8bcabfdca3da951136a9a30b27f",
+          "app/verification/baseline.py": "71b551572828fa45196e39277d4604b6ef86b2022c43cb8d257f4d6e97ced4ba",
+          "app/verification/models.py": "77462d26252526b34c2ad95f606f03169132c0e693df244ac2dca7e20a4f58e1",
+          "app/verification/prompt.py": "d2f5b3210eb6aae267e5dedd8da724a31fc8e9ae6136ff1e4ebeaf635d412b4e",
+          "app/verification/provider.py": "515422b9a2c4aa3cf98d3fa92c45e6c484a088a941f79c3cbc4ac05a90d03a7e",
+          "requirements-verification.lock.txt": "63a8ea0d3ddcb1d9abad16c05af31404f6210082ec255721244e04d49534310f"
+        },
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 17,
+            "documents": 1,
+            "completed": 17,
+            "coverage": 1.0,
+            "accuracy": 0.7058823529411765,
+            "selective_accuracy": 0.7058823529411765,
+            "macro_f1": 0.6,
+            "document_macro_accuracy": 0.7058823529411765,
+            "joint_exact_accuracy": 0.29411764705882354,
+            "status_counts": {
+              "completed": 17
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 10,
+                "fp": 1,
+                "fn": 4,
+                "precision": 0.9090909090909091,
+                "recall": 0.7142857142857143,
+                "f1": 0.8,
+                "support": 14
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 4,
+                "fn": 0,
+                "precision": 0.2,
+                "recall": 1.0,
+                "f1": 0.3333333333333333,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 1,
+                "precision": 1.0,
+                "recall": 0.5,
+                "f1": 0.6666666666666666,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 10,
+                "Contradiction": 4,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 1,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 15,
+              "unit": "official_span_id",
+              "tp": 19,
+              "fp": 15,
+              "fn": 5,
+              "precision": 0.5588235294117647,
+              "recall": 0.7916666666666666,
+              "f1": 0.6551724137931034,
+              "exact_match": 0.26666666666666666
+            }
+          },
+          "runtime": {
+            "wall_seconds": 25.78,
+            "response_models": {
+              "ministral-14b-latest": 17
+            },
+            "case_latency_p50_ms": 2719.0,
+            "case_latency_p95_ms": 6031.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 17,
+              "known_usage_attempts": 17,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 131636,
+              "reported_completion_tokens": 1930
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 5,
+            "evidence_extra": 8,
+            "evidence_missing": 5
+          },
+          "provenance": {
+            "run_manifest_sha256": "fbefdd4f9cb9c9accea5ca0e3301c8c961eaed47e3ec7acbc055200d5a9bff55",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "contract-nli-fulltext-v2",
+            "analysis_sources": {
+              "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "attempt_error_counts": {},
+        "zero_attempt_cases": 0
+      },
+      {
+        "label": "网站5 / grok-4.3-high",
+        "run": "p2-canary-site5-grok43high-20261004",
+        "selected_inputs_sha256": "7cd2c9f70f36d45eb366832a5cee4bfd58342fb2cac7b991ba7805fe832aa2ee",
+        "prompt_sha256": "426adede3e692ced56f892f1a5b557af2fda92cb7e5cd7da0f9b0f704b080b8e",
+        "config": {
+          "concurrency": 2,
+          "max_attempts": 2,
+          "request_timeout": 90.0,
+          "max_output_tokens": 4096,
+          "context_token_limit": 131072,
+          "max_reserved_tokens": 50000000,
+          "max_calls": 34,
+          "max_seconds": 600.0
+        },
+        "executed_sources": {
+          "app/verification/__init__.py": "b6cc19bd05fe60c28de669e519d635219067c8bcabfdca3da951136a9a30b27f",
+          "app/verification/baseline.py": "71b551572828fa45196e39277d4604b6ef86b2022c43cb8d257f4d6e97ced4ba",
+          "app/verification/models.py": "77462d26252526b34c2ad95f606f03169132c0e693df244ac2dca7e20a4f58e1",
+          "app/verification/prompt.py": "d2f5b3210eb6aae267e5dedd8da724a31fc8e9ae6136ff1e4ebeaf635d412b4e",
+          "app/verification/provider.py": "515422b9a2c4aa3cf98d3fa92c45e6c484a088a941f79c3cbc4ac05a90d03a7e",
+          "requirements-verification.lock.txt": "63a8ea0d3ddcb1d9abad16c05af31404f6210082ec255721244e04d49534310f"
+        },
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 17,
+            "documents": 1,
+            "completed": 17,
+            "coverage": 1.0,
+            "accuracy": 0.7647058823529411,
+            "selective_accuracy": 0.7647058823529411,
+            "macro_f1": 0.6777777777777777,
+            "document_macro_accuracy": 0.7647058823529411,
+            "joint_exact_accuracy": 0.23529411764705882,
+            "status_counts": {
+              "completed": 17
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 10,
+                "fp": 0,
+                "fn": 4,
+                "precision": 1.0,
+                "recall": 0.7142857142857143,
+                "f1": 0.8333333333333334,
+                "support": 14
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 3,
+                "fn": 0,
+                "precision": 0.25,
+                "recall": 1.0,
+                "f1": 0.4,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 2,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.6666666666666666,
+                "recall": 1.0,
+                "f1": 0.8,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 10,
+                "Contradiction": 3,
+                "NotMentioned": 1,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 2,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 15,
+              "unit": "official_span_id",
+              "tp": 19,
+              "fp": 15,
+              "fn": 5,
+              "precision": 0.5588235294117647,
+              "recall": 0.7916666666666666,
+              "f1": 0.6551724137931034,
+              "exact_match": 0.13333333333333333
+            }
+          },
+          "runtime": {
+            "wall_seconds": 93.91,
+            "response_models": {
+              "grok-4.3-high": 17
+            },
+            "case_latency_p50_ms": 9563.0,
+            "case_latency_p95_ms": 17625.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 17,
+              "known_usage_attempts": 17,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 122104,
+              "reported_completion_tokens": 16779
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 4,
+            "evidence_extra": 10,
+            "evidence_missing": 4
+          },
+          "provenance": {
+            "run_manifest_sha256": "5056595426fc98b28cffe469c39e596330a390dc19db051ce08aeb1d42ca6898",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "contract-nli-fulltext-v2",
+            "analysis_sources": {
+              "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "attempt_error_counts": {},
+        "zero_attempt_cases": 0
+      }
+    ],
+    "dev30": [
+      {
+        "label": "网站1 / ministral-14b-latest",
+        "run": "p2-dev30-site1-ministral14b-20261004",
+        "selected_inputs_sha256": "3a0402e152edaa4e14c19f8929b1ff5ea3e6335d7f3833cdd589e7dab88eee9e",
+        "prompt_sha256": "426adede3e692ced56f892f1a5b557af2fda92cb7e5cd7da0f9b0f704b080b8e",
+        "config": {
+          "concurrency": 8,
+          "max_attempts": 2,
+          "request_timeout": 90.0,
+          "max_output_tokens": 4096,
+          "context_token_limit": 131072,
+          "max_reserved_tokens": 50000000,
+          "max_calls": 1020,
+          "max_seconds": 3600.0
+        },
+        "executed_sources": {
+          "app/verification/__init__.py": "b6cc19bd05fe60c28de669e519d635219067c8bcabfdca3da951136a9a30b27f",
+          "app/verification/baseline.py": "71b551572828fa45196e39277d4604b6ef86b2022c43cb8d257f4d6e97ced4ba",
+          "app/verification/models.py": "77462d26252526b34c2ad95f606f03169132c0e693df244ac2dca7e20a4f58e1",
+          "app/verification/prompt.py": "d2f5b3210eb6aae267e5dedd8da724a31fc8e9ae6136ff1e4ebeaf635d412b4e",
+          "app/verification/provider.py": "515422b9a2c4aa3cf98d3fa92c45e6c484a088a941f79c3cbc4ac05a90d03a7e",
+          "requirements-verification.lock.txt": "63a8ea0d3ddcb1d9abad16c05af31404f6210082ec255721244e04d49534310f"
+        },
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 510,
+            "documents": 30,
+            "completed": 61,
+            "coverage": 0.11960784313725491,
+            "accuracy": 0.06666666666666667,
+            "selective_accuracy": 0.5573770491803278,
+            "macro_f1": 0.09923816139394424,
+            "document_macro_accuracy": 0.06666666666666667,
+            "joint_exact_accuracy": 0.021568627450980392,
+            "status_counts": {
+              "completed": 61,
+              "failed": 449
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 27,
+                "fp": 10,
+                "fn": 223,
+                "precision": 0.7297297297297297,
+                "recall": 0.108,
+                "f1": 0.18815331010452963,
+                "support": 250
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 17,
+                "fn": 41,
+                "precision": 0.10526315789473684,
+                "recall": 0.046511627906976744,
+                "f1": 0.06451612903225806,
+                "support": 43
+              },
+              "NotMentioned": {
+                "tp": 5,
+                "fp": 0,
+                "fn": 212,
+                "precision": 1.0,
+                "recall": 0.02304147465437788,
+                "f1": 0.04504504504504504,
+                "support": 217
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 27,
+                "Contradiction": 12,
+                "NotMentioned": 0,
+                "NoDecision": 211
+              },
+              "Contradiction": {
+                "Entailment": 1,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 40
+              },
+              "NotMentioned": {
+                "Entailment": 9,
+                "Contradiction": 5,
+                "NotMentioned": 5,
+                "NoDecision": 198
+              }
+            },
+            "evidence": {
+              "eligible_cases": 293,
+              "unit": "official_span_id",
+              "tp": 51,
+              "fp": 80,
+              "fn": 538,
+              "precision": 0.3893129770992366,
+              "recall": 0.0865874363327674,
+              "f1": 0.14166666666666666,
+              "exact_match": 0.020477815699658702
+            }
+          },
+          "runtime": {
+            "wall_seconds": 156.88,
+            "response_models": {
+              "ministral-14b-latest": 61
+            },
+            "case_latency_p50_ms": 2297.0,
+            "case_latency_p95_ms": 3625.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 970,
+              "known_usage_attempts": 61,
+              "unknown_usage_attempts": 909,
+              "reported_prompt_tokens": 652996,
+              "reported_completion_tokens": 7855
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 27,
+            "evidence_extra": 31,
+            "evidence_missing": 23,
+            "not_completed": 449
+          },
+          "provenance": {
+            "run_manifest_sha256": "aa5f6eab769df935ae470872fc646fb9ceca3d917b198a1a2657edc8d5f7f6a7",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "contract-nli-fulltext-v2",
+            "analysis_sources": {
+              "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "attempt_error_counts": {
+          "HTTP_429": 909
+        },
+        "zero_attempt_cases": 0
+      },
+      {
+        "label": "网站5 / grok-4.3-high",
+        "run": "p2-dev30-site5-grok43high-20261004",
+        "selected_inputs_sha256": "3a0402e152edaa4e14c19f8929b1ff5ea3e6335d7f3833cdd589e7dab88eee9e",
+        "prompt_sha256": "426adede3e692ced56f892f1a5b557af2fda92cb7e5cd7da0f9b0f704b080b8e",
+        "config": {
+          "concurrency": 8,
+          "max_attempts": 2,
+          "request_timeout": 90.0,
+          "max_output_tokens": 4096,
+          "context_token_limit": 131072,
+          "max_reserved_tokens": 50000000,
+          "max_calls": 1020,
+          "max_seconds": 3600.0
+        },
+        "executed_sources": {
+          "app/verification/__init__.py": "b6cc19bd05fe60c28de669e519d635219067c8bcabfdca3da951136a9a30b27f",
+          "app/verification/baseline.py": "71b551572828fa45196e39277d4604b6ef86b2022c43cb8d257f4d6e97ced4ba",
+          "app/verification/models.py": "77462d26252526b34c2ad95f606f03169132c0e693df244ac2dca7e20a4f58e1",
+          "app/verification/prompt.py": "d2f5b3210eb6aae267e5dedd8da724a31fc8e9ae6136ff1e4ebeaf635d412b4e",
+          "app/verification/provider.py": "515422b9a2c4aa3cf98d3fa92c45e6c484a088a941f79c3cbc4ac05a90d03a7e",
+          "requirements-verification.lock.txt": "63a8ea0d3ddcb1d9abad16c05af31404f6210082ec255721244e04d49534310f"
+        },
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 510,
+            "documents": 30,
+            "completed": 108,
+            "coverage": 0.21176470588235294,
+            "accuracy": 0.17058823529411765,
+            "selective_accuracy": 0.8055555555555556,
+            "macro_f1": 0.27676481716115864,
+            "document_macro_accuracy": 0.17058823529411762,
+            "joint_exact_accuracy": 0.07450980392156863,
+            "status_counts": {
+              "completed": 108,
+              "failed": 402
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 52,
+                "fp": 6,
+                "fn": 198,
+                "precision": 0.896551724137931,
+                "recall": 0.208,
+                "f1": 0.33766233766233766,
+                "support": 250
+              },
+              "Contradiction": {
+                "tp": 9,
+                "fp": 12,
+                "fn": 34,
+                "precision": 0.42857142857142855,
+                "recall": 0.20930232558139536,
+                "f1": 0.28125,
+                "support": 43
+              },
+              "NotMentioned": {
+                "tp": 26,
+                "fp": 3,
+                "fn": 191,
+                "precision": 0.896551724137931,
+                "recall": 0.11981566820276497,
+                "f1": 0.21138211382113822,
+                "support": 217
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 52,
+                "Contradiction": 3,
+                "NotMentioned": 3,
+                "NoDecision": 192
+              },
+              "Contradiction": {
+                "Entailment": 3,
+                "Contradiction": 9,
+                "NotMentioned": 0,
+                "NoDecision": 31
+              },
+              "NotMentioned": {
+                "Entailment": 3,
+                "Contradiction": 9,
+                "NotMentioned": 26,
+                "NoDecision": 179
+              }
+            },
+            "evidence": {
+              "eligible_cases": 293,
+              "unit": "official_span_id",
+              "tp": 98,
+              "fp": 86,
+              "fn": 491,
+              "precision": 0.532608695652174,
+              "recall": 0.166383701188455,
+              "f1": 0.2535575679172057,
+              "exact_match": 0.040955631399317405
+            }
+          },
+          "runtime": {
+            "wall_seconds": 213.44,
+            "response_models": {
+              "grok-4.3-high": 108
+            },
+            "case_latency_p50_ms": 2484.0,
+            "case_latency_p95_ms": 12703.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 517,
+              "known_usage_attempts": 108,
+              "unknown_usage_attempts": 409,
+              "reported_prompt_tokens": 899122,
+              "reported_completion_tokens": 103498
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 21,
+            "evidence_extra": 45,
+            "evidence_missing": 24,
+            "not_completed": 402
+          },
+          "provenance": {
+            "run_manifest_sha256": "75c33f68fc514e591a72221579f9bdb6c74674be4764dde87a902bb72244433f",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "contract-nli-fulltext-v2",
+            "analysis_sources": {
+              "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "attempt_error_counts": {
+          "HTTP_502": 1,
+          "HTTP_429": 407,
+          "HTTP_403": 1
+        },
+        "zero_attempt_cases": 203
+      }
+    ]
+  }
+}

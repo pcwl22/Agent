@@ -1,0 +1,5 @@
+# Minimal verification toolchain, separate from the deployed review service.
+pydantic==2.13.4
+python-dotenv==1.2.2
+pytest==9.1.1
+ruff==0.16.0

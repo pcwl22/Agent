@@ -1,0 +1,363 @@
+{
+  "schema_version": "flat-citation-gated-six-case-pilot/v1/audit",
+  "plan_sha256": "3c51fc0b0f285e4c63602008ad72a4a9c0b4e709798032d9b0d69bb54f36feda",
+  "auditor_sha256": "4aab336f82d3a35392173511799fd834109151c5c4c2132dc7fffb2534baa0c7",
+  "status": "stopped",
+  "reason": "SERVICE_ERROR_CIRCUIT_OPEN",
+  "provider": {
+    "endpoint": "https://elysiver.h-e.top/v1/chat/completions",
+    "requested_model": "grok-4.3",
+    "site": 2,
+    "transport": {
+      "version": "flat-observed-citations/v1",
+      "mode": "json_object_local_schema",
+      "prompt_sha256": "1d90d071931899a2dcc5427745ca9848afc45747c16e4da704ee4b94da943772",
+      "local_schema_sha256": "146e21427605fcf5f55bfdc016435b25c3d1942b2502e4ffd74bbd2bfce650c4",
+      "body_options": {
+        "response_format": {
+          "type": "json_object"
+        }
+      },
+      "server_schema_enforcement_assumed": false,
+      "context_byte_limit": 131072,
+      "fallback": false,
+      "source_preparation_policy": "ascending-full-document-chunks-8000/v1"
+    }
+  },
+  "smoke_gate_passed": true,
+  "public_cases_collected": 6,
+  "public_completed": 3,
+  "label_correct": 3,
+  "joint_exact_correct": 0,
+  "metrics": {
+    "cases": 6,
+    "documents": 1,
+    "completed": 3,
+    "coverage": 0.5,
+    "accuracy": 0.5,
+    "selective_accuracy": 1.0,
+    "macro_f1": 0.2857142857142857,
+    "document_macro_accuracy": 0.5,
+    "joint_exact_accuracy": 0.0,
+    "status_counts": {
+      "completed": 3,
+      "failed": 3
+    },
+    "by_class": {
+      "Entailment": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "support": 4
+      },
+      "Contradiction": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "NotMentioned": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 2
+      }
+    },
+    "confusion_matrix": {
+      "Entailment": {
+        "Entailment": 3,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 1
+      },
+      "Contradiction": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 0
+      },
+      "NotMentioned": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 2
+      }
+    },
+    "evidence": {
+      "eligible_cases": 4,
+      "unit": "official_span_id",
+      "tp": 4,
+      "fp": 2,
+      "fn": 8,
+      "precision": 0.6666666666666666,
+      "recall": 0.3333333333333333,
+      "f1": 0.4444444444444444,
+      "exact_match": 0.0
+    }
+  },
+  "public_full_source_coverage_cases": 6,
+  "accounting": {
+    "reservations": 7,
+    "not_sent": 0,
+    "unknown_inflight": 0,
+    "recorded_requests": 7,
+    "known_usage_requests": 4,
+    "unknown_usage_requests": 3,
+    "known_prompt_tokens": 103072,
+    "known_completion_tokens": 2649,
+    "unknown_inflight_usage": null
+  },
+  "metadata_requests": 0,
+  "amount": null,
+  "role_effect_evaluation_available": false,
+  "api_calls_in_audit": 0,
+  "limitations": "New single-Agent protocol/transport prompt, not a controlled multi-Agent effect comparison. One previously observed development document, no Contradiction gold or holdout. Exact quotes establish source identity, not entailment or evidence completeness. Requested aliases do not authenticate upstream identity. No price assumption.",
+  "date": "2026-10-12",
+  "case_ids": [
+    "action-smoke:amber:1",
+    "contractnli:13:nda-1",
+    "contractnli:13:nda-10",
+    "contractnli:13:nda-11",
+    "contractnli:13:nda-12",
+    "contractnli:13:nda-13",
+    "contractnli:13:nda-15"
+  ],
+  "selection": "One original synthetic protocol gate then the unchanged first six input-order hypotheses of previously observed dev document13. Gold closed through collection.",
+  "config": {
+    "concurrency": 1,
+    "max_attempts": 1,
+    "request_timeout": 60,
+    "max_output_tokens": 4096,
+    "context_token_limit": 131072,
+    "max_reserved_tokens": 50000000,
+    "max_calls": 7,
+    "max_seconds": 600,
+    "min_request_interval": 10,
+    "rate_limit_cooldown": 30,
+    "max_rate_limit_events": 1
+  },
+  "settings": {
+    "max_steps": 1,
+    "max_model_calls": 1,
+    "max_reserved_tokens": 400000,
+    "max_seconds": 120.0,
+    "max_repeated_tool_requests": 2,
+    "tools": {
+      "max_calls": 16,
+      "max_returned_characters": 40000
+    }
+  },
+  "public_cases": [
+    {
+      "case_id": "contractnli:13:nda-1",
+      "document_id": "13",
+      "status": "completed",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": "Entailment",
+      "label_correct": true,
+      "gold_evidence_span_ids": [
+        90,
+        93,
+        94
+      ],
+      "predicted_evidence_span_ids": [
+        89,
+        90,
+        91,
+        94
+      ],
+      "evidence": {
+        "tp": 2,
+        "fp": 2,
+        "fn": 1,
+        "precision": 0.5,
+        "recall": 0.6666666666666666,
+        "f1": 0.5714285714285714
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-10",
+      "document_id": "13",
+      "status": "failed",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-11",
+      "document_id": "13",
+      "status": "failed",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-12",
+      "document_id": "13",
+      "status": "completed",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": "Entailment",
+      "label_correct": true,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        101
+      ],
+      "predicted_evidence_span_ids": [
+        101
+      ],
+      "evidence": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-13",
+      "document_id": "13",
+      "status": "completed",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": "Entailment",
+      "label_correct": true,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        96,
+        97,
+        100
+      ],
+      "predicted_evidence_span_ids": [
+        95
+      ],
+      "evidence": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1": 0.3333333333333333
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-15",
+      "document_id": "13",
+      "status": "failed",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        113
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    }
+  ],
+  "positive_evidence_exact_correct": 0,
+  "positive_evidence_cases": 4,
+  "position_checks": 0,
+  "position_checks_valid": 0,
+  "transport_diagnostics": [
+    {
+      "case_id": "action-smoke:amber:1",
+      "kind": "completion",
+      "code": null,
+      "failed_phase": null,
+      "wire_size_estimate": 13800,
+      "duration_ms": 15578.0
+    },
+    {
+      "case_id": "contractnli:13:nda-1",
+      "kind": "completion",
+      "code": null,
+      "failed_phase": null,
+      "wire_size_estimate": 108742,
+      "duration_ms": 17766.0
+    },
+    {
+      "case_id": "contractnli:13:nda-10",
+      "kind": "error",
+      "code": "TIMEOUT",
+      "failed_phase": "awaiting_headers",
+      "wire_size_estimate": 108743,
+      "duration_ms": 60406.0
+    },
+    {
+      "case_id": "contractnli:13:nda-11",
+      "kind": "error",
+      "code": "TIMEOUT",
+      "failed_phase": "awaiting_headers",
+      "wire_size_estimate": 108771,
+      "duration_ms": 60328.0
+    },
+    {
+      "case_id": "contractnli:13:nda-12",
+      "kind": "completion",
+      "code": null,
+      "failed_phase": null,
+      "wire_size_estimate": 108749,
+      "duration_ms": 47750.0
+    },
+    {
+      "case_id": "contractnli:13:nda-13",
+      "kind": "completion",
+      "code": null,
+      "failed_phase": null,
+      "wire_size_estimate": 108754,
+      "duration_ms": 50484.0
+    },
+    {
+      "case_id": "contractnli:13:nda-15",
+      "kind": "error",
+      "code": "TIMEOUT",
+      "failed_phase": "awaiting_headers",
+      "wire_size_estimate": 108739,
+      "duration_ms": 60359.0
+    }
+  ],
+  "verification": {
+    "full_tests_passed_before_collection": 774,
+    "post_collection_audit_tests_passed": 14,
+    "post_collection_edits_only_offline_audit": true,
+    "execution_ast_unchanged": true,
+    "independent_rechecks_identical": true,
+    "historical_files_unchanged": 2564,
+    "api_calls_in_audit": 0
+  }
+}

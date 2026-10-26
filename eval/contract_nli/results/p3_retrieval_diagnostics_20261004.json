@@ -1,0 +1,648 @@
+{
+  "schema_version": "p3-retrieval-diagnostic-milestone/v1",
+  "date": "2026-10-04",
+  "comparison_complete": false,
+  "quality_ranking_available": false,
+  "fixed_offline_dev30": {
+    "schema_version": "evidence-retrieval-audit/v1",
+    "provenance": {
+      "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+      "audit_source_sha256": "47b001d6b74ae8dc2f733fc2576069bb2bb97e6bba2e0ca650e9d0be3a97a0ea",
+      "mode": "fixed-retrieval-offline",
+      "profile": {
+        "name": "fixed-retrieval-single-model",
+        "prompt_version": "fixed-retrieval-decision-v2",
+        "prompt_sha256": "1bf3a87b449bb2d8456b5cae510c671033b162e99b604e4d970a8233b328a6c2",
+        "settings": {
+          "mode": "fixed",
+          "max_steps": 8,
+          "max_model_calls": 10,
+          "max_reserved_tokens": 400000,
+          "max_seconds": 240,
+          "max_repeated_tool_requests": 2,
+          "tools": {
+            "max_calls": 16,
+            "max_returned_characters": 40000
+          },
+          "fixed_policy": "fixed-lexical-neighbors-definitions-v1",
+          "definition_terms": [
+            "Confidential Information",
+            "Receiving Party",
+            "Disclosing Party",
+            "Representatives"
+          ]
+        }
+      },
+      "model_calls": 0,
+      "code": {
+        "git_head": "17849f6aa88565fccfe5a8f59458f54e631b6e64",
+        "tracked_worktree_diff_sha256": "a37394152dbe1059de21fb3414a984ec71d250814440d458640ae660e3490f02",
+        "executed_sources": {
+          "app/verification/__init__.py": "b6cc19bd05fe60c28de669e519d635219067c8bcabfdca3da951136a9a30b27f",
+          "app/verification/agent.py": "83fa8224dc15b3fa9f2a09daaddd3830fe8d5d3ba52ef25cc11b3ab543b7e2f5",
+          "app/verification/agent_runner.py": "821c018d364c0c81204dd889e49ffc81204c97325e563c37a4c16ec7313c2440",
+          "app/verification/baseline.py": "6cb2c2bb529d359154ddd69f6c6055c64e51a8a640e0bb7c74da9de77f9b7ac7",
+          "app/verification/compare_runner.py": "252effb30147b201cf2b826492ed6c66df25606cd220b3055d5e6c8d9e3cbcf4",
+          "app/verification/models.py": "77462d26252526b34c2ad95f606f03169132c0e693df244ac2dca7e20a4f58e1",
+          "app/verification/prompt.py": "d2f5b3210eb6aae267e5dedd8da724a31fc8e9ae6136ff1e4ebeaf635d412b4e",
+          "app/verification/provider.py": "cedeb4daedb164019def43e13af199549d48c15e1064e4c8615b75d8dcc81009",
+          "app/verification/tool_demo.py": "c968dea760c3e3f3da2d1e504f888c9eaaf5c33f6bc4701561278e04e458e767",
+          "app/verification/tools.py": "024e6ecdb1e64998cd7e3f414b128742a97c3623ffb50488bb088d29b9218395",
+          "requirements-verification.lock.txt": "63a8ea0d3ddcb1d9abad16c05af31404f6210082ec255721244e04d49534310f"
+        }
+      }
+    },
+    "metrics": {
+      "cases": 510,
+      "documents": 30,
+      "evidence_eligible_cases": 293,
+      "gold_spans": 589,
+      "returned_gold_spans": 309,
+      "submitted_gold_spans": 309,
+      "returned_span_micro_recall": 0.5246179966044142,
+      "submitted_span_micro_recall": 0.5246179966044142,
+      "all_gold_submitted_cases": 151,
+      "all_gold_submitted_rate": 0.515358361774744,
+      "document_macro_submitted_recall": 0.5836653615213042,
+      "mean_source_character_fraction": 0.35018106376669117,
+      "gold_not_retrieved": 280,
+      "gold_retrieved_not_submitted": 0,
+      "gold_submitted_not_cited": null,
+      "extra_citations": null,
+      "completed_label_errors_with_all_gold_submitted": 0,
+      "status_counts": {
+        "retrieval_only": 510
+      },
+      "tool_calls": 5156,
+      "unsubmitted_tool_calls": 0
+    },
+    "by_hypothesis": {
+      "nda-1": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 15,
+        "gold_spans": 28,
+        "returned_gold_spans": 22,
+        "submitted_gold_spans": 22,
+        "returned_span_micro_recall": 0.7857142857142857,
+        "submitted_span_micro_recall": 0.7857142857142857,
+        "all_gold_submitted_cases": 12,
+        "all_gold_submitted_rate": 0.8,
+        "document_macro_submitted_recall": 0.888888888888889,
+        "mean_source_character_fraction": 0.3341646784252885,
+        "gold_not_retrieved": 6,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 301,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-10": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 15,
+        "gold_spans": 29,
+        "returned_gold_spans": 12,
+        "submitted_gold_spans": 12,
+        "returned_span_micro_recall": 0.41379310344827586,
+        "submitted_span_micro_recall": 0.41379310344827586,
+        "all_gold_submitted_cases": 7,
+        "all_gold_submitted_rate": 0.4666666666666667,
+        "document_macro_submitted_recall": 0.5266666666666667,
+        "mean_source_character_fraction": 0.37933850215390474,
+        "gold_not_retrieved": 17,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 304,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-11": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 5,
+        "gold_spans": 6,
+        "returned_gold_spans": 2,
+        "submitted_gold_spans": 2,
+        "returned_span_micro_recall": 0.3333333333333333,
+        "submitted_span_micro_recall": 0.3333333333333333,
+        "all_gold_submitted_cases": 2,
+        "all_gold_submitted_rate": 0.4,
+        "document_macro_submitted_recall": 0.4,
+        "mean_source_character_fraction": 0.36310126664883086,
+        "gold_not_retrieved": 4,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 304,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-12": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 18,
+        "gold_spans": 49,
+        "returned_gold_spans": 14,
+        "submitted_gold_spans": 14,
+        "returned_span_micro_recall": 0.2857142857142857,
+        "submitted_span_micro_recall": 0.2857142857142857,
+        "all_gold_submitted_cases": 0,
+        "all_gold_submitted_rate": 0.0,
+        "document_macro_submitted_recall": 0.26256613756613756,
+        "mean_source_character_fraction": 0.3367147511739837,
+        "gold_not_retrieved": 35,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 302,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-13": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 22,
+        "gold_spans": 58,
+        "returned_gold_spans": 26,
+        "submitted_gold_spans": 26,
+        "returned_span_micro_recall": 0.4482758620689655,
+        "submitted_span_micro_recall": 0.4482758620689655,
+        "all_gold_submitted_cases": 3,
+        "all_gold_submitted_rate": 0.13636363636363635,
+        "document_macro_submitted_recall": 0.4485930735930736,
+        "mean_source_character_fraction": 0.3578291039199606,
+        "gold_not_retrieved": 32,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 302,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-15": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 19,
+        "gold_spans": 33,
+        "returned_gold_spans": 10,
+        "submitted_gold_spans": 10,
+        "returned_span_micro_recall": 0.30303030303030304,
+        "submitted_span_micro_recall": 0.30303030303030304,
+        "all_gold_submitted_cases": 6,
+        "all_gold_submitted_rate": 0.3157894736842105,
+        "document_macro_submitted_recall": 0.39473684210526316,
+        "mean_source_character_fraction": 0.36752969742707464,
+        "gold_not_retrieved": 23,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 305,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-16": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 11,
+        "gold_spans": 26,
+        "returned_gold_spans": 10,
+        "submitted_gold_spans": 10,
+        "returned_span_micro_recall": 0.38461538461538464,
+        "submitted_span_micro_recall": 0.38461538461538464,
+        "all_gold_submitted_cases": 6,
+        "all_gold_submitted_rate": 0.5454545454545454,
+        "document_macro_submitted_recall": 0.6303030303030304,
+        "mean_source_character_fraction": 0.3656287008463547,
+        "gold_not_retrieved": 16,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 304,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-17": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 11,
+        "gold_spans": 15,
+        "returned_gold_spans": 4,
+        "submitted_gold_spans": 4,
+        "returned_span_micro_recall": 0.26666666666666666,
+        "submitted_span_micro_recall": 0.26666666666666666,
+        "all_gold_submitted_cases": 3,
+        "all_gold_submitted_rate": 0.2727272727272727,
+        "document_macro_submitted_recall": 0.3181818181818182,
+        "mean_source_character_fraction": 0.34257810044810444,
+        "gold_not_retrieved": 11,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 303,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-18": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 6,
+        "gold_spans": 19,
+        "returned_gold_spans": 4,
+        "submitted_gold_spans": 4,
+        "returned_span_micro_recall": 0.21052631578947367,
+        "submitted_span_micro_recall": 0.21052631578947367,
+        "all_gold_submitted_cases": 0,
+        "all_gold_submitted_rate": 0.0,
+        "document_macro_submitted_recall": 0.15833333333333333,
+        "mean_source_character_fraction": 0.36424334274713477,
+        "gold_not_retrieved": 15,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 304,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-19": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 20,
+        "gold_spans": 36,
+        "returned_gold_spans": 19,
+        "submitted_gold_spans": 19,
+        "returned_span_micro_recall": 0.5277777777777778,
+        "submitted_span_micro_recall": 0.5277777777777778,
+        "all_gold_submitted_cases": 13,
+        "all_gold_submitted_rate": 0.65,
+        "document_macro_submitted_recall": 0.6933333333333334,
+        "mean_source_character_fraction": 0.34453465277520556,
+        "gold_not_retrieved": 17,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 308,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-2": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 23,
+        "gold_spans": 47,
+        "returned_gold_spans": 34,
+        "submitted_gold_spans": 34,
+        "returned_span_micro_recall": 0.723404255319149,
+        "submitted_span_micro_recall": 0.723404255319149,
+        "all_gold_submitted_cases": 16,
+        "all_gold_submitted_rate": 0.6956521739130435,
+        "document_macro_submitted_recall": 0.8260869565217391,
+        "mean_source_character_fraction": 0.29180015097525275,
+        "gold_not_retrieved": 13,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 303,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-20": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 10,
+        "gold_spans": 33,
+        "returned_gold_spans": 11,
+        "submitted_gold_spans": 11,
+        "returned_span_micro_recall": 0.3333333333333333,
+        "submitted_span_micro_recall": 0.3333333333333333,
+        "all_gold_submitted_cases": 4,
+        "all_gold_submitted_rate": 0.4,
+        "document_macro_submitted_recall": 0.465,
+        "mean_source_character_fraction": 0.35572864421565054,
+        "gold_not_retrieved": 22,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 303,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-3": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 21,
+        "gold_spans": 37,
+        "returned_gold_spans": 27,
+        "submitted_gold_spans": 27,
+        "returned_span_micro_recall": 0.7297297297297297,
+        "submitted_span_micro_recall": 0.7297297297297297,
+        "all_gold_submitted_cases": 16,
+        "all_gold_submitted_rate": 0.7619047619047619,
+        "document_macro_submitted_recall": 0.8492063492063492,
+        "mean_source_character_fraction": 0.2896678718536808,
+        "gold_not_retrieved": 10,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 302,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-4": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 26,
+        "gold_spans": 40,
+        "returned_gold_spans": 25,
+        "submitted_gold_spans": 25,
+        "returned_span_micro_recall": 0.625,
+        "submitted_span_micro_recall": 0.625,
+        "all_gold_submitted_cases": 17,
+        "all_gold_submitted_rate": 0.6538461538461539,
+        "document_macro_submitted_recall": 0.7339743589743589,
+        "mean_source_character_fraction": 0.36696270332841985,
+        "gold_not_retrieved": 15,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 302,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-5": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 26,
+        "gold_spans": 49,
+        "returned_gold_spans": 31,
+        "submitted_gold_spans": 31,
+        "returned_span_micro_recall": 0.6326530612244898,
+        "submitted_span_micro_recall": 0.6326530612244898,
+        "all_gold_submitted_cases": 16,
+        "all_gold_submitted_rate": 0.6153846153846154,
+        "document_macro_submitted_recall": 0.7397435897435898,
+        "mean_source_character_fraction": 0.36581631290572575,
+        "gold_not_retrieved": 18,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 304,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-7": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 25,
+        "gold_spans": 52,
+        "returned_gold_spans": 32,
+        "submitted_gold_spans": 32,
+        "returned_span_micro_recall": 0.6153846153846154,
+        "submitted_span_micro_recall": 0.6153846153846154,
+        "all_gold_submitted_cases": 15,
+        "all_gold_submitted_rate": 0.6,
+        "document_macro_submitted_recall": 0.746,
+        "mean_source_character_fraction": 0.3547555344902157,
+        "gold_not_retrieved": 20,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 302,
+        "unsubmitted_tool_calls": 0
+      },
+      "nda-8": {
+        "cases": 30,
+        "documents": 30,
+        "evidence_eligible_cases": 20,
+        "gold_spans": 32,
+        "returned_gold_spans": 26,
+        "submitted_gold_spans": 26,
+        "returned_span_micro_recall": 0.8125,
+        "submitted_span_micro_recall": 0.8125,
+        "all_gold_submitted_cases": 15,
+        "all_gold_submitted_rate": 0.75,
+        "document_macro_submitted_recall": 0.8666666666666666,
+        "mean_source_character_fraction": 0.3726840696989619,
+        "gold_not_retrieved": 6,
+        "gold_retrieved_not_submitted": 0,
+        "gold_submitted_not_cited": null,
+        "extra_citations": null,
+        "completed_label_errors_with_all_gold_submitted": 0,
+        "status_counts": {
+          "retrieval_only": 30
+        },
+        "tool_calls": 303,
+        "unsubmitted_tool_calls": 0
+      }
+    },
+    "note": "Full-span coverage from exact returned source; submitted means present in the last sent prompt, not proof the provider read it. NotMentioned excluded from gold-evidence recall. Omission categories are descriptive, not causal attribution. Offline results are potential context; actual runs may stop before submission."
+  },
+  "completed_full_dev2": {
+    "model_quality_evaluation_available": true,
+    "metrics": {
+      "cases": 34,
+      "documents": 2,
+      "completed": 34,
+      "coverage": 1.0,
+      "accuracy": 0.6470588235294118,
+      "selective_accuracy": 0.6470588235294118,
+      "macro_f1": 0.5044155844155844,
+      "document_macro_accuracy": 0.6470588235294118,
+      "joint_exact_accuracy": 0.17647058823529413,
+      "status_counts": {
+        "completed": 34
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 19,
+          "fp": 4,
+          "fn": 8,
+          "precision": 0.8260869565217391,
+          "recall": 0.7037037037037037,
+          "f1": 0.76,
+          "support": 27
+        },
+        "Contradiction": {
+          "tp": 1,
+          "fp": 8,
+          "fn": 1,
+          "precision": 0.1111111111111111,
+          "recall": 0.5,
+          "f1": 0.18181818181818182,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.4,
+          "f1": 0.5714285714285714,
+          "support": 5
+        }
+      },
+      "confusion_matrix": {
+        "Entailment": {
+          "Entailment": 19,
+          "Contradiction": 8,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        },
+        "Contradiction": {
+          "Entailment": 1,
+          "Contradiction": 1,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        },
+        "NotMentioned": {
+          "Entailment": 3,
+          "Contradiction": 0,
+          "NotMentioned": 2,
+          "NoDecision": 0
+        }
+      },
+      "evidence": {
+        "eligible_cases": 29,
+        "unit": "official_span_id",
+        "tp": 37,
+        "fp": 52,
+        "fn": 20,
+        "precision": 0.4157303370786517,
+        "recall": 0.6491228070175439,
+        "f1": 0.5068493150684932,
+        "exact_match": 0.13793103448275862
+      }
+    },
+    "runtime": {
+      "wall_seconds": 201.83,
+      "response_models": {
+        "ministral-14b-latest": 34
+      },
+      "case_latency_p50_ms": 5992.5,
+      "case_latency_p95_ms": 7765.0,
+      "latency_scope": "case execution including retries, excludes executor queue time",
+      "usage": {
+        "attempts": 34,
+        "known_usage_attempts": 34,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 464178,
+        "reported_completion_tokens": 4334
+      },
+      "cost": null,
+      "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+    },
+    "error_categories": {
+      "label_error": 12,
+      "evidence_extra": 22,
+      "evidence_missing": 16
+    },
+    "provenance": {
+      "run_manifest_sha256": "a580235ad84db2bcae047fd8c60b375d9206b7415f6485c4ad5a4a286ffe5768",
+      "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+      "split": "dev",
+      "prompt_version": "contract-nli-fulltext-v2",
+      "analysis_sources": {
+        "analyze_run.py": "0087eb7410ef1e8dd806e024b3d8173e31778aa91c2a43511e077de17d7384d8",
+        "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+      }
+    },
+    "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+  },
+  "completed_full_evidence_access": {
+    "cases": 34,
+    "documents": 2,
+    "evidence_eligible_cases": 29,
+    "gold_spans": 57,
+    "returned_gold_spans": 57,
+    "submitted_gold_spans": 57,
+    "returned_span_micro_recall": 1.0,
+    "submitted_span_micro_recall": 1.0,
+    "all_gold_submitted_cases": 29,
+    "all_gold_submitted_rate": 1.0,
+    "document_macro_submitted_recall": 1.0,
+    "mean_source_character_fraction": 1.0,
+    "gold_not_retrieved": 0,
+    "gold_retrieved_not_submitted": 0,
+    "gold_submitted_not_cited": 20,
+    "extra_citations": 65,
+    "completed_label_errors_with_all_gold_submitted": 9,
+    "status_counts": {
+      "completed": 34
+    },
+    "tool_calls": 0,
+    "unsubmitted_tool_calls": 0
+  },
+  "interruption": {
+    "schema_version": "comparison-interruption/v1",
+    "status": "interrupted",
+    "observation": "Exec session no longer exists and Get-Process python returned no processes after user interrupted the turn. Original manifests preserved.",
+    "finished_modes": [
+      "full"
+    ],
+    "interrupted_mode": "fixed",
+    "recorded_cases": 33,
+    "planned_cases": 34,
+    "recorded_status_counts": {
+      "completed": 26,
+      "needs_review": 7
+    },
+    "unstarted_modes": [
+      "agent"
+    ],
+    "last_inflight_request_outcome": "unknown; do not assume zero tokens or billing",
+    "fixed_events_sha256": "bed72633e8ddc5c86fdb7640faa3871afe516346996a9a05596edf15d6801480"
+  },
+  "protocol_sha256": "195fce28a42bf73cfc3c1ce879d4baedf0a0eab3ce9b4bcd7e971570dfc159f2",
+  "note": "No quality ranking from incomplete comparison. Raw fixed partial records retained and not presented as a completed cohort. No new provider requests after interruption."
+}

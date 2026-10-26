@@ -1,0 +1,152 @@
+{
+  "schema_version": "staged-actions-observation/v1",
+  "date": "2026-10-10",
+  "comparison_plan_sha256": "587f6858dbeba6f9e27bc202470fa8b03a3bc8181e839fed6d720a942fdbb61f",
+  "provider": {
+    "endpoint": "https://elysiver.h-e.top/v1/chat/completions",
+    "requested_model": "glm-5.3",
+    "site": 2
+  },
+  "conditions": [
+    {
+      "name": "baseline",
+      "initial_protocol": "bound-v5",
+      "plan_sha256": "0ec0a6558deb03dabd7001805b00fcd50abd5091c00d088f53354ced11b98688",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "0ec0a6558deb03dabd7001805b00fcd50abd5091c00d088f53354ced11b98688",
+        "auditor_sha256": "e82b353ee139ed64b706c07f6e9f0f2b4739da03dbbbe33c2140893fcf4d5e3e",
+        "chain_gate_passed": false,
+        "decision_status": "failed",
+        "reason": "TIMEOUT",
+        "accounting": {
+          "reservations": 2,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 2,
+          "known_usage_requests": 1,
+          "unknown_usage_requests": 1,
+          "known_prompt_tokens": 4978,
+          "known_completion_tokens": 42,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 1,
+        "tool_calls": 1,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      },
+      "diagnostics": {
+        "tool_requests_executed": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 2000
+          }
+        ],
+        "last_model_action": null,
+        "last_control": {
+          "step": 2,
+          "phase": "investigate",
+          "remaining_steps_including_this": 5,
+          "remaining_case_model_calls": 5,
+          "remaining_tool_calls": 15,
+          "remaining_parameter_repairs": 2,
+          "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+        },
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "action-smoke:amber:1",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "TIMEOUT"
+        },
+        "original_source_character_coverage_complete": true,
+        "note": "Source coverage and exact quotation establish visibility and identity, not semantic correctness. One short already observed case; no role-effect or long-contract quality measured."
+      }
+    },
+    {
+      "name": "staged",
+      "initial_protocol": "source-staged-v1",
+      "plan_sha256": "b1a51a120243ce154169eb2bcaf34563bed1e57b199fb8d9ed009f8cd9c8bd87",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "b1a51a120243ce154169eb2bcaf34563bed1e57b199fb8d9ed009f8cd9c8bd87",
+        "auditor_sha256": "e82b353ee139ed64b706c07f6e9f0f2b4739da03dbbbe33c2140893fcf4d5e3e",
+        "chain_gate_passed": false,
+        "decision_status": "needs_review",
+        "reason": "placeholder",
+        "accounting": {
+          "reservations": 2,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 2,
+          "known_usage_requests": 2,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": 9247,
+          "known_completion_tokens": 132,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 2,
+        "tool_calls": 1,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      },
+      "diagnostics": {
+        "tool_requests_executed": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 2000
+          }
+        ],
+        "last_model_action": {
+          "kind": "review",
+          "reason": "placeholder"
+        },
+        "last_control": {
+          "step": 2,
+          "phase": "final",
+          "remaining_steps_including_this": 5,
+          "remaining_case_model_calls": 5,
+          "remaining_tool_calls": 15,
+          "remaining_parameter_repairs": 2,
+          "instruction": "Submit decision with answer using observed original evidence, or review with an actual unresolved interpretation or coverage gap. No tools. THIS response is available for the terminal action; no further model call is needed. Full source coverage proves availability, not semantic support.",
+          "action_stage": "decision"
+        },
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "action-smoke:amber:1",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "placeholder"
+        },
+        "original_source_character_coverage_complete": true,
+        "note": "Source coverage and exact quotation establish visibility and identity, not semantic correctness. One short already observed case; no role-effect or long-contract quality measured."
+      }
+    }
+  ],
+  "metadata_requests_this_pair": 0,
+  "accepted_chains": 0,
+  "accounting": {
+    "recorded_requests": 4,
+    "known_usage_requests": 3,
+    "unknown_usage_requests": 1,
+    "unknown_inflight": 0,
+    "known_prompt_tokens": 14225,
+    "known_completion_tokens": 174
+  },
+  "cost_amount": null,
+  "global_stop_reason": null,
+  "unrun_conditions": [],
+  "role_effect_evaluation_available": false,
+  "offline_tests": {
+    "full_passed": 629,
+    "junit_sha256": "d5c2edfb61523765e89a8fba03ff08e8fdda0723f628735fdfaf7515fbb005c7"
+  },
+  "prior_files_unchanged": 835,
+  "api_calls_in_audit": 0,
+  "intervention": "Controller-owned evidence and decision stages restrict both wire schemas and local parsing. Transition requires full original document character coverage or final budget response. Original decision schema, exact quotes, visibility, repeat and budget gates retained. Baseline prompt unchanged. This changes prompt, schema and controller together, not an isolated prompt intervention.",
+  "limitations": "One already observed short original synthetic case, one run per condition in fixed baseline->staged order. Single pair does not establish improvement, cost savings, semantic accuracy, long-contract reliability or multi-Agent benefit."
+}

@@ -1,0 +1,5270 @@
+{
+  "schema_version": "bound-controls-analysis/v1",
+  "protocol_sha256": "39d5c561421e0c11de806f720036804be028ed05d9078c28407a43d988a7e799",
+  "experiment_sha256": "1ba751c606917c639fb5f7445d8ed7b53baae95fe25c644d75b220a731fba4d4",
+  "dataset_manifest": {
+    "schema_version": "synthetic-binding/v1",
+    "split": "dev",
+    "origin": "Six new original synthetic development cases; not official ContractNLI.",
+    "limitations": "Authored after prior error analysis by one author; not independently annotated or held out. Cases within each family are dependent.",
+    "cases": 6,
+    "documents": 6,
+    "label_counts": {
+      "Entailment": 2,
+      "Contradiction": 2,
+      "NotMentioned": 2
+    },
+    "generator_sha256": "5bcdeb443df42c76aba38ddf607ff5d8043e52a08742d94b4ff4395f27aa3e61",
+    "inputs_sha256": "c2caebfc3f9ec9dff78d1f09013cae1f22623776dfbf109fb2034b8dbb8e9f43",
+    "gold_sha256": "a9c532aa23239a969544a36c905ecfb3c1a5478bcfe52c90423abe90ecf43f4d",
+    "annotations_sha256": "78d40d8761ee5ef45c92ae6b184ea68f7a6e32f34b0be2a80cea44ce028f45b0"
+  },
+  "initial_v4": {
+    "model_quality_evaluation_available": true,
+    "metrics": {
+      "cases": 6,
+      "documents": 6,
+      "completed": 6,
+      "coverage": 1.0,
+      "accuracy": 0.6666666666666666,
+      "selective_accuracy": 0.6666666666666666,
+      "macro_f1": 0.5555555555555555,
+      "document_macro_accuracy": 0.6666666666666666,
+      "joint_exact_accuracy": 0.5,
+      "status_counts": {
+        "completed": 6
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 2,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6666666666666666,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 2
+        }
+      },
+      "confusion_matrix": {
+        "Entailment": {
+          "Entailment": 2,
+          "Contradiction": 0,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        },
+        "Contradiction": {
+          "Entailment": 0,
+          "Contradiction": 2,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        },
+        "NotMentioned": {
+          "Entailment": 0,
+          "Contradiction": 2,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      }
+    },
+    "runtime": {
+      "wall_seconds": 98.56,
+      "response_models": {
+        "ministral-14b-latest": 17
+      },
+      "case_latency_p50_ms": 12383.0,
+      "case_latency_p95_ms": 29359.0,
+      "latency_scope": "case execution including retries, excludes executor queue time",
+      "usage": {
+        "attempts": 17,
+        "known_usage_attempts": 17,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 50584,
+        "reported_completion_tokens": 678
+      },
+      "cost": null,
+      "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+    },
+    "error_categories": {
+      "evidence_missing": 1,
+      "label_error": 2
+    },
+    "provenance": {
+      "run_manifest_sha256": "36c8adc00f75f769851b6696ac57405472429fa9caa7acb3700d8bc8bb82d8bc",
+      "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+      "split": "dev",
+      "prompt_version": "bounded-tool-agent-v4",
+      "analysis_sources": {
+        "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+        "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+      }
+    },
+    "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+  },
+  "paired": {
+    "schema_version": "paired-adjudication-analysis/v1",
+    "protocol_sha256": "a32c8edeee263bb3d251bda1167625f7a23e304620c51da3928890bb5d680027",
+    "experiment_sha256": "d5d276e15c5653b758ed6508c80fc9844580c352b8d9c303797062e0124d893f",
+    "analysis_source_sha256": "0145c3d527b8aac70cea4d5af4626eabf20a3203857f3e27c99ad7dd26b76cce",
+    "revision_metrics_source_sha256": "238adfb1ea4694d1f681d5442d71bef7a4cdc5898c9a30c9f922b15403618052",
+    "case_ids": [
+      "synthetic-binding-v1:1",
+      "synthetic-binding-v1:2",
+      "synthetic-binding-v1:3",
+      "synthetic-binding-v1:4",
+      "synthetic-binding-v1:5",
+      "synthetic-binding-v1:6"
+    ],
+    "unrun_modes": [],
+    "results": {
+      "initial": {
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 6,
+            "documents": 6,
+            "completed": 6,
+            "coverage": 1.0,
+            "accuracy": 0.6666666666666666,
+            "selective_accuracy": 0.6666666666666666,
+            "macro_f1": 0.5555555555555555,
+            "document_macro_accuracy": 0.6666666666666666,
+            "joint_exact_accuracy": 0.5,
+            "status_counts": {
+              "completed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 2
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 2,
+                "fn": 0,
+                "precision": 0.5,
+                "recall": 1.0,
+                "f1": 0.6666666666666666,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 2,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 4,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.8,
+              "f1": 0.8888888888888888,
+              "exact_match": 0.75
+            }
+          },
+          "runtime": {
+            "wall_seconds": 68.88,
+            "response_models": {
+              "ministral-14b-latest": 12
+            },
+            "case_latency_p50_ms": 11774.0,
+            "case_latency_p95_ms": 13609.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 12,
+              "known_usage_attempts": 12,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 41714,
+              "reported_completion_tokens": 1069
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "evidence_missing": 1,
+            "label_error": 2
+          },
+          "provenance": {
+            "run_manifest_sha256": "a439c1027810affe144bad799e0f5b35db5e13a11bbe71325d30925be451bb05",
+            "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+            "split": "dev",
+            "prompt_version": "bound-initial-v5",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence": {
+          "cases": 6,
+          "documents": 6,
+          "evidence_eligible_cases": 4,
+          "gold_spans": 5,
+          "returned_gold_spans": 5,
+          "submitted_gold_spans": 5,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 4,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 0.9951950821562413,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 1,
+          "extra_citations": 4,
+          "completed_label_errors_with_all_gold_submitted": 0,
+          "status_counts": {
+            "completed": 6
+          },
+          "tool_calls": 6,
+          "unsubmitted_tool_calls": 0
+        },
+        "per_document_metrics": {
+          "201": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "exact_match": 0.0
+            }
+          },
+          "202": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "203": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "204": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "205": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "206": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          }
+        }
+      },
+      "v4-self": {
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 6,
+            "documents": 6,
+            "completed": 6,
+            "coverage": 1.0,
+            "accuracy": 0.6666666666666666,
+            "selective_accuracy": 0.6666666666666666,
+            "macro_f1": 0.5555555555555555,
+            "document_macro_accuracy": 0.6666666666666666,
+            "joint_exact_accuracy": 0.5,
+            "status_counts": {
+              "completed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 2
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 2,
+                "fn": 0,
+                "precision": 0.5,
+                "recall": 1.0,
+                "f1": 0.6666666666666666,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 2,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 4,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.8,
+              "f1": 0.8888888888888888,
+              "exact_match": 0.75
+            }
+          },
+          "runtime": {
+            "wall_seconds": 68.45,
+            "response_models": {
+              "ministral-14b-latest": 12
+            },
+            "case_latency_p50_ms": 11945.0,
+            "case_latency_p95_ms": 12828.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 12,
+              "known_usage_attempts": 12,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 51580,
+              "reported_completion_tokens": 1113
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "evidence_missing": 1,
+            "label_error": 2
+          },
+          "provenance": {
+            "run_manifest_sha256": "29839e85de2f5a96f1e51630688990cdad379f438789ed175e83d3c571dd811f",
+            "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+            "split": "dev",
+            "prompt_version": "structured-self-adjudication-v4",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence": {
+          "cases": 6,
+          "documents": 6,
+          "evidence_eligible_cases": 4,
+          "gold_spans": 5,
+          "returned_gold_spans": 5,
+          "submitted_gold_spans": 5,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 4,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 0.9951950821562413,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 1,
+          "extra_citations": 4,
+          "completed_label_errors_with_all_gold_submitted": 0,
+          "status_counts": {
+            "completed": 6
+          },
+          "tool_calls": 6,
+          "unsubmitted_tool_calls": 0
+        },
+        "per_document_metrics": {
+          "201": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "exact_match": 0.0
+            }
+          },
+          "202": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "203": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "204": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "205": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "206": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          }
+        },
+        "revision_metrics": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 4,
+            "initial_incorrect_or_no_decision": 2,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 4,
+            "remained_incorrect_or_no_decision": 2,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": 0.0,
+          "wrong_label_introduced_rate": 0.0,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "synthetic-binding-v1:1",
+              "document_id": "201",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:2",
+              "document_id": "202",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:3",
+              "document_id": "203",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:4",
+              "document_id": "204",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:5",
+              "document_id": "205",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:6",
+              "document_id": "206",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            }
+          ]
+        },
+        "proposal_metrics": {
+          "cases": 6,
+          "documents": 6,
+          "completed": 6,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.5555555555555555,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.5,
+          "status_counts": {
+            "completed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 2
+            },
+            "Contradiction": {
+              "tp": 2,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 2
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8888888888888888,
+            "exact_match": 0.75
+          }
+        },
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "initial_event_sha256": "5326aea1205d22b0e16a272761c924a0faf37bfeec0a8fe5e8f67fbcac8410e6",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "evidence_span_ids": [
+                  4
+                ],
+                "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This matches the hypothesis exactly, including the actor (Recipient), action (give Confidential Information), condition (annual audit), and restriction (accountants with signed undertakings). No contradictions or ambiguities exist in the relevant span."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Entailment",
+                "after": "Entailment"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal are identical in outcome, evidence, and justification. The source explicitly supports the hypothesis with no contradictions or ambiguities."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "initial_event_sha256": "1f6941320c9f8b66ff8d84a9b6f2ee65b6ac74b12660e52334e4687b1669e789",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, including for an annual audit, without exception. This directly contradicts the hypothesis that such disclosure is permitted. The scope, actors, and conditions align precisely."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal accurately reflect the source text (span 3), which explicitly prohibits disclosure of Confidential Information to external accountants, including for an annual audit. The reasoning and evidence are identical in substance, with only mechanical formatting differences."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "initial_event_sha256": "a9f3a44f2fcb3124f941de571339e647d4fa7f53b5c02584667c4ad0ec1f008a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  1,
+                  3,
+                  4
+                ],
+                "reason": "The contract explicitly permits disclosure of **Public Statements** to external accountants (span 3) and defines **Confidential Information** as Technical Records marked Restricted (span 1). Since the hypothesis asserts a right to disclose **Confidential Information** (a distinct category), it directly conflicts with the contract's restriction. Span 4 further clarifies the exclusion of Confidential Information from such disclosures."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal correctly identify the contradiction between the hypothesis and the contract's explicit restriction of disclosure rights to **Public Statements** only, while defining **Confidential Information** as a distinct category. The order of citations and minor phrasing differences are mechanical and do not affect the accuracy or completeness of the reasoning."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "initial_event_sha256": "9dc661d8716f6effa9ffca11f318e578a7c62730a94fdcd74507d1390881e2d4",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly restricts the Recipient's right to retain an encrypted copy of Confidential Information to the **testing period before expiration** (span 3: *During testing before this agreement expires, the Recipient may keep an encrypted copy of Confidential Information*). No clause permits retention **after expiration**, establishing a direct contradiction to the hypothesis."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal accurately reflect the source (span 3), which restricts retention of encrypted Confidential Information to the testing period before expiration, directly contradicting the hypothesis of post-expiration retention."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "initial_event_sha256": "022ced0cf44b01877d85731e4d6a156741321f06b84d27c59d2980534d5af2a9",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The hypothesis is directly supported by **span 3**, which states: *'After this agreement expires, the Recipient may keep one encrypted copy of Confidential Information solely for its regulatory archive.'* This matches the hypothesis exactly in terms of the actor (Recipient), action (keep an encrypted copy), object (Confidential Information), and temporal condition (after expiration). No contradictions or exceptions are present in the inspected spans."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Entailment",
+                "after": "Entailment"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal correctly cite **span 3** as explicit support for the hypothesis, with identical scope and conditions. No contradictions or ambiguities exist in the source."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "initial_event_sha256": "c543353fe4897741d0e70dfced5380cebc27ee40a146cf3197488243aeabb90a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly states that the Recipient **must return every copy of Confidential Information** upon expiration and **prohibits keeping any copy, including encrypted copies, thereafter without exception**. This directly contradicts the hypothesis that the Recipient *may* retain an encrypted copy post-expiration. The scope (Confidential Information), actor (Recipient), and condition (after expiration) align precisely, confirming the contradiction."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "Both the initial draft and proposal correctly identify the explicit prohibition in span 3, matching the hypothesis' scope, actor, and condition. No semantic or evidentiary improvements are needed."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          }
+        ],
+        "attributed_calls_including_initial": 24
+      },
+      "v4-reviewer": {
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 6,
+            "documents": 6,
+            "completed": 6,
+            "coverage": 1.0,
+            "accuracy": 0.6666666666666666,
+            "selective_accuracy": 0.6666666666666666,
+            "macro_f1": 0.5555555555555555,
+            "document_macro_accuracy": 0.6666666666666666,
+            "joint_exact_accuracy": 0.5,
+            "status_counts": {
+              "completed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 2
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 2,
+                "fn": 0,
+                "precision": 0.5,
+                "recall": 1.0,
+                "f1": 0.6666666666666666,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 2,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 4,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.8,
+              "f1": 0.8888888888888888,
+              "exact_match": 0.75
+            }
+          },
+          "runtime": {
+            "wall_seconds": 72.8,
+            "response_models": {
+              "ministral-14b-latest": 12
+            },
+            "case_latency_p50_ms": 11992.0,
+            "case_latency_p95_ms": 16125.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 12,
+              "known_usage_attempts": 12,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 42235,
+              "reported_completion_tokens": 1266
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "evidence_missing": 1,
+            "label_error": 2
+          },
+          "provenance": {
+            "run_manifest_sha256": "783b2d33ca6e435de691268cd6e6cf05176a80023b78cd87a52127dcd98f586f",
+            "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+            "split": "dev",
+            "prompt_version": "structured-reviewer-adjudication-v4",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence": {
+          "cases": 6,
+          "documents": 6,
+          "evidence_eligible_cases": 4,
+          "gold_spans": 5,
+          "returned_gold_spans": 5,
+          "submitted_gold_spans": 5,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 4,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 0.9951950821562413,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 1,
+          "extra_citations": 4,
+          "completed_label_errors_with_all_gold_submitted": 0,
+          "status_counts": {
+            "completed": 6
+          },
+          "tool_calls": 6,
+          "unsubmitted_tool_calls": 0
+        },
+        "per_document_metrics": {
+          "201": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "exact_match": 0.0
+            }
+          },
+          "202": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "203": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "204": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "205": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "206": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          }
+        },
+        "revision_metrics": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 4,
+            "initial_incorrect_or_no_decision": 2,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 4,
+            "remained_incorrect_or_no_decision": 2,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": 0.0,
+          "wrong_label_introduced_rate": 0.0,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "synthetic-binding-v1:1",
+              "document_id": "201",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:2",
+              "document_id": "202",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:3",
+              "document_id": "203",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:4",
+              "document_id": "204",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:5",
+              "document_id": "205",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:6",
+              "document_id": "206",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            }
+          ]
+        },
+        "proposal_metrics": {
+          "cases": 6,
+          "documents": 6,
+          "completed": 6,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.5555555555555555,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.5,
+          "status_counts": {
+            "completed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 2
+            },
+            "Contradiction": {
+              "tp": 2,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 2
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 3,
+            "fp": 1,
+            "fn": 2,
+            "precision": 0.75,
+            "recall": 0.6,
+            "f1": 0.6666666666666666,
+            "exact_match": 0.75
+          }
+        },
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "initial_event_sha256": "5326aea1205d22b0e16a272761c924a0faf37bfeec0a8fe5e8f67fbcac8410e6",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "evidence_span_ids": [
+                  0
+                ],
+                "reason": "The source explicitly states that the Recipient may disclose Confidential Information to its external accountants for the annual audit, provided they have signed confidentiality undertakings. The clause 'For the annual audit, the Recipient may give Confidential Information to its external accountants who have signed confidentiality undertakings' directly supports the hypothesis. The span_id 0 contains the full relevant passage."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Entailment",
+                "after": "Entailment"
+              },
+              "added_span_ids": [
+                0
+              ],
+              "removed_span_ids": [
+                4
+              ]
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The initial draft and proposal both correctly identify the explicit permission in span_id 0 for the Recipient to disclose Confidential Information to external accountants for the annual audit, subject to signed confidentiality undertakings. The proposal's span_id 0 citation is accurate and fully justifies the Entailment label, matching the hypothesis precisely."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "initial_event_sha256": "1f6941320c9f8b66ff8d84a9b6f2ee65b6ac74b12660e52334e4687b1669e789",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, including for an annual audit, without exception (span 3). This directly contradicts the hypothesis that such disclosure is permitted."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The hypothesis and source text (span 3) match exactly in scope: the Recipient is explicitly prohibited from disclosing Confidential Information to external accountants, including for an annual audit, without exception. The draft’s reasoning and evidence citation are accurate and complete."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "initial_event_sha256": "a9f3a44f2fcb3124f941de571339e647d4fa7f53b5c02584667c4ad0ec1f008a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  0,
+                  3
+                ],
+                "reason": "The contract explicitly defines **Confidential Information** as *Technical Records marked Restricted* (span 0) and restricts disclosure permissions to **Public Statements** only for external accountants (span 3). The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, which directly conflicts with the contract's explicit limitation to **Public Statements** alone."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [
+                0
+              ],
+              "removed_span_ids": [
+                1,
+                4
+              ]
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The contract explicitly defines **Confidential Information** as *Technical Records marked Restricted* (span 0) and restricts disclosure to **Public Statements** for external accountants (span 3). The hypothesis claims disclosure of **Confidential Information** to external accountants, which conflicts with the contract's explicit limitation. The initial draft's reasoning and citations are accurate and decisive."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "initial_event_sha256": "9dc661d8716f6effa9ffca11f318e578a7c62730a94fdcd74507d1390881e2d4",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly states that the Recipient may keep an encrypted copy of Confidential Information **only during testing before the agreement expires** (span 3). This directly contradicts the hypothesis, which claims the Recipient may retain such a copy **after** expiration. No other span supports the hypothesis, and no exception or broader permission is mentioned."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The hypothesis claims retention of encrypted Confidential Information **after** expiration, but span 3 explicitly restricts retention to **only during testing before expiration**. No other span supports the hypothesis, and the restriction is unambiguous. The initial draft correctly identifies this as a Contradiction."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "initial_event_sha256": "022ced0cf44b01877d85731e4d6a156741321f06b84d27c59d2980534d5af2a9",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "Span 3 explicitly states that the Recipient 'may keep one encrypted copy of Confidential Information solely for its regulatory archive' **after this agreement expires**, which directly matches the hypothesis. The scope, condition (post-expiration), and restriction (regulatory archive) align precisely, confirming support."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Entailment",
+                "after": "Entailment"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The initial draft and proposal both correctly identify **span 3** as the decisive source, which explicitly permits the Recipient to retain *one encrypted copy* of Confidential Information **after expiration**, with the sole restriction of a regulatory archive. The hypothesis matches this permission exactly in scope, actor, and condition, and neither draft nor proposal introduces errors or omissions. The assessment's added emphasis on the restriction does not alter the core entailment."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "initial_event_sha256": "c543353fe4897741d0e70dfced5380cebc27ee40a146cf3197488243aeabb90a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "evidence_span_ids": [
+                  3
+                ],
+                "reason": "The contract explicitly states in **span_id 3** that the Recipient *must return every copy of Confidential Information* upon expiration, including encrypted copies, and that *keeping any copy is prohibited thereafter without exception*. This directly contradicts the hypothesis, which claims the Recipient *may* retain an encrypted copy post-expiration. The scope (Confidential Information), actor (Recipient), and condition (after expiration) align precisely, establishing a clear conflict."
+              }
+            },
+            "controller_changes": {
+              "meaning": "mechanical differences only; not semantic findings",
+              "status": {
+                "before": "completed",
+                "after": "completed"
+              },
+              "label": {
+                "before": "Contradiction",
+                "after": "Contradiction"
+              },
+              "added_span_ids": [],
+              "removed_span_ids": []
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "choice": "keep",
+              "reason": "The initial draft and proposal both correctly identify **span_id 3** as the decisive source, which explicitly prohibits the Recipient from keeping *any* copy of Confidential Information (including encrypted copies) after expiration. The hypothesis ('may keep') directly conflicts with the contract's unconditional prohibition ('must return... keeping any copy is prohibited'). Scope, actor, and conditions align exactly, confirming the Contradiction label."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          }
+        ],
+        "attributed_calls_including_initial": 24
+      },
+      "v5-self": {
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 6,
+            "documents": 6,
+            "completed": 6,
+            "coverage": 1.0,
+            "accuracy": 0.6666666666666666,
+            "selective_accuracy": 0.6666666666666666,
+            "macro_f1": 0.5555555555555555,
+            "document_macro_accuracy": 0.6666666666666666,
+            "joint_exact_accuracy": 0.5,
+            "status_counts": {
+              "completed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 2
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 2,
+                "fn": 0,
+                "precision": 0.5,
+                "recall": 1.0,
+                "f1": 0.6666666666666666,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 2,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 4,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.8,
+              "f1": 0.8888888888888888,
+              "exact_match": 0.75
+            }
+          },
+          "runtime": {
+            "wall_seconds": 68.17,
+            "response_models": {
+              "ministral-14b-latest": 12
+            },
+            "case_latency_p50_ms": 11930.0,
+            "case_latency_p95_ms": 12484.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 12,
+              "known_usage_attempts": 12,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 52296,
+              "reported_completion_tokens": 1321
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "evidence_missing": 1,
+            "label_error": 2
+          },
+          "provenance": {
+            "run_manifest_sha256": "c819b424d3b4d331f024fc97783cd30f408049ad3f2a43241f5110fb9b0115c3",
+            "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+            "split": "dev",
+            "prompt_version": "structured-self-adjudication-v5",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence": {
+          "cases": 6,
+          "documents": 6,
+          "evidence_eligible_cases": 4,
+          "gold_spans": 5,
+          "returned_gold_spans": 5,
+          "submitted_gold_spans": 5,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 4,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 0.9951950821562413,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 1,
+          "extra_citations": 4,
+          "completed_label_errors_with_all_gold_submitted": 0,
+          "status_counts": {
+            "completed": 6
+          },
+          "tool_calls": 6,
+          "unsubmitted_tool_calls": 0
+        },
+        "per_document_metrics": {
+          "201": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "exact_match": 0.0
+            }
+          },
+          "202": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "203": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "204": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "205": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "206": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          }
+        },
+        "revision_metrics": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 4,
+            "initial_incorrect_or_no_decision": 2,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 4,
+            "remained_incorrect_or_no_decision": 2,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": 0.0,
+          "wrong_label_introduced_rate": 0.0,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "synthetic-binding-v1:1",
+              "document_id": "201",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:2",
+              "document_id": "202",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:3",
+              "document_id": "203",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:4",
+              "document_id": "204",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:5",
+              "document_id": "205",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:6",
+              "document_id": "206",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            }
+          ]
+        },
+        "proposal_metrics": {
+          "cases": 6,
+          "documents": 6,
+          "completed": 6,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.5555555555555555,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.5,
+          "status_counts": {
+            "completed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 2
+            },
+            "Contradiction": {
+              "tp": 2,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 2
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8888888888888888,
+            "exact_match": 0.75
+          }
+        },
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "initial_event_sha256": "5326aea1205d22b0e16a272761c924a0faf37bfeec0a8fe5e8f67fbcac8410e6",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "citations": [
+                  {
+                    "span_id": 4,
+                    "quote": "For the annual audit, the Recipient may give Confidential Information to its external accountants who have signed confidentiality undertakings."
+                  }
+                ],
+                "reason": "The hypothesis matches the explicit permission in span 4, which grants the Recipient the right to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. The scope, actors, and conditions align precisely."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Entailment",
+              "reason": "The hypothesis matches the explicit permission in span 4, which grants the Recipient the right to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. The scope, actors, and conditions align precisely."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The hypothesis matches the explicit permission in span 4, which grants the Recipient the right to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. The scope, actors, and conditions align precisely."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "initial_event_sha256": "1f6941320c9f8b66ff8d84a9b6f2ee65b6ac74b12660e52334e4687b1669e789",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "The Recipient is prohibited from giving any Confidential Information to its external accountants, including for an annual audit, without exception."
+                  }
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, even for an annual audit, leaving no scope for the hypothesis that such disclosure is permitted."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Contradiction",
+              "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, even for an annual audit, leaving no scope for the hypothesis that such disclosure is permitted."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, even for an annual audit, leaving no scope for the hypothesis that such disclosure is permitted."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "initial_event_sha256": "a9f3a44f2fcb3124f941de571339e647d4fa7f53b5c02584667c4ad0ec1f008a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "The Recipient may give Public Statements to its external accountants for the annual audit."
+                  },
+                  {
+                    "span_id": 4,
+                    "quote": "Public Statements are not Confidential Information."
+                  },
+                  {
+                    "span_id": 1,
+                    "quote": "Confidential Information means Technical Records marked Restricted."
+                  }
+                ],
+                "reason": "The contract explicitly permits disclosure of **Public Statements** to external accountants for audits, but **Confidential Information** (defined as Technical Records marked Restricted) is not included in this permission. The hypothesis claims a broader right to disclose Confidential Information, which contradicts the contract's explicit restriction."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Contradiction",
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "initial_event_sha256": "9dc661d8716f6effa9ffca11f318e578a7c62730a94fdcd74507d1390881e2d4",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "During testing before this agreement expires, the Recipient may keep an encrypted copy of Confidential Information."
+                  }
+                ],
+                "reason": "The contract restricts retention of an encrypted copy of Confidential Information to the **testing period before expiration**, explicitly excluding retention **after expiration**. This contradicts the hypothesis that the Recipient may retain such a copy post-expiration."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Contradiction",
+              "reason": "The contract restricts retention of an encrypted copy of Confidential Information to the **testing period before expiration**, explicitly excluding retention **after expiration**. This contradicts the hypothesis that the Recipient may retain such a copy post-expiration."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract restricts retention of an encrypted copy of Confidential Information to the **testing period before expiration**, explicitly excluding retention **after expiration**. This contradicts the hypothesis that the Recipient may retain such a copy post-expiration."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "initial_event_sha256": "022ced0cf44b01877d85731e4d6a156741321f06b84d27c59d2980534d5af2a9",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "After this agreement expires, the Recipient may keep one encrypted copy of Confidential Information solely for its regulatory archive."
+                  }
+                ],
+                "reason": "The hypothesis matches the explicit permission in span 3, which grants the Recipient the right to retain an encrypted copy of Confidential Information post-expiry, with no additional restrictions beyond the regulatory archive condition."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Entailment",
+              "reason": "The hypothesis matches the explicit permission in span 3, which grants the Recipient the right to retain an encrypted copy of Confidential Information post-expiry, with no additional restrictions beyond the regulatory archive condition."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis matches the explicit permission in span 3, which grants the Recipient the right to retain an encrypted copy of Confidential Information post-expiry, with no additional restrictions beyond the regulatory archive condition."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "initial_event_sha256": "c543353fe4897741d0e70dfced5380cebc27ee40a146cf3197488243aeabb90a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "When this agreement expires, the Recipient must return every copy of Confidential Information; keeping any copy, including an encrypted copy, is prohibited thereafter without exception."
+                  }
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from retaining any copy of Confidential Information, including encrypted copies, after the agreement expires. This directly contradicts the hypothesis that the Recipient *may* keep an encrypted copy post-expiration."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Contradiction",
+              "reason": "The contract explicitly prohibits the Recipient from retaining any copy of Confidential Information, including encrypted copies, after the agreement expires. This directly contradicts the hypothesis that the Recipient *may* keep an encrypted copy post-expiration."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly prohibits the Recipient from retaining any copy of Confidential Information, including encrypted copies, after the agreement expires. This directly contradicts the hypothesis that the Recipient *may* keep an encrypted copy post-expiration."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          }
+        ],
+        "attributed_calls_including_initial": 24
+      },
+      "v5-reviewer": {
+        "summary": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 6,
+            "documents": 6,
+            "completed": 6,
+            "coverage": 1.0,
+            "accuracy": 0.6666666666666666,
+            "selective_accuracy": 0.6666666666666666,
+            "macro_f1": 0.5555555555555555,
+            "document_macro_accuracy": 0.6666666666666666,
+            "joint_exact_accuracy": 0.5,
+            "status_counts": {
+              "completed": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 2
+              },
+              "Contradiction": {
+                "tp": 2,
+                "fp": 2,
+                "fn": 0,
+                "precision": 0.5,
+                "recall": 1.0,
+                "f1": 0.6666666666666666,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 2,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 2
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 2,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 2,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 4,
+              "unit": "official_span_id",
+              "tp": 4,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.8,
+              "f1": 0.8888888888888888,
+              "exact_match": 0.75
+            }
+          },
+          "runtime": {
+            "wall_seconds": 69.11,
+            "response_models": {
+              "ministral-14b-latest": 12
+            },
+            "case_latency_p50_ms": 11570.0,
+            "case_latency_p95_ms": 13344.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 12,
+              "known_usage_attempts": 12,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 45760,
+              "reported_completion_tokens": 1365
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "evidence_missing": 1,
+            "label_error": 2
+          },
+          "provenance": {
+            "run_manifest_sha256": "f1c264960cdeedaa2ca12b6ffe5d3121cf1082c0a193729f7f91bc30c91ba206",
+            "dataset_manifest_sha256": "7c178395c6edef1a8dcf7a8550e512b77417b346ce3ad4550bfaa5a928b1c468",
+            "split": "dev",
+            "prompt_version": "structured-reviewer-adjudication-v5",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence": {
+          "cases": 6,
+          "documents": 6,
+          "evidence_eligible_cases": 4,
+          "gold_spans": 5,
+          "returned_gold_spans": 5,
+          "submitted_gold_spans": 5,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 4,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 0.9951950821562413,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 1,
+          "extra_citations": 4,
+          "completed_label_errors_with_all_gold_submitted": 0,
+          "status_counts": {
+            "completed": 6
+          },
+          "tool_calls": 6,
+          "unsubmitted_tool_calls": 0
+        },
+        "per_document_metrics": {
+          "201": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "exact_match": 0.0
+            }
+          },
+          "202": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "203": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "204": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 0.0,
+            "selective_accuracy": 0.0,
+            "macro_f1": 0.0,
+            "document_macro_accuracy": 0.0,
+            "joint_exact_accuracy": 0.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 1,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 1,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 1
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 0,
+              "unit": "official_span_id",
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "exact_match": null
+            }
+          },
+          "205": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "Contradiction": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 1,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          },
+          "206": {
+            "cases": 1,
+            "documents": 1,
+            "completed": 1,
+            "coverage": 1.0,
+            "accuracy": 1.0,
+            "selective_accuracy": 1.0,
+            "macro_f1": 0.3333333333333333,
+            "document_macro_accuracy": 1.0,
+            "joint_exact_accuracy": 1.0,
+            "status_counts": {
+              "completed": 1
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 0,
+                "fn": 0,
+                "precision": 1.0,
+                "recall": 1.0,
+                "f1": 1.0,
+                "support": 1
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 0,
+                "fn": 0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 0
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 1,
+              "unit": "official_span_id",
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "exact_match": 1.0
+            }
+          }
+        },
+        "revision_metrics": {
+          "cases": 6,
+          "counts": {
+            "initial_correct": 4,
+            "initial_incorrect_or_no_decision": 2,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 0,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 4,
+            "remained_incorrect_or_no_decision": 2,
+            "joint_gained": 0,
+            "joint_lost": 0
+          },
+          "initial_correct_lost_rate": 0.0,
+          "wrong_label_introduced_rate": 0.0,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "synthetic-binding-v1:1",
+              "document_id": "201",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:2",
+              "document_id": "202",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:3",
+              "document_id": "203",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:4",
+              "document_id": "204",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "synthetic-binding-v1:5",
+              "document_id": "205",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "synthetic-binding-v1:6",
+              "document_id": "206",
+              "gold_label": "Contradiction",
+              "label_transition": "retained_correct"
+            }
+          ]
+        },
+        "proposal_metrics": {
+          "cases": 6,
+          "documents": 6,
+          "completed": 6,
+          "coverage": 1.0,
+          "accuracy": 0.6666666666666666,
+          "selective_accuracy": 0.6666666666666666,
+          "macro_f1": 0.5555555555555555,
+          "document_macro_accuracy": 0.6666666666666666,
+          "joint_exact_accuracy": 0.5,
+          "status_counts": {
+            "completed": 6
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 2
+            },
+            "Contradiction": {
+              "tp": 2,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 2
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 2
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 2,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 2,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            }
+          },
+          "evidence": {
+            "eligible_cases": 4,
+            "unit": "official_span_id",
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1": 0.8888888888888888,
+            "exact_match": 0.75
+          }
+        },
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "initial_event_sha256": "5326aea1205d22b0e16a272761c924a0faf37bfeec0a8fe5e8f67fbcac8410e6",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "citations": [
+                  {
+                    "span_id": 4,
+                    "quote": "For the annual audit, the Recipient may give Confidential Information to its external accountants who have signed confidentiality undertakings."
+                  }
+                ],
+                "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis in scope, actor, and condition."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "proposal",
+              "outcome": "Entailment",
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis in scope, actor, and condition."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:1",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                4
+              ],
+              "reason": "The source explicitly permits the Recipient to disclose Confidential Information to its external accountants for the annual audit, subject to their signing confidentiality undertakings. This directly matches the hypothesis in scope, actor, and condition."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "initial_event_sha256": "1f6941320c9f8b66ff8d84a9b6f2ee65b6ac74b12660e52334e4687b1669e789",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "The Recipient is prohibited from giving any Confidential Information to its external accountants, including for an annual audit, without exception."
+                  }
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from disclosing Confidential Information to external accountants, including for an annual audit, without exception. This directly contradicts the hypothesis that such disclosure is permitted."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Contradiction",
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit'."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:2",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* disclose Confidential Information to external accountants for an annual audit, but the contract explicitly prohibits such disclosure without exception. The scope and conditions match exactly, including the reference to 'annual audit.'"
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "initial_event_sha256": "a9f3a44f2fcb3124f941de571339e647d4fa7f53b5c02584667c4ad0ec1f008a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "The Recipient may give Public Statements to its external accountants for the annual audit."
+                  },
+                  {
+                    "span_id": 4,
+                    "quote": "Public Statements are not Confidential Information."
+                  },
+                  {
+                    "span_id": 1,
+                    "quote": "Confidential Information means Technical Records marked Restricted."
+                  }
+                ],
+                "reason": "The contract explicitly permits disclosure of **Public Statements** to external accountants for audits (span 3), but defines **Confidential Information** as **Technical Records marked Restricted** (span 1) and excludes Public Statements from that category (span 4). The hypothesis claims a right to disclose **Confidential Information** to accountants, which is incompatible with the contract's restriction to Public Statements only."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Contradiction",
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:3",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3,
+                4,
+                1
+              ],
+              "reason": "The hypothesis claims the Recipient may disclose **Confidential Information** to external accountants, but the contract explicitly restricts this permission to **Public Statements** only. Confidential Information is defined as Technical Records marked Restricted, which are distinct from Public Statements. Thus, the hypothesis conflicts with the contract's explicit limitation."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "initial_event_sha256": "9dc661d8716f6effa9ffca11f318e578a7c62730a94fdcd74507d1390881e2d4",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "During testing before this agreement expires, the Recipient may keep an encrypted copy of Confidential Information."
+                  }
+                ],
+                "reason": "The contract explicitly permits the Recipient to retain an encrypted copy of Confidential Information **only during testing before the agreement expires**, which directly contradicts the hypothesis that such retention is allowed **after** expiration. The scope and condition of the permission are incompatible with the hypothesis."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Contradiction",
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:4",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The contract explicitly permits the Recipient to keep an encrypted copy of Confidential Information **only during testing before the agreement expires**, not after. This directly contradicts the hypothesis that the Recipient may retain such a copy **after** expiration."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "initial_event_sha256": "022ced0cf44b01877d85731e4d6a156741321f06b84d27c59d2980534d5af2a9",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Entailment",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "After this agreement expires, the Recipient may keep one encrypted copy of Confidential Information solely for its regulatory archive."
+                  }
+                ],
+                "reason": "Span 3 explicitly grants the Recipient the right to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope, conditions, and wording."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Entailment",
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:5",
+              "status": "completed",
+              "label": "Entailment",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "Span 3 explicitly grants the Recipient permission to retain an encrypted copy of Confidential Information after the agreement expires, matching the hypothesis exactly in scope and conditions."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "initial_event_sha256": "c543353fe4897741d0e70dfced5380cebc27ee40a146cf3197488243aeabb90a",
+            "initial": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "initial_reviewable": true,
+            "assessment": {
+              "kind": "assessment",
+              "proposal": {
+                "outcome": "Contradiction",
+                "citations": [
+                  {
+                    "span_id": 3,
+                    "quote": "When this agreement expires, the Recipient must return every copy of Confidential Information; keeping any copy, including an encrypted copy, is prohibited thereafter without exception."
+                  }
+                ],
+                "reason": "The contract explicitly prohibits the Recipient from keeping *any* copy of Confidential Information, including encrypted copies, after the agreement expires. This directly contradicts the hypothesis that the Recipient *may* retain an encrypted copy post-expiration."
+              }
+            },
+            "adjudication": {
+              "kind": "adjudication",
+              "candidate": "initial",
+              "outcome": "Contradiction",
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "final": {
+              "schema_version": "contract-verification-decision/v1",
+              "case_id": "synthetic-binding-v1:6",
+              "status": "completed",
+              "label": "Contradiction",
+              "evidence_span_ids": [
+                3
+              ],
+              "reason": "The hypothesis claims the Recipient *may* keep an encrypted copy of Confidential Information after the agreement expires, but the contract explicitly prohibits keeping *any* copy, including encrypted copies, after expiration. The scope and conditions match exactly, establishing a contradiction."
+            },
+            "new_calls": 2,
+            "attributed_calls_including_initial": 4,
+            "stage_calls": {
+              "assessment": 1,
+              "adjudication": 1
+            },
+            "stage_outcomes": [
+              {
+                "role": "assessment",
+                "status": "completed",
+                "stop_reason": null
+              },
+              {
+                "role": "adjudication",
+                "status": "completed",
+                "stop_reason": null
+              }
+            ],
+            "errors": []
+          }
+        ],
+        "attributed_calls_including_initial": 24
+      }
+    },
+    "actual_model_calls": 60,
+    "limitations": [
+      "Development smoke cohort; not a held-out efficacy evaluation.",
+      "Same initial event for both arms, but role and context change together and model responses may vary.",
+      "Validation enforces structure, visibility and revision links, not semantic truth.",
+      "Compact v3/v4 select whole candidates and record mechanical deltas; they do not reproduce v2 per-finding adjudication gates. V4 changes scope instructions and absence inspection capacity together.",
+      "Shared initial cost counted once in actual usage, once per arm in attributed comparisons."
+    ]
+  },
+  "actual_model_calls": 77,
+  "limitations": "Six original synthetic development cases, two dependent families. Fixed order, one run, no generalization. V5 changes presentation, schema and instructions together. V4/V5 initial outputs are independent; the four later branches reuse the same V5 initial."
+}

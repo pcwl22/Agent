@@ -1,0 +1,337 @@
+{
+  "schema_version": "controller-pilot-report/v1",
+  "status": "stopped",
+  "reason": "SERVICE_ERROR_CIRCUIT_OPEN",
+  "plan_sha256": "12a37c8f35705438a60016091d9593e258bd7ddb69e8de6863d1dbf7af1f2b88",
+  "audit_sha256": "06379e74f8caaef3a40733fe6add4b0a9b150fc678064c2fd23bf092373f2560",
+  "reporter_sha256": "31da2a76c549f6413451ff33ee16967208ba8b939fb8691355bde474515d1c8d",
+  "cases": 6,
+  "case_ids": [
+    "contractnli:13:nda-1",
+    "contractnli:13:nda-10",
+    "contractnli:13:nda-11",
+    "contractnli:13:nda-12",
+    "contractnli:13:nda-13",
+    "contractnli:13:nda-15"
+  ],
+  "order": [
+    "initial",
+    "strict_self",
+    "reliable_self",
+    "reliable_reviewer",
+    "strict_reviewer"
+  ],
+  "provider": {
+    "endpoint": "https://x666.me/v1/chat/completions",
+    "requested_model": "qwen3.8-27b-262k",
+    "site": 1
+  },
+  "paired_comparison_complete": false,
+  "results": {
+    "initial": {
+      "persisted_cases": 6,
+      "unrun_case_ids": [],
+      "usage": {
+        "reservations": 33,
+        "not_sent": 0,
+        "unknown_inflight": 0,
+        "recorded_requests": 33,
+        "known_usage_requests": 31,
+        "unknown_usage_requests": 2,
+        "known_prompt_tokens": 326855,
+        "known_completion_tokens": 7755,
+        "unknown_inflight_usage": null
+      },
+      "metrics": {
+        "cases": 6,
+        "documents": 1,
+        "completed": 4,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.5555555555555555,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 4,
+          "failed": 2
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6666666666666666,
+            "support": 4
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "NotMentioned": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 2,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 2
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 2,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 4,
+          "unit": "official_span_id",
+          "tp": 6,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "exact_match": 0.0
+        }
+      }
+    },
+    "strict_self": {
+      "persisted_cases": 6,
+      "unrun_case_ids": [],
+      "usage": {
+        "reservations": 10,
+        "not_sent": 0,
+        "unknown_inflight": 0,
+        "recorded_requests": 10,
+        "known_usage_requests": 8,
+        "unknown_usage_requests": 2,
+        "known_prompt_tokens": 144177,
+        "known_completion_tokens": 3042,
+        "unknown_inflight_usage": null
+      },
+      "metrics": {
+        "cases": 6,
+        "documents": 1,
+        "completed": 2,
+        "coverage": 0.3333333333333333,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 4
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 4,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "NotMentioned": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 4
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 2,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 4,
+          "unit": "official_span_id",
+          "tp": 0,
+          "fp": 0,
+          "fn": 12,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "exact_match": 0.0
+        }
+      }
+    },
+    "reliable_self": {
+      "persisted_cases": 2,
+      "unrun_case_ids": [
+        "contractnli:13:nda-11",
+        "contractnli:13:nda-12",
+        "contractnli:13:nda-13",
+        "contractnli:13:nda-15"
+      ],
+      "usage": {
+        "reservations": 3,
+        "not_sent": 0,
+        "unknown_inflight": 0,
+        "recorded_requests": 3,
+        "known_usage_requests": 2,
+        "unknown_usage_requests": 1,
+        "known_prompt_tokens": 42879,
+        "known_completion_tokens": 282,
+        "unknown_inflight_usage": null
+      },
+      "metrics": null,
+      "delivery_metrics": null
+    },
+    "reliable_reviewer": {
+      "persisted_cases": 0,
+      "unrun_case_ids": [
+        "contractnli:13:nda-1",
+        "contractnli:13:nda-10",
+        "contractnli:13:nda-11",
+        "contractnli:13:nda-12",
+        "contractnli:13:nda-13",
+        "contractnli:13:nda-15"
+      ],
+      "usage": {
+        "reservations": 0,
+        "not_sent": 0,
+        "unknown_inflight": 0,
+        "recorded_requests": 0,
+        "known_usage_requests": 0,
+        "unknown_usage_requests": 0,
+        "known_prompt_tokens": null,
+        "known_completion_tokens": null,
+        "unknown_inflight_usage": null
+      },
+      "metrics": null,
+      "delivery_metrics": null
+    },
+    "strict_reviewer": {
+      "persisted_cases": 0,
+      "unrun_case_ids": [
+        "contractnli:13:nda-1",
+        "contractnli:13:nda-10",
+        "contractnli:13:nda-11",
+        "contractnli:13:nda-12",
+        "contractnli:13:nda-13",
+        "contractnli:13:nda-15"
+      ],
+      "usage": {
+        "reservations": 0,
+        "not_sent": 0,
+        "unknown_inflight": 0,
+        "recorded_requests": 0,
+        "known_usage_requests": 0,
+        "unknown_usage_requests": 0,
+        "known_prompt_tokens": null,
+        "known_completion_tokens": null,
+        "unknown_inflight_usage": null
+      },
+      "metrics": null
+    }
+  },
+  "persisted_status_counts": {
+    "initial": {
+      "failed": 2,
+      "completed": 4
+    },
+    "strict_self": {
+      "failed": 4,
+      "completed": 2
+    },
+    "reliable_self": {
+      "failed": 2
+    },
+    "reliable_reviewer": {},
+    "strict_reviewer": {}
+  },
+  "persisted_delivery_status_counts": {
+    "reliable_self": {
+      "failed": 1,
+      "provisional": 1
+    },
+    "reliable_reviewer": {}
+  },
+  "policy_comparisons": {},
+  "role_comparisons": {},
+  "paired_revision_metrics": {},
+  "accounting": {
+    "reservations": 46,
+    "not_sent": 0,
+    "unknown_inflight": 0,
+    "recorded_requests": 46,
+    "known_usage_requests": 41,
+    "unknown_usage_requests": 5,
+    "known_prompt_tokens": 513911,
+    "known_completion_tokens": 11079,
+    "unknown_inflight_usage": null
+  },
+  "provider_error_counts": {
+    "TIMEOUT": 5
+  },
+  "trace_error_counts": {
+    "TIMEOUT": 5
+  },
+  "recorded_provider_duration_ms_by_arm": {
+    "initial": 781968.0,
+    "strict_self": 299140.0,
+    "reliable_self": 94030.0,
+    "reliable_reviewer": 0.0,
+    "strict_reviewer": 0.0
+  },
+  "cost_amount": null,
+  "requests_linked_to_terminal_traces": 46,
+  "receipt_only_requests_without_terminal_trace": 0,
+  "limitations": [
+    "One previously observed development document and a predeclared hypothesis subset; one run; fresh assessment replies; fixed branch order partly reverses policy order across roles but does not eliminate service or generation confounding; no held-out or causal efficacy claim; requested model alias not independently authenticated.",
+    "No original gold-file reads or model calls during export. Missing quality metrics stay null. Provider duration excludes pacing, tools and unknown inflight; not end-to-end latency. No trusted price schedule, so cost amount is null."
+  ]
+}
