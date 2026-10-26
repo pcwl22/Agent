@@ -1,0 +1,15 @@
+{
+  "date": "2026-10-12",
+  "source": "User-provided limits in this conversation; no independent website verification",
+  "providers": {
+    "x666.me": {"max_requests": 65, "window_seconds": 300},
+    "elysiver.h-e.top": {"max_requests": 300, "window_seconds": 600}
+  },
+  "current_experiment_policy": {
+    "concurrency": 1,
+    "min_inference_request_interval_seconds": 10,
+    "increase_concurrency": false,
+    "total_inference_call_ceiling_across_initial_and_followup_batches": 30,
+    "notes": "Existing frozen pacing retained. Catalog GETs counted separately and conservatively included when comparing owned experiment requests to the supplied quota. Unknown other-client traffic and token quotas are not inferred. No inference resumes or Qwen retries."
+  }
+}
