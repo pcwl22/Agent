@@ -568,4 +568,5 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 - 首次 PR CI 的 `supply-chain` / `public-quality` 失败：`pip-audit` 报告 8 个包、61 条公告、60 条未修复。均为锁定依赖的既有公告，不是本次代码改动引入。
 - 受控升级 9 个包（仅这些，其余 122 个保持原版本）：aiohttp 3.14.5、certifi 2026.10.23、langgraph 1.2.18、langgraph-checkpoint 4.3.1、langgraph-checkpoint-postgres 3.1.3、langgraph-sdk 0.4.10、Pillow 13.0.0、pypdf 6.21.2、setuptools 84.2.1；生产与开发锁文件同步重生成。
 - 复跑审计：**1 条公告（nltk）由本地回补补丁验证豁免，0 条未修复**；核心套件 780 passed。
+- 前端 `npm audit` 同样失败（vue / source-map-js / vite 共 6 条）：`npm audit fix` 后 vue 3.5.44、vite 6.4.5、source-map-js 1.2.2，0 漏洞；build/vitest/26 条 e2e/12 张视觉全部通过。
 - 另修 2 个 CI 时间抖动用例（`test_controller_comparison`、`test_durable_repeated`）：把测试用的 stage 预算放宽到 3600s，断言仍是账目一致性而非运行速度。

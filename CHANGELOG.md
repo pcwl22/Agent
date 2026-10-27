@@ -11,6 +11,7 @@
 - 前端可维护性：`styles.css` 拆为 tokens/base/页面分层（入口仅 13 条 `@import`），`RulesModelPage.vue` 拆为规则库、编辑器、版本历史、真实样本 4 个组件和 5 个 composable；新增 Playwright 截图基线（12 张）与规则工作区行为用例，拆分前后截图零差异。
 - 修复规则候选页在 390px 视口下的横向溢出，并把 Playwright 视觉回归基线接入 Windows CI job。
 - 升级 9 个含安全公告的依赖（aiohttp、certifi、langgraph 系列、Pillow、pypdf、setuptools），pip-audit 未修复项归零；NLTK 由本地回补补丁豁免。
+- 前端依赖审计清零：`npm audit fix` 将 vue 升至 3.5.44、vite 6.4.5、source-map-js 1.2.2，`npm audit` 0 漏洞。
 
 ## v0.1.2 - 2026-08-03
 
