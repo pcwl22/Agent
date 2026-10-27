@@ -45,7 +45,8 @@ jobs:
       - run: python scripts/apply_nltk_patch.py
       - run: python -m unittest security.nltk_backport.regression -q
       - run: ruff check app eval scripts tests security --select E4,E7,E9,F --ignore E402
-      - run: python -m pytest -q --allow-missing-postgres
+      - run: python -m mypy
+      - run: python -m pytest -q --allow-missing-postgres --cov=app --cov-report=term
       - run: python scripts/build_enterprise_eval_suite.py --check
       - run: python -m eval.run_eval --fail-on-gate
       - run: python -m compileall -q app eval
