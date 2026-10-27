@@ -563,3 +563,9 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 - `ruff`：全绿。
 - 核心 pytest：780 passed / 84 skipped。
 - 前端：本轮未改动（上一轮 102 / 26 / 12 仍有效）。
+
+**补充：依赖安全审计（CI 门禁）**
+- 首次 PR CI 的 `supply-chain` / `public-quality` 失败：`pip-audit` 报告 8 个包、61 条公告、60 条未修复。均为锁定依赖的既有公告，不是本次代码改动引入。
+- 受控升级 9 个包（仅这些，其余 122 个保持原版本）：aiohttp 3.14.5、certifi 2026.10.23、langgraph 1.2.18、langgraph-checkpoint 4.3.1、langgraph-checkpoint-postgres 3.1.3、langgraph-sdk 0.4.10、Pillow 13.0.0、pypdf 6.21.2、setuptools 84.2.1；生产与开发锁文件同步重生成。
+- 复跑审计：**1 条公告（nltk）由本地回补补丁验证豁免，0 条未修复**；核心套件 780 passed。
+- 另修 2 个 CI 时间抖动用例（`test_controller_comparison`、`test_durable_repeated`）：把测试用的 stage 预算放宽到 3600s，断言仍是账目一致性而非运行速度。
