@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from verification.adjudication import AdjudicationConfig
+from _budget import wide_settings
 from verification.baseline import RunConfig
 from verification.durable_runner import run_durable
 from verification.provider import Completion, ProviderError
@@ -66,7 +66,7 @@ def run(paths, provider, resume=False):
         provider=provider,
         public_provider={},
         config=RunConfig(concurrency=1, max_rate_limit_events=1),
-        settings=AdjudicationConfig(),
+        settings=wide_settings(),
         document_ids=("1",),
         resume=resume,
     )

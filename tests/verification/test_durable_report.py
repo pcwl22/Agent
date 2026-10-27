@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from test_durable_analysis import Provider
 
-from verification.adjudication import AdjudicationConfig
+from _budget import wide_settings
 from verification.baseline import RunConfig
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.run_durable_repeated import audit_batch, run_repeated
@@ -24,7 +24,7 @@ def collect(paths, provider):
         provider=provider,
         public_provider={},
         config=RunConfig(concurrency=1, max_rate_limit_events=1),
-        settings=AdjudicationConfig(),
+        settings=wide_settings(),
         document_ids=("1",),
         repeats=2,
     )

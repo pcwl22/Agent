@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from verification.adjudication import AdjudicationConfig
+from _budget import wide_settings
 from verification.baseline import RunConfig
 from verification.durable_runner import run_durable
 from verification.provider import Completion, ProviderError
@@ -67,7 +67,7 @@ def run(prepared, provider, **kwargs):
         provider=provider,
         public_provider={},
         config=kwargs.pop("config", config()),
-        settings=AdjudicationConfig(),
+        settings=wide_settings(),
         document_ids=("1",),
         **kwargs,
     )
@@ -279,6 +279,7 @@ def test_actual_process_exit_with_no_finally(prepared, point):
 import json, os, sys
 from pathlib import Path
 from verification.adjudication import AdjudicationConfig
+from verification.agent import AgentConfig
 from verification.baseline import RunConfig
 from verification.durable_runner import run_durable
 from verification.provider import Completion
@@ -289,7 +290,7 @@ class P:
         return Completion(json.dumps({'kind':'review','reason':'Unresolved.'}),'fake','id','stop',{'prompt_tokens':10,'completion_tokens':5})
 if sys.argv[3]=='receipt':
     RequestJournal.save_event=lambda *a,**k:os._exit(23)
-run_durable(Path(sys.argv[1]),Path(sys.argv[2]),provider=P(),public_provider={},config=RunConfig(concurrency=1,max_rate_limit_events=1,min_request_interval=0),settings=AdjudicationConfig(),document_ids=('1',))
+run_durable(Path(sys.argv[1]),Path(sys.argv[2]),provider=P(),public_provider={},config=RunConfig(concurrency=1,max_rate_limit_events=1,min_request_interval=0),settings=AdjudicationConfig(initial=AgentConfig(max_seconds=3600),assessment=AgentConfig(max_steps=4,max_model_calls=6,max_seconds=3600),adjudication=AgentConfig(max_steps=1,max_model_calls=2,max_reserved_tokens=200000,max_seconds=3600)),document_ids=('1',))
 """
     child = subprocess.run(
         [sys.executable, "-c", program, str(prepared[0]), str(prepared[1]), point],

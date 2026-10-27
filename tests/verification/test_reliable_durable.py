@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from test_durable_analysis import Provider
 
-from verification.adjudication import AdjudicationConfig
+from _budget import wide_settings
 from verification.baseline import RunConfig
 from verification.durable_runner import run_durable
 from verification.provider import ProviderError
@@ -26,7 +26,7 @@ def run(paths, provider, *, resume=False, controller="reliable"):
         provider=provider,
         public_provider={"test_provider": "synthetic; no network"},
         config=RunConfig(concurrency=1, max_attempts=1, max_rate_limit_events=1),
-        settings=AdjudicationConfig(),
+        settings=wide_settings(),
         document_ids=("1",),
         resume=resume,
         controller=controller,
