@@ -4,8 +4,8 @@
 
 | Command | Scope |
 | --- | --- |
-| `npm run test:e2e` | Portable suite: navigation, contracts and rules workspace. This is what CI runs. |
-| `npm run test:visual` | Screenshot regression against the committed baselines. Skipped by the default suite. |
+| `npm run test:e2e` | Portable suite: navigation, contracts and rules workspace. This is what the Linux CI job runs. |
+| `npm run test:visual` | Screenshot regression against the committed baselines. Runs in the `visual-regression` CI job on `windows-latest`. |
 
 ## Visual regression baselines
 
@@ -17,9 +17,9 @@ dataset. The images live in `e2e/__screenshots__/visual-regression.spec.ts/`
 and are named per platform (`-win32` today).
 
 Baselines are intentionally platform-specific: font rasterization differs
-between Windows, macOS and Linux. CI therefore ignores the visual spec unless
-it is named explicitly, and the baselines are generated on the development
-platform.
+between Windows, macOS and Linux. The default `npm run test:e2e` suite ignores
+the visual spec; a dedicated `visual-regression` job runs it on a
+`windows-latest` runner, matching the `-win32` baselines.
 
 After an intentional UI change:
 

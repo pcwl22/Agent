@@ -446,4 +446,8 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 - 再拆页面：`RulesModelPage.vue` 从 57 KB 降到 17.1 KB，新增 `RuleLibrarySection`、`RuleEditorPanel`、`RuleVersionHistory`、`RealSamplesSection` 4 个组件，以及 `useRuleCatalog`、`useRuleLibrary`、`useRealSamples`、`useRuleCandidates`、`useEvaluation` 5 个 composable；另补 `rules-workspace.spec.ts` 6 条行为用例（版本保存、启停、删除、样本登记/验证、只读身份）。
 - 验证：`vue-tsc` 0 错误、`vite build` 通过、Vitest 102 passed、Playwright 26 passed、视觉对比 12 passed，拆分后截图与基线完全一致。
 
+**缺口修复（2026-10-27 第二轮）**
+- 候选页 390px 横向溢出（文档宽 406px）已修：根因是 grid 子项默认 `min-width: auto`，为 `.content-panel`、`.subsection-panel` 显式设 `min-width: 0`；复测 `docWidth=390` 且面板内部无裁剪，`rules-candidates-mobile` 基线更新为 390×1379，12 张视觉对比全部通过。
+- 视觉回归纳入 CI：新增 `visual-regression` job（`windows-latest`），默认 `npm run test:e2e` 仍只跑跨平台用例。
+
 **P3 — 未做（按计划保持可选）**
