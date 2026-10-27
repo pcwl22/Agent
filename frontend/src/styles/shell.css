@@ -602,3 +602,13 @@
   box-shadow: 0 6px 18px rgba(31, 35, 41, 0.04);
   padding: 24px;
 }
+
+/*
+ * Grid items default to min-width:auto, so a wide child can push the implicit
+ * track (and the whole page) past the viewport. On the 390px candidates page
+ * that produced a 406px document. Let both panel levels shrink instead.
+ */
+.content-panel,
+.subsection-panel {
+  min-width: 0;
+}
