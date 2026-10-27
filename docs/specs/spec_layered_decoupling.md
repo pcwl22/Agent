@@ -80,14 +80,14 @@ store.views.jobs.claim_jobs(...)         # 只暴露 jobs 聚合的 25 个方法
 store.views.reports.save_job(...)        # AttributeError（不属于该聚合）
 ```
 
-- `app/ports/views.py` 定义 `AGGREGATE_METHODS`（10 个聚合 → 112 个公开方法）与 `AggregateView`；视图委托给同一个适配器实例，租户绑定、连接池、事务语义不变。
+- `app/ports/views.py` 定义 `AGGREGATE_METHODS`（10 个聚合 → 110 个公开方法）与 `AggregateView`；视图委托给同一个适配器实例，租户绑定、连接池、事务语义不变。
 - 三个适配器（`PostgresStore`、`JsonReportStore`、`InMemoryStore`）在初始化时挂载 `views` 命名空间（避免与适配器自身的 `reports`/`jobs` 数据字段冲突），因此服务无需关心后端类型。
 - 116 处 `store.<method>(...)` 调用点机械迁移到 `store.views.<aggregate>.<method>(...)`；`getattr(store, "...")` 的能力探测同步改为探测聚合视图。
 - 越界访问会立即 `AttributeError`，并由静态测试在 CI 前拦下，而不是"能跑但耦合"。
 
 ### 门面已关闭（同日第三轮）
 
-适配器上的聚合方法全部改为私有（`_save_report` 等 112 个），`PostgresStore` 的公开面只剩 `for_tenant`、`close` 和初始化时挂载的 `views`：
+适配器上的聚合方法全部改为私有（`_save_report` 等 110 个），`PostgresStore` 的公开面只剩 `for_tenant`、`close` 和初始化时挂载的 `views`：
 
 ```python
 store.for_tenant("t1")                    # 允许
@@ -95,7 +95,7 @@ store.views.reports.save_report(report)   # 允许
 store.save_report(report)                 # AttributeError：门面已关闭
 ```
 
-- 112 个方法在 `app/repositories/postgres/*` 与 `app/storage.py` 中统一加 `_` 前缀，包内 `self.<method>` 引用同步更新。
+- 110 个方法在 `app/repositories/postgres/*` 与 `app/storage.py` 中统一加 `_` 前缀，包内 `self.<method>` 引用同步更新。
 - `AggregateView` 优先解析私有实现；测试替身若在自身类里覆盖了公开方法则优先使用覆盖版本（`owner_cls.__dict__`），否则回退到公开名，保证既有假 store 不被破坏。
 - `StoreViews` 在构造时缓存每个聚合的视图对象，`store.views.reports` 是稳定标识，测试可以替换其方法。
 - 430 处测试/脚本调用点与 3 处生产代码（`agents/base.py`、`iterations._require_autonomous_store`、`review_jobs` 的死信删除）改为走视图。

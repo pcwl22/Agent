@@ -326,7 +326,7 @@ Phase 0 已完成（见第 8 节）。下一步进入 Phase 1 的 1.1：**持久
 | #4 同步审查无背压 | ✅ 完成 | 新增 `REVIEW_MAX_CONCURRENCY`（默认 4，0=不限）+ 非阻塞信号量；超限 `429` + `Retry-After`；新增 `review_inflight`、`review_admission_rejections_total` 指标 | 4 个新测试（含真实 HTTP 429） |
 | #2 双存储行为不等价 | 🟡 分页已对齐 | 本地 `JsonReportStore` / `InMemoryStore` 补上 `list_report_summaries`，与 PostgreSQL 同一套 keyset 语义与投影字段；审计链校验仍为 PostgreSQL 专属，协议已拆成 `VerifiableAuditStore` 并在文档中标注，不再假装等价 | 分页测试 ×2 + 端口契约测试 |
 | #6 PG 测试默认跳过 | ✅ 完成 | 新增 `scripts/run_postgres_tests.ps1`：一次性容器 → 迁移 → 跑测试 → 清理；并把 pytest 临时目录固定到工作区，规避本机 `%TEMP%` 的 ACL 损坏 | PG 子集 129 passed；全量 **1,754 passed / 5 skipped** |
-| #1 门面仍是 131 方法 | ✅ 完成 | 新增 `app/ports/views.py`：10 个聚合 → 112 个方法的注册表 + `AggregateView`；三个适配器挂载 `views` 命名空间；116 处调用点迁移；随后把 112 个聚合方法改为私有，适配器公开面只剩 `for_tenant`/`close`/`views`，430 处测试调用同步迁移 | `test_store_views` 17 项 + 全量套件（1,773+） |
+| #1 门面仍是 131 方法 | ✅ 完成 | 新增 `app/ports/views.py`：10 个聚合 → 110 个方法的注册表 + `AggregateView`；三个适配器挂载 `views` 命名空间；116 处调用点迁移；随后把 110 个聚合方法改为私有，适配器公开面只剩 `for_tenant`/`close`/`views`，430 处测试调用同步迁移 | `test_store_views` 17 项 + 全量套件（1,773+） |
 | #5 worker 轮询/租约模型 | ⏸ 未做 | 需要 schema 与 claim 查询变更，当前规模不紧迫 | 见下方案 |
 
 ### #1 聚合视图：实施结果
@@ -399,7 +399,7 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 **P1 质量基线（1–2 天）**
 
 4. 把 `pytest-cov` 与 `mypy` 加入开发依赖并重生成哈希锁（这是唯一需要工具链变更的一步），CI 增加"覆盖率报告（先只报告不设卡）+ mypy 检查 `app/ports`、`app/repositories/postgres`"。
-5. 给 10 个聚合视图写显式 Protocol（112 个签名），把服务签名从 `Any` 逐步替换，mypy 按目录逐块开启。
+5. 给 10 个聚合视图写显式 Protocol（110 个签名），把服务签名从 `Any` 逐步替换，mypy 按目录逐块开启。
 
 **P2 前端与文档（2–3 天）**
 
@@ -434,7 +434,7 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 - 新增 `mypy.ini`：检查 `app/ports` 与 `app/repositories/postgres`，对 mixin 组合产生的 `attr-defined` 缺口显式关闭并注明原因。
 - CI `backend-unit-and-evaluation` 增加 `python -m mypy` 与覆盖率报告（先报告不设卡）。
 - 覆盖率基线 **74%**（核心套件；未含 PostgreSQL 集成测试）。
-- 未做：为 10 个聚合视图生成显式 Protocol（112 签名）并收窄服务签名——需要先有 mypy 全仓通过的基础，列为下一步。
+- 未做：为 10 个聚合视图生成显式 Protocol（110 签名）并收窄服务签名——需要先有 mypy 全仓通过的基础，列为下一步。
 
 **P2 文档 — 完成**
 - 34 篇 `spec_*.md` 移入 `docs/specs/`，顶层从 43 降到 9；全部相对链接重算并校验 0 失效。
@@ -500,7 +500,7 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 
 **P1 类型契约（1–2 天）**
 
-4. 为 10 个聚合视图生成显式 Protocol（112 个签名），`StoreViews` 用属性类型标注。
+4. 为 10 个聚合视图生成显式 Protocol（110 个签名），`StoreViews` 用属性类型标注。
 5. 服务签名从 `store: Any` 逐步替换为带 `views` 的协议类型；mypy 覆盖扩大到 `app/services/store_access.py` 与至少一个完整服务模块。
 6. 覆盖率从"报告制"升级为门槛（先 70%，按目录分档），避免回退。
 
@@ -524,3 +524,42 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 | 覆盖率 | 74%（报告制） | ≥70% 门槛 |
 | dependabot 未处理分支 | 13 | ≤3 |
 | 基线签核 | 无记录 | 1 份签核记录 |
+
+### 13.6 执行记录（2026-10-27 下午）
+
+**P0 交付 — 进行中**
+- 已创建 draft PR：[#36](https://github.com/pcwl22/Agent/pull/36)（目标 `main`），分支已推送，CI 会跑 7 个 job（含 windows 视觉）。
+- 发布口径仍需人工决定：`0.2.0-beta` 或等私有 holdout；`VERSION` 与 CHANGELOG 未改动。
+
+**P1 类型契约 — 完成**
+- 新增 `app/ports/view_protocols.py`：10 个 Protocol、110 个方法签名，由 `app/repositories/postgres/*.py` 生成，并由 `tests/test_store_views.py` 的注册表测试兜底。
+- `StoreViews` 的 10 个属性改为 Protocol 类型；新增 `StoreWithViews` 协议。
+- `app/services/store_access.py` 去掉 4 处遗留别名回退（`store.save/get/list/delete`），参数改为 `StoreWithViews`，mypy 现在会检查 `store.views.<aggregate>.<method>` 是否存在。
+- `app/services/job_runtime.py` 完整收窄为 `StoreWithViews`。
+- `mypy.ini`：`attr-defined` 只在 `app.repositories.postgres.*` 关闭（组合式 mixin 需要），ports 与服务层保持完整检查；检查范围扩到 20 个文件，0 错误。
+- 顺带修正 `for_tenant` 的返回类型（`Self`），并删除随之失效的 `TYPE_CHECKING` 导入。
+- 覆盖率从"报告制"升级为门槛：CI 增加 `--cov-fail-under=70`（当前 74%）。
+
+**P2 依赖与基线 — 部分完成**
+- dependabot 13 个分支已分类，建议按以下顺序处理：
+
+| 类别 | 分支 | 建议 |
+| --- | --- | --- |
+| 前端补丁 | `playwright/test-1.62.1` | 先合；合后重跑 12 张视觉基线 |
+| Python 补丁 | `certifi-2026.7.22`、`filelock-3.32.2`、`httpx2-2.9.1` | 逐个合入并跑核心套件 |
+| 容器 digest | `docker/frontend/nginx`、`node`、`python` | 合入后重建镜像并跑 compose 配置检查 |
+| 需要成对升级 | `pydantic-core-2.47.0` | 必须与 pydantic 同步升级，不能单独合 |
+| 工具链大版本 | `cyclonedx-python-lib-11.11.0` | 影响供应链脚本，单独验证 |
+| 前端大版本 | `typescript-7.0.2`、`vite-8.2.0`、`vitejs/plugin-vue-6.0.8`、`vue-router-5.2.0` | 单独立项，需回归构建与 26 条 e2e |
+
+- 视觉基线：`rules-candidates-mobile` 因溢出修复已更新，仍需人工签核（我无法读图）；流程已写在 `frontend/e2e/README.md`。
+- `docs/specs/` 的状态列暂缓：34 篇 spec 的"已实现/已取代"需要逐篇判断，机械标注会制造错误信息，留待人工评审。
+
+**本轮发现并修复的问题**
+- 后端测试 `test_frontend_runtime_upload_limit_and_rule_page_errors_are_wired` 仍在旧组件里找三个 load-more 绑定；前端拆分后绑定改为 `@load-more-versions`，已改为检查页面绑定 + composable 实现。这是拆分时未跑后端套件留下的缺口。
+
+**验证**
+- `mypy`：20 个文件，0 错误。
+- `ruff`：全绿。
+- 核心 pytest：780 passed / 84 skipped。
+- 前端：本轮未改动（上一轮 102 / 26 / 12 仍有效）。
