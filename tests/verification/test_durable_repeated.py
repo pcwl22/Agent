@@ -4,11 +4,25 @@ import pytest
 from test_durable_analysis import Provider
 
 from verification.adjudication import AdjudicationConfig
+from verification.agent import AgentConfig
 from verification.baseline import RunConfig
 from verification.request_journal import RequestJournal
 from eval.contract_nli.prepare import write_split
 from eval.contract_nli.run_durable_repeated import audit_batch, run_repeated
 
+
+
+def _wide_budget_settings() -> AdjudicationConfig:
+    """CI machines can spend longer than the default stage budget between the
+    original run and its resume; the assertion under test is accounting, not
+    wall-clock speed, so give every stage a wide deadline."""
+    return AdjudicationConfig(
+        initial=AgentConfig(max_seconds=3600),
+        assessment=AgentConfig(max_steps=4, max_model_calls=6, max_seconds=3600),
+        adjudication=AgentConfig(
+            max_steps=1, max_model_calls=2, max_reserved_tokens=200000, max_seconds=3600
+        ),
+    )
 
 @pytest.fixture
 def paths(dataset, tmp_path):
@@ -23,7 +37,7 @@ def run(paths, provider, **kwargs):
         provider=provider,
         public_provider={},
         config=RunConfig(concurrency=1, max_rate_limit_events=1),
-        settings=AdjudicationConfig(),
+        settings=_wide_budget_settings(),
         document_ids=("1",),
         repeats=2,
         **kwargs,
