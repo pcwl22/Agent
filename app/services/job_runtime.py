@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import random
 import threading
-from typing import Any
 
 from app.logger import get_logger
+from app.ports.views import StoreWithViews
 
 logger = get_logger(__name__)
 
@@ -29,8 +29,8 @@ def calculate_retry_delay(
 class JobLeaseHeartbeat:
     """Keep a claimed job lease alive until review processing finishes."""
 
-    def __init__(self, store: Any, job_id: str, worker_id: str, lease_seconds: int) -> None:
-        self.store = store
+    def __init__(self, store: StoreWithViews, job_id: str, worker_id: str, lease_seconds: int) -> None:
+        self.store: StoreWithViews = store
         self.job_id = job_id
         self.worker_id = worker_id
         self.lease_seconds = max(1, lease_seconds)

@@ -13,7 +13,7 @@ This module must not import FastAPI, APIRouter, Depends or UploadFile.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from app import api_state
 from app.auth import ActorContext
@@ -21,6 +21,7 @@ from app.dependencies import get_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewReport
 from app.ports.errors import AuditWriteError
+from app.ports.views import StoreWithViews
 from app.request_context import get_request_context
 from app.services import dlp
 
@@ -32,12 +33,12 @@ def audit(
     resource_type: str,
     resource_id: str,
     detail: dict | None = None,
-    store: Any | None = None,
+    store: StoreWithViews | None = None,
     actor: ActorContext | None = None,
     critical: bool = False,
 ) -> None:
     """Append an audit event, optionally failing closed for critical events."""
-    store = store or get_store()
+    store = cast(StoreWithViews, store or get_store())
     record = audit_record(
         action,
         resource_type,
@@ -108,40 +109,29 @@ def audit_record(
 
 def save_report(
     report: ReviewReport,
-    store: Any | None = None,
+    store: StoreWithViews | None = None,
     expected_revision: int | None = None,
 ) -> bool:
-    store = store or get_store()
+    store = cast(StoreWithViews, store or get_store())
     if expected_revision is not None and hasattr(store.views.reports, "save_report_if_revision"):
         return bool(store.views.reports.save_report_if_revision(report, expected_revision))
-    if hasattr(store.views.reports, "save_report"):
-        store.views.reports.save_report(report)
-    else:
-        store.save(report)
+    store.views.reports.save_report(report)
     return True
 
 
-def load_report(report_id: str, store: Any | None = None) -> ReviewReport | None:
-    store = store or get_store()
-    if hasattr(store.views.reports, "get_report"):
-        return store.views.reports.get_report(report_id)
-    return store.get(report_id)
+def load_report(report_id: str, store: StoreWithViews | None = None) -> ReviewReport | None:
+    store = cast(StoreWithViews, store or get_store())
+    return store.views.reports.get_report(report_id)
 
 
-def list_stored_reports(store: Any | None = None) -> list[ReviewReport]:
-    store = store or get_store()
-    if hasattr(store.views.reports, "list_reports"):
-        return store.views.reports.list_reports()
-    return store.list()
+def list_stored_reports(store: StoreWithViews | None = None) -> list[ReviewReport]:
+    store = cast(StoreWithViews, store or get_store())
+    return store.views.reports.list_reports()
 
 
-def delete_report(report_id: str, store: Any | None = None) -> bool:
-    store = store or get_store()
-    if hasattr(store.views.reports, "delete_report"):
-        return bool(store.views.reports.delete_report(report_id))
-    if hasattr(store, "delete"):
-        return bool(store.delete(report_id))
-    return False
+def delete_report(report_id: str, store: StoreWithViews | None = None) -> bool:
+    store = cast(StoreWithViews, store or get_store())
+    return bool(store.views.reports.delete_report(report_id))
 
 
 def purge_cached_jobs_for_report(report_id: str) -> None:
@@ -151,28 +141,28 @@ def purge_cached_jobs_for_report(report_id: str) -> None:
             api_state.JOBS.pop(job_id, None)
 
 
-def delete_jobs_for_report(report_id: str, store: Any | None = None) -> None:
+def delete_jobs_for_report(report_id: str, store: StoreWithViews | None = None) -> None:
     purge_cached_jobs_for_report(report_id)
-    store = store or get_store()
+    store = cast(StoreWithViews, store or get_store())
     if hasattr(store.views.reports, "delete_jobs_for_report"):
         store.views.reports.delete_jobs_for_report(report_id)
 
 
-def save_job(job: ReviewJob, store: Any | None = None) -> None:
-    store = store or get_store()
+def save_job(job: ReviewJob, store: StoreWithViews | None = None) -> None:
+    store = cast(StoreWithViews, store or get_store())
     if hasattr(store.views.jobs, "save_job"):
         store.views.jobs.save_job(job)
 
 
-def load_job(job_id: str, store: Any | None = None) -> ReviewJob | None:
-    store = store or get_store()
+def load_job(job_id: str, store: StoreWithViews | None = None) -> ReviewJob | None:
+    store = cast(StoreWithViews, store or get_store())
     if hasattr(store.views.jobs, "get_job"):
         return store.views.jobs.get_job(job_id)
     return None
 
 
-def list_jobs(status: str | None = None, store: Any | None = None) -> list[ReviewJob]:
-    store = store or get_store()
+def list_jobs(status: str | None = None, store: StoreWithViews | None = None) -> list[ReviewJob]:
+    store = cast(StoreWithViews, store or get_store())
     if hasattr(store.views.jobs, "list_jobs"):
         return store.views.jobs.list_jobs(status=status)
     return []

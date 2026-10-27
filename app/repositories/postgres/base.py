@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import Any, Self
 
 from psycopg_pool import PoolTimeout
 
@@ -20,9 +20,6 @@ from app.metrics import (
 from app.repositories.postgres_evaluation import PostgresEvaluationRepository
 from app.repositories.postgres_payload_cleanup import PostgresPayloadCleanupRepository
 from app.services.exceptions import TenantNotProvisionedError
-
-if TYPE_CHECKING:  # pragma: no cover
-    from app.postgres_store import PostgresStore
 
 logger = get_logger(__name__)
 
@@ -94,7 +91,7 @@ class PostgresStoreBase:
             open=True,
         )
 
-    def for_tenant(self, tenant_id: str) -> PostgresStore:
+    def for_tenant(self, tenant_id: str) -> Self:
         """Return a tenant-bound view over this store's shared connection pool."""
         if self._pool is None:
             raise RuntimeError("PostgresStore is closed")

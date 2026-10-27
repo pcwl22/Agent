@@ -15,7 +15,20 @@ which aggregate"; ``tests/test_store_views.py`` checks it against the modules in
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol, cast
+
+from app.ports.view_protocols import (
+    AuditStoreView,
+    AuthStoreView,
+    CanaryStoreView,
+    ContractStoreView,
+    EvaluationStoreView,
+    IterationStoreView,
+    JobStoreView,
+    RealSampleStoreView,
+    ReportStoreView,
+    RuleStoreView,
+)
 
 #: aggregate name -> public method names it owns.
 AGGREGATE_METHODS: dict[str, frozenset[str]] = {
@@ -223,13 +236,30 @@ class StoreViews:
     """Namespace holding one :class:`AggregateView` per aggregate.
 
     Kept under a single attribute (``store.views``) so attaching views can never
-    collide with adapter state such as a ``reports`` dictionary.
+    collide with adapter state such as a ``reports`` dictionary. The annotations
+    are the generated Protocols, so callers get static checks on
+    ``store.views.<aggregate>.<method>``.
     """
+
+    contracts: ContractStoreView
+    auth: AuthStoreView
+    reports: ReportStoreView
+    jobs: JobStoreView
+    samples: RealSampleStoreView
+    rules: RuleStoreView
+    evaluation: EvaluationStoreView
+    iterations: IterationStoreView
+    canary: CanaryStoreView
+    audit: AuditStoreView
 
     def __init__(self, owner: Any) -> None:
         object.__setattr__(self, "_owner", owner)
         for aggregate in AGGREGATE_METHODS:
-            object.__setattr__(self, aggregate, AggregateView(owner, aggregate))
+            object.__setattr__(
+                self,
+                aggregate,
+                cast(Any, AggregateView(owner, aggregate)),
+            )
 
     def __getattr__(self, name: str) -> AggregateView:
         if name.startswith("_"):
@@ -260,3 +290,8 @@ def view_for(store: Any, method: str) -> "AggregateView | None":
         if method in methods:
             return getattr(views, aggregate)
     return None
+
+class StoreWithViews(Protocol):
+    """Anything exposing the aggregate views (adapters and test doubles)."""
+
+    views: StoreViews
