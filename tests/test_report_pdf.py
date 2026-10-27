@@ -1,7 +1,7 @@
 """
 PDF 报告导出测试 (TDD)。
 
-对应 docs/spec_pdf_export.md 的验收标准 A1-A8。
+对应 docs/specs/spec_pdf_export.md 的验收标准 A1-A8。
 
 验证策略:不做字节级比对(含时间戳,不确定),而是:
   - 断言 PDF 魔数 %PDF

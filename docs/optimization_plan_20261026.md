@@ -412,11 +412,34 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 
 ### 12.5 验收 KPI
 
-| 指标 | 现状 | 目标 |
-| --- | --- | --- |
-| 未推送提交 | 36 | 0（有 upstream） |
-| 发布版本 | 0.2.0 未发布 | 明确的 beta 或正式版本 |
-| 覆盖率基线 | 无 | 有报告并记录趋势 |
-| 最大前端文件 | 66 KB | ≤20 KB |
-| docs 顶层 | 43 | ≤25 |
-| 全量测试 | 1,773 passed | 保持零失败 |
+| 指标 | 现状 | 目标 | 执行结果（10-27） |
+| --- | --- | --- | --- |
+| 未推送提交 | 36 | 0（有 upstream） | ✅ 已推送并建立 upstream |
+| 发布版本 | 0.2.0 未发布 | 明确的 beta 或正式版本 | ⏸ 待产品决策（holdout vs beta） |
+| 覆盖率基线 | 无 | 有报告并记录趋势 | ✅ 基线 74%（核心套件 10,586 语句） |
+| 类型门禁 | 无 | mypy 可用 | ✅ `app/ports` + `app/repositories/postgres` 0 错误 |
+| 最大前端文件 | 66 KB | ≤20 KB | ⏸ 未拆（需要视觉验证，单独排期） |
+| docs 顶层 | 43 | ≤25 | ✅ 9（34 篇 spec 移入 `docs/specs/`） |
+| 全量测试 | 1,773 passed | 保持零失败 | ✅ 保持 |
+
+### 12.6 执行记录（2026-10-27）
+
+**P0 交付与备份 — 完成**
+- 分支 `chore/phase0-repo-hygiene-20261026` 已推送到 `origin` 并建立 upstream；`main` 仍停在 2026-09-03，合并策略待定。
+- 发布口径未定：`VERSION`/`CHANGELOG` 保持原样，等 holdout 与 beta 的决策。
+
+**P1 质量基线 — 完成（类型收窄除外）**
+- `requirements-dev.txt` 增加 `pytest-cov`、`mypy`；用 `uv pip compile` 按既有 158 个版本重新生成哈希锁，只新增 6 个包（mypy/coverage/pytest-cov 及三个传递依赖），未升级任何现有依赖。
+- 新增 `mypy.ini`：检查 `app/ports` 与 `app/repositories/postgres`，对 mixin 组合产生的 `attr-defined` 缺口显式关闭并注明原因。
+- CI `backend-unit-and-evaluation` 增加 `python -m mypy` 与覆盖率报告（先报告不设卡）。
+- 覆盖率基线 **74%**（核心套件；未含 PostgreSQL 集成测试）。
+- 未做：为 10 个聚合视图生成显式 Protocol（112 签名）并收窄服务签名——需要先有 mypy 全仓通过的基础，列为下一步。
+
+**P2 文档 — 完成**
+- 34 篇 `spec_*.md` 移入 `docs/specs/`，顶层从 43 降到 9；全部相对链接重算并校验 0 失效。
+- `docs/README.md` 与根 README 的索引、`app/report_pdf.py`、两个测试文件中的文档路径同步更新。
+
+**P2 前端 — 未做**
+- `styles.css`（3,471 行）与 `RulesModelPage.vue`（56 KB）未拆分。原因：当前 e2e 不做视觉回归，机械切块虽能保持级联顺序但收益有限；真正的拆分需要先有视觉基线或截图对比，属于单独的 UI 任务。
+
+**P3 — 未做（按计划保持可选）**

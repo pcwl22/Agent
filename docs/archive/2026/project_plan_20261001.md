@@ -84,7 +84,7 @@ OCR整理本身不自动证明发生调优，也不证明具备 holdout 资格�
 
 - [当前版本与功能](../../../README.md)、[变更记录](../../../CHANGELOG.md)
 - [合同辅助核对记录](../../../data/external/合同待标注包_20260930_辅助核对版/辅助核对记录.md)、[资料检查结果](../../../data/external/合同待标注包_20260930_辅助核对版/collection_checks.json)
-- [真实私有holdout治理](../../private_holdout.md)、[离线评估规格](../../spec_enterprise_offline_evaluation.md)
+- [真实私有holdout治理](../../private_holdout.md)、[离线评估规格](../../specs/spec_enterprise_offline_evaluation.md)
 - [Release Quality工作流](../.github/workflows/release-quality.yml)、[生产部署和验证](../../production.md)
 - [RAG验证范围](../../rag.md)、[性能候选目标](../../../tests/performance/README.md)
 

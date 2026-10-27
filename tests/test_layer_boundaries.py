@@ -1,4 +1,4 @@
-"""Guards the dependency direction documented in docs/spec_layered_decoupling.md.
+"""Guards the dependency direction documented in docs/specs/spec_layered_decoupling.md.
 
 The API layer talks HTTP, the service layer orchestrates use cases, and neither
 may reach around the ports into a concrete adapter. These checks are static: they

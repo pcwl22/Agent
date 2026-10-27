@@ -132,7 +132,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 结构约定：
 
 - `verification/` 是独立实验子系统（40 个模块，已移出 `app/`）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证；生产镜像只 `COPY app`，因此不再包含实验代码。
-- 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/spec_layered_decoupling.md)。
+- 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/specs/spec_layered_decoupling.md)。
 - `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
 - 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。
 
@@ -490,7 +490,7 @@ runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据�
 ## 文档索引
 
 - 完整分类索引：[docs/README.md](docs/README.md)（架构、安全与治理、评估与迭代、交付与运维、归档）。
-- 常用入口：[生产化说明](docs/production.md)、[多 Agent 架构](docs/multi_agent_architecture.md)、[RAG 检索](docs/rag.md)、[私有 holdout](docs/private_holdout.md)、[备份恢复 runbook](docs/backup_restore.md)、[合同命题核验契约](docs/spec_contract_verification_v1.md)。
+- 常用入口：[生产化说明](docs/production.md)、[多 Agent 架构](docs/multi_agent_architecture.md)、[RAG 检索](docs/rag.md)、[私有 holdout](docs/private_holdout.md)、[备份恢复 runbook](docs/backup_restore.md)、[合同命题核验契约](docs/specs/spec_contract_verification_v1.md)。
 - 计划与评审：[项目结构与优化计划](docs/optimization_plan_20261026.md)、[项目全面审查报告](docs/project_review_20260903.md)、[作品集方向建议](docs/agent_portfolio_job_alignment_2026-10-14.md)。
 - 历史运行记录（provider 探针、pilot、streaming、verification 阶段报告）统一归档在 [docs/archive/2026/](docs/archive/2026/)，不再随代码更新。
 

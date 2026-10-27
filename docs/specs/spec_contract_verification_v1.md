@@ -1,6 +1,6 @@
 # 合同命题核验 v1：任务、数据与评分契约
 
-状态：P0/P1 已实现；P2 离线运行器已实现，真实推理因 API HTTP 401 尚未成功。更新日期：2026-10-03。详见 [P2 说明](archive/2026/verification_p2_baseline.md)。
+状态：P0/P1 已实现；P2 离线运行器已实现，真实推理因 API HTTP 401 尚未成功。更新日期：2026-10-03。详见 [P2 说明](../archive/2026/verification_p2_baseline.md)。
 
 ## 范围与边界
 

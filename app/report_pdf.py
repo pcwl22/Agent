@@ -1,7 +1,7 @@
 """
 PDF 审查报告导出 —— 把 ReviewReport 渲染成可交付的 PDF 字节流。
 
-对应 docs/spec_pdf_export.md。
+对应 docs/specs/spec_pdf_export.md。
 
 设计要点(企业级,非 demo):
   - 输入 ReviewReport,输出 bytes,不落地文件(由上层决定存哪)。
