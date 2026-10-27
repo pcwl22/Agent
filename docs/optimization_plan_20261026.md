@@ -116,7 +116,7 @@ E:\Agent
 
 ### P2-8 前端两个巨型文件
 
-`styles.css` 65.7 KB 单文件、`RulesModelPage.vue` 56.1 KB 单组件。其余组件都在 5–18 KB 的正常区间，说明问题集中在两处，改造收益明确。
+`styles.css` 65.7 KB 单文件、`RulesModelPage.vue` 56.1 KB 单组件。其余组件都在 5–18 KB 的正常区间，说明问题集中在两处，改造收益明确。（10-27 已拆分：样式 13 层、页面 17.1 KB，见 §12.6。）
 
 ### 已确认的好消息（不要在优化中破坏）
 
@@ -184,7 +184,7 @@ E:\Agent
 | 3.2 | 把 v0.2.0 变更落成 release notes | 从 34 篇 spec 里提炼 8–10 条用户可见变化 | CHANGELOG 可对外 |
 | 3.3 | 运维盲区 | 补 DB 连接池等待指标、worker 租约过期告警、审计链校验失败告警；演练 `backup_postgres.ps1`/`restore_postgres_drill.ps1` | 指标可在 `/metrics` 看到；演练留记录 |
 | 3.4 | 文档归档 | 建 `docs/README.md` 索引（架构/接口/部署/运维/评估/安全/roadmap 七类）；52 篇实验日志移到 `docs/archive/2026/` 并在文件名保留日期 | docs 根目录 ≤ 25 篇 |
-| 3.5 | 前端拆巨文件 | `styles.css` → `tokens.css` + `base.css` + 组件 scoped；`RulesModelPage.vue`(56 KB) 拆成 3–4 个子组件 | 单文件 ≤ 20 KB；`npm run build` 通过 |
+| 3.5 | 前端拆巨文件 | `styles.css` → `tokens.css` + `base.css` + 页面/控制台分层；`RulesModelPage.vue` 拆成子组件 + composable | 单文件 ≤ 20 KB；`npm run build` 通过（✅ 10-27 达成） |
 
 ---
 
@@ -403,7 +403,7 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 
 **P2 前端与文档（2–3 天）**
 
-6. `styles.css` 拆成 `tokens.css` + `base.css` + 组件 scoped；`RulesModelPage.vue` 拆 3–4 个子组件；单文件 ≤20 KB。
+6. ✅ 已完成（10-27）：`styles.css` 拆成 `styles/tokens.css` + `base.css` + 11 个页面/层文件，入口仅保留 13 条 `@import`；`RulesModelPage.vue` 拆成库/编辑器/版本/样本 4 个组件与 5 个 composable；最大文件 17.1 KB。
 7. 文档收敛到 ≤25 篇：已实现且被取代的 spec 移入 `docs/archive/specs/`，`docs/README.md` 增加"状态"列（有效 / 已实现 / 已取代）。
 
 **P3 可选**
@@ -418,7 +418,8 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 | 发布版本 | 0.2.0 未发布 | 明确的 beta 或正式版本 | ⏸ 待产品决策（holdout vs beta） |
 | 覆盖率基线 | 无 | 有报告并记录趋势 | ✅ 基线 74%（核心套件 10,586 语句） |
 | 类型门禁 | 无 | mypy 可用 | ✅ `app/ports` + `app/repositories/postgres` 0 错误 |
-| 最大前端文件 | 66 KB | ≤20 KB | ⏸ 未拆（需要视觉验证，单独排期） |
+| 最大前端文件 | 66 KB | ≤20 KB | ✅ 17.1 KB（`RulesModelPage.vue`；样式最大 9.3 KB） |
+| 视觉回归基线 | 无 | 可复跑的截图对比 | ✅ 12 张（6 路由 × 2 视口，win32） |
 | docs 顶层 | 43 | ≤25 | ✅ 9（34 篇 spec 移入 `docs/specs/`） |
 | 全量测试 | 1,773 passed | 保持零失败 | ✅ 保持 |
 
@@ -439,7 +440,10 @@ Phase 0 仓库止血、文档归档与索引、实验包迁出、审查背压、
 - 34 篇 `spec_*.md` 移入 `docs/specs/`，顶层从 43 降到 9；全部相对链接重算并校验 0 失效。
 - `docs/README.md` 与根 README 的索引、`app/report_pdf.py`、两个测试文件中的文档路径同步更新。
 
-**P2 前端 — 未做**
-- `styles.css`（3,471 行）与 `RulesModelPage.vue`（56 KB）未拆分。原因：当前 e2e 不做视觉回归，机械切块虽能保持级联顺序但收益有限；真正的拆分需要先有视觉基线或截图对比，属于单独的 UI 任务。
+**P2 前端 — 完成**
+- 先补视觉基线：新增 `frontend/e2e/visual-regression.spec.ts` 与确定性 mock（固定时钟、`zh-CN`、减少动效），覆盖工作台、规则库、候选、真实样本、迭代、设置 6 个路由 × 1440/390 两个视口，共 12 张基线；`npm run test:visual` 运行，默认 e2e 不收集该文件（基线按平台命名，CI 仍跑跨平台用例）。
+- 再拆样式：`styles.css` 从 4,067 行拆成 `styles/` 下 13 个文件（tokens、base、contracts、shell、shared、settings、rules、feedback、review、findings、iterations、responsive、console），入口只保留 `@import`。脚本校验了"除 `:root`/reset 两块外，其余规则顺序与原文逐字节一致"；拆分前后 12 张截图零像素差异。
+- 再拆页面：`RulesModelPage.vue` 从 57 KB 降到 17.1 KB，新增 `RuleLibrarySection`、`RuleEditorPanel`、`RuleVersionHistory`、`RealSamplesSection` 4 个组件，以及 `useRuleCatalog`、`useRuleLibrary`、`useRealSamples`、`useRuleCandidates`、`useEvaluation` 5 个 composable；另补 `rules-workspace.spec.ts` 6 条行为用例（版本保存、启停、删除、样本登记/验证、只读身份）。
+- 验证：`vue-tsc` 0 错误、`vite build` 通过、Vitest 102 passed、Playwright 26 passed、视觉对比 12 passed，拆分后截图与基线完全一致。
 
 **P3 — 未做（按计划保持可选）**

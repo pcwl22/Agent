@@ -1,0 +1,223 @@
+/*
+ * frontend/src/styles/settings.css
+ * System settings page and its status/policy cards.
+ */
+
+.settings-page {
+  grid-template-columns: 1fr;
+}
+
+.settings-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: center;
+  border: 1px solid #e7e7e7;
+  border-radius: 6px;
+  background: #fbfcfd;
+  padding: 18px;
+}
+
+.settings-hero.online {
+  border-color: #bcebdc;
+  background: #f4fbf8;
+}
+
+.settings-hero.offline {
+  border-color: #ffe3bd;
+  background: #fffaf2;
+}
+
+.settings-hero h3 {
+  color: #1f2329;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.settings-hero p,
+.settings-card-head p,
+.settings-hint span,
+.settings-policy-grid small {
+  color: #86909c;
+}
+
+.settings-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 520px) minmax(320px, 1fr);
+  gap: 18px;
+}
+
+.settings-layout.refined {
+  align-items: stretch;
+}
+
+.settings-card {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  border: 1px solid #e7e7e7;
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 18px;
+}
+
+.settings-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.settings-card-head h4 {
+  color: #1f2329;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.settings-config-card {
+  min-width: 0;
+}
+
+.settings-form label {
+  display: grid;
+  gap: 10px;
+  color: #4e5969;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.settings-form input {
+  min-height: 52px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.login-button {
+  justify-self: start;
+  min-width: 120px;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #d7e4ff;
+  border-radius: 6px;
+  background: #f7fbff;
+  padding: 14px;
+}
+
+.account-summary div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account-summary span,
+.account-summary small {
+  color: #667085;
+}
+
+.account-summary strong {
+  color: #1f2329;
+  overflow-wrap: anywhere;
+}
+
+.settings-hint {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #d7e4ff;
+  border-radius: 5px;
+  background: #f7fbff;
+  padding: 12px 14px;
+}
+
+.settings-hint strong {
+  color: #0052d9;
+}
+
+.settings-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.status-card.good {
+  border-color: #bcebdc;
+  background: #f4fbf8;
+}
+
+.status-card.warn {
+  border-color: #ffe3bd;
+  background: #fffaf2;
+}
+
+.status-card.risk {
+  border-color: #f5c6cb;
+  background: #fff7f6;
+}
+
+.status-card.muted {
+  background: #f7f8fa;
+}
+
+.settings-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.settings-policy-grid article {
+  display: grid;
+  gap: 6px;
+  min-height: 104px;
+  border: 1px solid #e7e7e7;
+  border-radius: 5px;
+  background: #fbfcfd;
+  padding: 14px;
+}
+
+.settings-policy-grid span {
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.settings-policy-grid strong {
+  color: #1f2329;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.settings-checklist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-checklist.refined {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.settings-checklist div {
+  display: grid;
+  gap: 5px;
+  min-height: 72px;
+  border: 1px solid #e7e7e7;
+  border-radius: 5px;
+  background: #fbfcfd;
+  padding: 14px;
+}
+
+.settings-checklist strong {
+  color: #1f2329;
+  font-size: 16px;
+}
