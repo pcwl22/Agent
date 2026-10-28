@@ -95,25 +95,23 @@ def test_command_timeout_preserves_redacted_evidence(tmp_path, monkeypatch):
     assert run.password not in log
 
 
-def test_recovery_network_cleanup_runs_even_after_other_cleanup_errors(
+def test_address_guard_cleanup_runs_when_copy_helper_cleanup_fails(
     tmp_path, monkeypatch
 ):
     run = verification(tmp_path)
     run.started = True
-    run.restore_volume_created = True
-    run.recovery_network_created = True
     calls = []
 
     def command(*args, **kwargs):
         calls.append(args)
-        if args[:3] == ("docker", "volume", "rm"):
-            raise RuntimeError("volume busy")
-        return b""
+        if args == ("docker", "rm", "-f", run.copy_container):
+            raise RuntimeError("copy helper busy")
+        return b"container-id" if args[:3] == ("docker", "ps", "-a") else b""
 
     monkeypatch.setattr(run, "compose", lambda *a, **kw: b"")
     monkeypatch.setattr(run, "command", command)
-    assert run.cleanup() == ["volume busy"]
-    assert ("docker", "network", "rm", run.recovery_network) in calls
+    assert run.cleanup() == ["copy helper busy"]
+    assert ("docker", "rm", "-f", run.address_guard) in calls
 
 
 @pytest.mark.parametrize("value", ["0", "-1"])

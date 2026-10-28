@@ -116,11 +116,10 @@ class DeliveryVerification:
             "VERIFY_DB_PASSWORD": self.password,
         }
         self.restore_volume = self.project + "_restoredata"
-        self.recovery_network = self.project + "-recovery"
+        self.address_guard = self.project + "-address-guard"
         self.copy_container = self.project + "-copy"
         self.started = False
         self.restore_volume_created = False
-        self.recovery_network_created = False
         self.base_url = ""
         self.sequence = 0
         self.result: dict = {
@@ -392,35 +391,35 @@ class DeliveryVerification:
             copy_code,
         )
         config = yaml.safe_load(self.compose_file.read_text(encoding="utf-8"))
-        # A new network guarantees a changed backend address even when Docker
-        # would otherwise reuse the released IP, avoiding a false-positive test.
-        existing_network = self.command(
-            "docker",
-            "network",
-            "ls",
-            "-q",
-            "--filter",
-            "name=^" + self.recovery_network + "$",
+        # Reserve the released backend IP without changing the frontend's
+        # network/default gateway or published host port.
+        network = (
+            self.command(
+                "docker",
+                "inspect",
+                backend,
+                "--format",
+                "{{range $name, $value := .NetworkSettings.Networks}}{{$name}}{{end}}",
+            )
+            .decode()
+            .strip()
         )
-        require(
-            not existing_network.strip(), "Generated recovery network already exists"
-        )
-        self.command("docker", "network", "create", self.recovery_network)
-        self.recovery_network_created = True
+        self.compose("rm", "-f", "backend")
         self.command(
             "docker",
-            "network",
-            "connect",
-            "--alias",
-            "postgres",
-            self.recovery_network,
-            postgres,
+            "run",
+            "-d",
+            "--name",
+            self.address_guard,
+            "--network",
+            network,
+            "--ip",
+            old_address,
+            self.backend_image,
+            "python",
+            "-c",
+            "import time; time.sleep(3600)",
         )
-        self.command("docker", "network", "connect", self.recovery_network, frontend)
-        config["networks"] = {
-            "recovery": {"external": True, "name": self.recovery_network}
-        }
-        config["services"]["backend"]["networks"] = ["recovery"]
         config["volumes"]["restored"] = {"external": True, "name": self.restore_volume}
         for service in ("backend", "worker"):
             config["services"][service]["environment"]["POSTGRES_DB"] = (
@@ -448,6 +447,10 @@ class DeliveryVerification:
             self.compose("ps", "-q", "frontend").decode().strip() == frontend,
             "Frontend was recreated",
         )
+        frontend_url = (
+            "http://" + self.compose("port", "frontend", "8080").decode().strip()
+        )
+        require(frontend_url == self.base_url, "Frontend published port changed")
         self.result["backend_recovery"] = {
             "old_address": old_address,
             "new_address": new_address,
@@ -601,19 +604,15 @@ class DeliveryVerification:
                 self.compose("logs", "--no-color", "--tail", "150")
             except Exception as exc:
                 self.result["log_collection_error"] = str(exc)
-            try:
-                helpers = self.command(
-                    "docker",
-                    "ps",
-                    "-a",
-                    "-q",
-                    "--filter",
-                    "name=^/" + self.copy_container + "$",
-                )
-                if helpers.strip():
-                    self.command("docker", "rm", "-f", self.copy_container)
-            except Exception as exc:
-                errors.append(str(exc))
+            for helper in (self.copy_container, self.address_guard):
+                try:
+                    helpers = self.command(
+                        "docker", "ps", "-a", "-q", "--filter", "name=^/" + helper + "$"
+                    )
+                    if helpers.strip():
+                        self.command("docker", "rm", "-f", helper)
+                except Exception as exc:
+                    errors.append(str(exc))
             try:
                 self.compose("down", "-v", "--remove-orphans")
             except Exception as exc:
@@ -621,11 +620,6 @@ class DeliveryVerification:
         if self.restore_volume_created:
             try:
                 self.command("docker", "volume", "rm", self.restore_volume)
-            except Exception as exc:
-                errors.append(str(exc))
-        if self.recovery_network_created:
-            try:
-                self.command("docker", "network", "rm", self.recovery_network)
             except Exception as exc:
                 errors.append(str(exc))
         return errors

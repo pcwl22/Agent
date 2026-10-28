@@ -113,9 +113,11 @@
 ### 第八阶段执行记录
 
 - 前端使用共享 upstream zone 与 Docker DNS，`resolve` 自动刷新 backend 地址，缓存有效期 5 秒；当前锁定 Nginx 镜像实测版本 1.27.5。登录路径、普通 API 的 URI 改写及 metrics 阻断保持原语义。
-- 验证工具将恢复后的 backend 接入独立网络以保证新 IP，检查前端容器 ID 和 Nginx worker PID 均不变，不再执行 reload；补充恢复网络失败清理检查。
+- 验证工具用临时占位容器保留旧 IP，保证恢复后的 backend 在同一网络获得新 IP，检查前端容器 ID 和 Nginx worker PID 均不变，不再执行 reload；补充 IP 占位容器失败清理检查。
 - 旧镜像负向对照：`agent-verify-16a6fe776c0841ab`，后端 `172.26.0.2` → `172.27.0.4`，预期在 liveness 截止时间失败，cleanup_errors=[]。
 - 新镜像正向验收：`agent-verify-2deb5140b04b4924`，后端 `172.26.0.4` → `172.27.0.4`，status=passed，前端容器和 Nginx worker 保持不变，nginx_reload=false，配套恢复与源文件稳定性检查通过，cleanup_errors=[]。
 - 该本机演练从重建开始到代理恢复约 32.9 秒，包含容器重建与应用启动，不等于 DNS 缓存时间，也不作为生产 SLO。
 - 核心回归 805 passed / 84 skipped；工具与安全配置定向检查 51 passed；mypy 48 个文件、Ruff、diff 检查通过。所有本次临时容器、网络与卷均已清理。
 - 更新运行手册：新镜像自动恢复；旧静态解析镜像继续使用手动 reload 兼容步骤。
+
+- 首轮远端恢复检查发现，给前端动态接入第二网络后，Linux runner 的宿主访问探测不再到达 Nginx。验收拓扑已改为同一网络内保留旧 IP，保持前端网络与已发布端口不变，并显式检查端口稳定性；不放宽换 IP、无 reload 和 worker 不变的验收条件。
