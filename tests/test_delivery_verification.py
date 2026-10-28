@@ -1,0 +1,101 @@
+"""Failure recovery and deployment isolation for the delivery verification CLI."""
+
+import json
+import subprocess
+
+import pytest
+import yaml
+
+from scripts.verify_delivery import DeliveryVerification, parser
+
+
+def verification(tmp_path):
+    args = parser().parse_args(["--output-dir", str(tmp_path)])
+    return DeliveryVerification(args)
+
+
+def test_each_run_uses_independent_resources_and_an_empty_env_file(tmp_path):
+    first, second = verification(tmp_path), verification(tmp_path)
+    assert first.project != second.project
+    assert first.restore_volume != second.restore_volume
+    assert first.env_file.read_bytes() == b""
+    config = yaml.safe_load(first.compose_file.read_text(encoding="utf-8"))
+    assert all(
+        not service.get("container_name") for service in config["services"].values()
+    )
+    assert config["services"]["frontend"]["ports"] == ["127.0.0.1::8080"]
+    assert all("external" not in volume for volume in config["volumes"].values())
+
+
+def test_partial_start_failure_still_collects_logs_and_cleans_project(
+    tmp_path, monkeypatch
+):
+    run = verification(tmp_path)
+    calls = []
+
+    def fail():
+        run.started = True
+        raise RuntimeError("partial start failed")
+
+    def compose(*args, **kwargs):
+        calls.append(args)
+        if args[0] == "logs":
+            raise RuntimeError("logging unavailable")
+        return b""
+
+    monkeypatch.setattr(run, "verify", fail)
+    monkeypatch.setattr(run, "compose", compose)
+    monkeypatch.setattr(run, "command", lambda *a, **kw: b"")
+    assert run.run() == 1
+    evidence = json.loads((run.output / "result.json").read_text())
+    assert evidence["error"] == "partial start failed"
+    assert evidence["log_collection_error"] == "logging unavailable"
+    assert ("down", "-v", "--remove-orphans") in calls
+
+
+def test_project_cleanup_failure_does_not_prevent_restored_volume_cleanup(
+    tmp_path, monkeypatch
+):
+    run = verification(tmp_path)
+    calls = []
+
+    def verify():
+        run.started = True
+        run.restore_volume_created = True
+
+    def compose(*args, **kwargs):
+        if args[0] == "down":
+            raise RuntimeError("project cleanup failed")
+        return b""
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        return b""
+
+    monkeypatch.setattr(run, "verify", verify)
+    monkeypatch.setattr(run, "compose", compose)
+    monkeypatch.setattr(run, "command", command)
+    assert run.run() == 1
+    assert ("docker", "volume", "rm", run.restore_volume) in calls
+    evidence = json.loads((run.output / "result.json").read_text())
+    assert evidence["cleanup_errors"] == ["project cleanup failed"]
+
+
+def test_command_timeout_preserves_redacted_evidence(tmp_path, monkeypatch):
+    run = verification(tmp_path)
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], 1, stderr=run.password.encode())
+
+    monkeypatch.setattr(subprocess, "run", timeout)
+    with pytest.raises(RuntimeError, match="timed out"):
+        run.command("docker", "version", timeout=1)
+    log = next(run.output.glob("command-*.log")).read_text()
+    assert "<redacted>" in log
+    assert run.password not in log
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_query_count_must_be_positive(value):
+    with pytest.raises(SystemExit):
+        parser().parse_args(["--query-count", value])

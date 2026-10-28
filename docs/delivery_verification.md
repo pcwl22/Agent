@@ -1,0 +1,56 @@
+# 一键隔离交付验证
+
+在源码工作区安装锁定的开发依赖、启动 Docker 后执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.verify_delivery
+```
+
+工具会构建当前后端和前端镜像，创建随机命名的 Compose 项目，在临时 PostgreSQL、API、
+独立 worker 与 Nginx 上验证合成合同上传、四阶段审查和 Markdown/PDF/DOCX 导出。
+随后停止写入，备份数据库、复制共享文件到另一数据卷，恢复至独立数据库，重建 API/worker，
+重载 Nginx，并检查排队任务继续执行及已完成 checkpoint 的复用。
+
+本工具使用开发配置，关闭真实 LLM 和 RAG；正式发布还需要业务 holdout、生产配置和真实模型质量验证。
+PostgreSQL、Milvus、验证实验和前端完整测试仍按 [测试清单](codex_test_prompt.md) 分层执行。
+
+## 资源与证据
+
+- 每次生成独立项目名、数据库密码、数据卷和本地随机端口。项目名不接受外部指定。
+- 显式使用空 env 文件及独立配置，不加载工作区部署 `.env`，不接受现有数据库 URL。
+- Compose 模板位于 `deploy/compose.verify.yml`；工具脚本从源码工作区运行，不加入生产镜像。
+- 默认输出为 `artifacts/delivery/agent-verify-<随机值>/`，包含配置、命令日志、配套数据库备份和 `result.json`。
+- `result.json` 包含源码 HEAD、源文件摘要、镜像 ID、审查/恢复结果、查询测量和清理结果。源码在运行期间变化时本次验证失败。
+- 无论成功或失败均尝试收集日志并清理本次创建的容器、网络和卷；日志采集失败不阻止清理。清理失败也返回非零状态，并记录在 `cleanup_errors`。
+- 输出文件与新镜像保留以供审阅。备份仅包含本次合成数据；仍应按本地证据保留策略管理这些文件。
+
+成功退出码为 0。失败时先查看控制台给出的 `result.json`，再读取对应 `command-*.log`。
+若清理失败，按证据中的随机项目名检查残留资源；不要用无项目限定的批量删除命令。
+
+## 可选参数
+
+```powershell
+# 自定义日志目录、超时和每档查询次数
+python -m scripts.verify_delivery --output-dir artifacts/delivery --query-count 100 --startup-timeout 180 --review-timeout 120 --build-timeout 1200
+
+# 仅验证已明确指定的本地镜像
+python -m scripts.verify_delivery --skip-build --backend-image YOUR_BACKEND_IMAGE --frontend-image YOUR_FRONTEND_IMAGE
+```
+
+`--skip-build` 必须同时指定两个镜像，且证据明确标记 `build_skipped=true`。
+这能验证这些镜像的运行行为，但不能证明它们由当前源码构建。
+默认构建模式会记录当前源码与实际构建镜像的身份，适合交付验收。
+
+查询基线使用单份合成合同，每档 1/4 并发，记录 P50/P95 和吞吐；该小样本结果不作为生产 SLO。
+
+## 本地验证与 CI
+
+无需 Docker 的失败路径检查：
+
+```powershell
+python -m pytest tests/test_delivery_verification.py --allow-missing-postgres --basetemp artifacts/pytest-delivery
+```
+
+完整 Docker 验证使用首条命令。`Release Quality / public-quality` 已使用同一入口，替代只构建镜像的步骤，
+并在成功或失败时上传 `result.json` 与命令日志为 `delivery-verification` 制品。
+该上传清单不包含数据库备份或运行时密钥；勿将生产恢复目录混入公开 CI 制品。

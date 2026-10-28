@@ -42,6 +42,12 @@ parameters and still restricts targets to `contract_agent_restore_*`.
 
 ## Isolated restore drill
 
+For a self-contained synthetic-data exercise covering paired database/filesystem
+recovery, use `python -m scripts.verify_delivery` from the checkout. It builds
+isolated images, creates its own resources and records cleanup outcomes; see
+[delivery verification](delivery_verification.md). This does not replace the
+production-backup recovery drill described below.
+
 Never restore a drill over `contract_agent`. The restore script rejects target names that
 do not start with `contract_agent_restore_`.
 

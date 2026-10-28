@@ -1,0 +1,155 @@
+# Isolated delivery verification; invoked by scripts.verify_delivery.
+services:
+  postgres:
+    image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    environment:
+      POSTGRES_USER: contract_agent
+      POSTGRES_PASSWORD: ${VERIFY_DB_PASSWORD:?set VERIFY_DB_PASSWORD}
+      POSTGRES_DB: contract_agent_test
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U contract_agent -d contract_agent_test
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+    - database:/var/lib/postgresql/data
+  volume-init:
+    image: ${VERIFY_BACKEND_IMAGE:?set VERIFY_BACKEND_IMAGE}
+    user: 0:0
+    volumes:
+    - data:/app/data
+    command:
+    - sh
+    - -c
+    - mkdir -p /app/data/reports /app/data/contracts /app/data/secrets && chown -R
+      10001:10001 /app/data
+  migrate:
+    image: ${VERIFY_BACKEND_IMAGE:?set VERIFY_BACKEND_IMAGE}
+    environment:
+      APP_ENVIRONMENT: development
+      JOB_RUN_INLINE: 'false'
+      APP_API_KEY: ''
+      APP_API_CREDENTIALS_JSON: ''
+      APP_USERS_JSON: ''
+      APP_SESSION_SECRET_FILE: ''
+      DEEPSEEK_API_KEY: ''
+      LLM_API_KEY: ''
+      RAG_ENABLED: 'false'
+      RAG_LLM_ENABLED: 'false'
+      REDIS_URL: ''
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: contract_agent_test
+      POSTGRES_RUNTIME_USER: contract_agent_app
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
+      REPORT_STORE_DIR: /app/data/reports
+      CONTRACT_STORE_DIR: /app/data/contracts
+      TRUSTED_HOSTS: localhost,127.0.0.1,backend
+      WORKER_TENANT_IDS: default
+      LOG_FORMAT: json
+      DATABASE_URL: postgresql://contract_agent:${VERIFY_DB_PASSWORD:?set VERIFY_DB_PASSWORD}@postgres:5432/contract_agent_test
+    volumes:
+    - data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    command:
+    - sh
+    - -c
+    - python -m alembic upgrade head && python -m scripts.runtime_database provision
+  backend:
+    image: ${VERIFY_BACKEND_IMAGE:?set VERIFY_BACKEND_IMAGE}
+    environment:
+      APP_ENVIRONMENT: development
+      JOB_RUN_INLINE: 'false'
+      APP_API_KEY: ''
+      APP_API_CREDENTIALS_JSON: ''
+      APP_USERS_JSON: ''
+      APP_SESSION_SECRET_FILE: ''
+      DEEPSEEK_API_KEY: ''
+      LLM_API_KEY: ''
+      RAG_ENABLED: 'false'
+      RAG_LLM_ENABLED: 'false'
+      REDIS_URL: ''
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: contract_agent_test
+      POSTGRES_RUNTIME_USER: contract_agent_app
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
+      REPORT_STORE_DIR: /app/data/reports
+      CONTRACT_STORE_DIR: /app/data/contracts
+      TRUSTED_HOSTS: localhost,127.0.0.1,backend
+      WORKER_TENANT_IDS: default
+      LOG_FORMAT: json
+    volumes:
+    - data:/app/data
+    command:
+    - python
+    - -m
+    - scripts.runtime_database
+    - exec
+    - python
+    - -m
+    - uvicorn
+    - app.api:app
+    - --host
+    - 0.0.0.0
+    - --port
+    - '18080'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    image: ${VERIFY_BACKEND_IMAGE:?set VERIFY_BACKEND_IMAGE}
+    environment:
+      APP_ENVIRONMENT: development
+      JOB_RUN_INLINE: 'false'
+      APP_API_KEY: ''
+      APP_API_CREDENTIALS_JSON: ''
+      APP_USERS_JSON: ''
+      APP_SESSION_SECRET_FILE: ''
+      DEEPSEEK_API_KEY: ''
+      LLM_API_KEY: ''
+      RAG_ENABLED: 'false'
+      RAG_LLM_ENABLED: 'false'
+      REDIS_URL: ''
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: contract_agent_test
+      POSTGRES_RUNTIME_USER: contract_agent_app
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
+      REPORT_STORE_DIR: /app/data/reports
+      CONTRACT_STORE_DIR: /app/data/contracts
+      TRUSTED_HOSTS: localhost,127.0.0.1,backend
+      WORKER_TENANT_IDS: default
+      LOG_FORMAT: json
+    volumes:
+    - data:/app/data
+    command:
+    - python
+    - -m
+    - scripts.runtime_database
+    - exec
+    - python
+    - -m
+    - app.worker
+    - --poll-seconds
+    - '0.2'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  frontend:
+    image: ${VERIFY_FRONTEND_IMAGE:?set VERIFY_FRONTEND_IMAGE}
+    environment:
+      MAX_UPLOAD_MB: '10'
+    ports:
+    - 127.0.0.1::8080
+    depends_on:
+    - backend
+volumes:
+  data: {}
+  database: {}

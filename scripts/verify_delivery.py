@@ -1,0 +1,580 @@
+"""Build and verify an isolated API/worker stack, exports and paired recovery.
+
+Run: python -m scripts.verify_delivery
+Evidence is retained under artifacts/delivery/<random run>; Docker resources are
+removed on success and failure. This command never accepts a deployment URL.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import statistics
+import subprocess
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+import uuid
+import zipfile
+
+import yaml
+
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+TEMPLATE = REPOSITORY / "deploy/compose.verify.yml"
+SYNTHETIC_CONTRACT = (
+    "第一条 付款。甲方应在验收后十日内付款。第二条 变更。甲方可以单方变更合同。"
+)
+
+
+def require(condition: object, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def source_identity(root: Path) -> dict:
+    paths = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            "app",
+            "tests",
+            "scripts",
+            "deploy",
+            "migrations",
+            "rules",
+            "knowledge",
+            "frontend/src",
+            "frontend/e2e",
+            "frontend/package.json",
+            "frontend/package-lock.json",
+            "Dockerfile",
+            "frontend/Dockerfile",
+            "frontend/nginx.conf",
+            "requirements*.txt",
+            "mypy.ini",
+        ],
+        cwd=root,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.splitlines()
+    files = {
+        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+        for name in sorted(set(paths))
+        if (root / name).is_file()
+    }
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.strip()
+    return {
+        "head": head,
+        "files": files,
+        "manifest_sha256": hashlib.sha256(
+            json.dumps(files, sort_keys=True).encode()
+        ).hexdigest(),
+    }
+
+
+class DeliveryVerification:
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+        self.project = "agent-verify-" + uuid.uuid4().hex[:16]
+        self.output = args.output_dir.resolve() / self.project
+        self.output.mkdir(parents=True, exist_ok=False)
+        self.compose_file = self.output / "compose.yml"
+        self.compose_file.write_bytes(TEMPLATE.read_bytes())
+        # Explicit empty env file prevents loading a developer's deployment .env.
+        self.env_file = self.output / "empty.env"
+        self.env_file.touch()
+        self.backend_image = (
+            args.backend_image or f"contract-agent-backend:{self.project}"
+        )
+        self.frontend_image = (
+            args.frontend_image or f"contract-agent-frontend:{self.project}"
+        )
+        self.password = secrets.token_urlsafe(24)
+        self.environment = {
+            **os.environ,
+            "VERIFY_BACKEND_IMAGE": self.backend_image,
+            "VERIFY_FRONTEND_IMAGE": self.frontend_image,
+            "VERIFY_DB_PASSWORD": self.password,
+        }
+        self.restore_volume = self.project + "_restoredata"
+        self.copy_container = self.project + "-copy"
+        self.started = False
+        self.restore_volume_created = False
+        self.base_url = ""
+        self.sequence = 0
+        self.result: dict = {
+            "schema": "contract-agent-delivery/v1",
+            "project": self.project,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "status": "running",
+            "external_llm": False,
+            "rag": False,
+            "build_skipped": args.skip_build,
+        }
+
+    def command(
+        self,
+        *arguments: str,
+        data: bytes | None = None,
+        timeout: int = 120,
+        binary: bool = False,
+    ) -> bytes:
+        self.sequence += 1
+        log = self.output / f"command-{self.sequence:03d}.log"
+        try:
+            completed = subprocess.run(
+                arguments,
+                cwd=REPOSITORY,
+                env=self.environment,
+                input=data,
+                capture_output=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            log.write_text(
+                (exc.stderr or b"")
+                .decode(errors="replace")
+                .replace(self.password, "<redacted>"),
+                encoding="utf-8",
+            )
+            raise RuntimeError(f"Command timed out; see {log.name}") from exc
+        stdout = (
+            f"<{len(completed.stdout)} binary bytes>"
+            if binary
+            else completed.stdout.decode(errors="replace")
+        )
+        log.write_text(
+            (stdout + "\n" + completed.stderr.decode(errors="replace")).replace(
+                self.password, "<redacted>"
+            ),
+            encoding="utf-8",
+        )
+        if completed.returncode:
+            raise RuntimeError(f"Command exited {completed.returncode}; see {log.name}")
+        return completed.stdout
+
+    def compose(
+        self, *arguments: str, timeout: int = 120, config: Path | None = None
+    ) -> bytes:
+        return self.command(
+            "docker",
+            "compose",
+            "--env-file",
+            str(self.env_file),
+            "-p",
+            self.project,
+            "-f",
+            str(config or self.compose_file),
+            *arguments,
+            timeout=timeout,
+        )
+
+    def request(
+        self, path: str, data: bytes | None = None, content_type: str | None = None
+    ) -> bytes:
+        headers = {"Content-Type": content_type} if content_type else {}
+        with urlopen(
+            Request(self.base_url + path, data=data, headers=headers), timeout=30
+        ) as response:
+            return response.read()
+
+    def json(
+        self, path: str, data: bytes | None = None, content_type: str | None = None
+    ):
+        return json.loads(self.request(path, data, content_type))
+
+    def wait_live(self) -> None:
+        deadline = time.monotonic() + self.args.startup_timeout
+        while time.monotonic() < deadline:
+            try:
+                if self.json("/api/health/live")["status"] == "ok":
+                    return
+            except (URLError, HTTPError, OSError):
+                pass
+            time.sleep(0.5)
+        raise RuntimeError("API liveness deadline exceeded")
+
+    def wait_job(self, task_id: str) -> dict:
+        deadline = time.monotonic() + self.args.review_timeout
+        while time.monotonic() < deadline:
+            task = self.json("/api/tasks/" + task_id)
+            if task["status"] == "succeeded":
+                return task
+            require(
+                task["status"] not in {"failed", "dead_letter"},
+                "Review failed: " + task_id,
+            )
+            time.sleep(0.25)
+        raise RuntimeError("Review deadline exceeded: " + task_id)
+
+    def exports(self, contract_id: str) -> None:
+        for format in ("markdown", "pdf", "docx"):
+            body = self.request(f"/api/contracts/{contract_id}/report?format={format}")
+            require(body, "Empty " + format + " export")
+            if format == "pdf":
+                require(body.startswith(b"%PDF"), "Invalid PDF export")
+            if format == "docx":
+                with zipfile.ZipFile(io.BytesIO(body)) as document:
+                    require(
+                        "word/document.xml" in document.namelist(),
+                        "Invalid DOCX export",
+                    )
+
+    def query_baseline(self) -> list[dict]:
+        measurements = []
+        for concurrency in (1, 4):
+
+            def query(_: int) -> float:
+                started = time.perf_counter()
+                require("items" in self.json("/api/reports"), "Invalid report list")
+                return (time.perf_counter() - started) * 1000
+
+            started = time.perf_counter()
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                samples = list(pool.map(query, range(self.args.query_count)))
+            measurements.append(
+                {
+                    "concurrency": concurrency,
+                    "requests": len(samples),
+                    "p50_ms": statistics.median(samples),
+                    "p95_ms": sorted(samples)[
+                        max(0, (len(samples) * 95 + 99) // 100 - 1)
+                    ],
+                    "rps": len(samples) / (time.perf_counter() - started),
+                    "errors": 0,
+                }
+            )
+        return measurements
+
+    def recover(self, contract_id: str, first_task: str, report: dict) -> None:
+        self.compose("stop", "worker")
+        queued = self.json(f"/api/contracts/{contract_id}/review", b"")
+        require(
+            self.json("/api/tasks/" + queued["task_id"])["status"] == "queued",
+            "Expected queued task",
+        )
+        self.compose("stop", "backend")
+        postgres = self.compose("ps", "-a", "-q", "postgres").decode().strip()
+        dump = self.command(
+            "docker",
+            "exec",
+            postgres,
+            "pg_dump",
+            "-U",
+            "contract_agent",
+            "-Fc",
+            "contract_agent_test",
+            binary=True,
+        )
+        (self.output / "isolated-backup.dump").write_bytes(dump)
+        self.command(
+            "docker",
+            "exec",
+            postgres,
+            "createdb",
+            "-U",
+            "contract_agent",
+            "contract_agent_restore_verify",
+        )
+        self.command(
+            "docker",
+            "exec",
+            "-i",
+            postgres,
+            "pg_restore",
+            "-U",
+            "contract_agent",
+            "-d",
+            "contract_agent_restore_verify",
+            data=dump,
+        )
+        existing = self.command(
+            "docker",
+            "volume",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^" + self.restore_volume + "$",
+        )
+        require(not existing.strip(), "Generated restore volume already exists")
+        self.command("docker", "volume", "create", self.restore_volume)
+        self.restore_volume_created = True
+        copy_code = (
+            "import os,shutil; shutil.copytree('/source','/target',dirs_exist_ok=True); "
+            "[os.chown(os.path.join(r,n),10001,10001) for r,ds,fs in os.walk('/target') for n in ds+fs]; "
+            "os.chown('/target',10001,10001)"
+        )
+        self.command(
+            "docker",
+            "run",
+            "--rm",
+            "--name",
+            self.copy_container,
+            "--user",
+            "0:0",
+            "-v",
+            self.project + "_data:/source:ro",
+            "-v",
+            self.restore_volume + ":/target",
+            self.backend_image,
+            "python",
+            "-c",
+            copy_code,
+        )
+        config = yaml.safe_load(self.compose_file.read_text(encoding="utf-8"))
+        config["volumes"]["restored"] = {"external": True, "name": self.restore_volume}
+        for service in ("backend", "worker"):
+            config["services"][service]["environment"]["POSTGRES_DB"] = (
+                "contract_agent_restore_verify"
+            )
+            config["services"][service]["volumes"] = ["restored:/app/data"]
+        restore_config = self.output / "restore-compose.yml"
+        restore_config.write_text(
+            yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
+        )
+        self.compose(
+            "up",
+            "-d",
+            "--no-deps",
+            "--force-recreate",
+            "backend",
+            "worker",
+            config=restore_config,
+        )
+        self.compose("exec", "-T", "frontend", "nginx", "-s", "reload")
+        self.wait_live()
+        self.wait_job(queued["task_id"])
+        self.exports(contract_id)
+        checkpoint_code = (
+            "from app.agent import ContractReviewAgent; r=ContractReviewAgent().review_task("
+            + repr(first_task)
+            + ", '/missing-input.txt', 'smoke.txt'); assert r.report_id == "
+            + repr(report["report_id"])
+        )
+        self.compose(
+            "exec",
+            "-T",
+            "backend",
+            "python",
+            "-m",
+            "scripts.runtime_database",
+            "exec",
+            "python",
+            "-c",
+            checkpoint_code,
+        )
+        restored = self.json(f"/api/contracts/{contract_id}/report")
+        require(
+            restored["source_sha256"] == report["source_sha256"],
+            "Restored source fingerprint differs",
+        )
+        self.result.update(
+            {
+                "restore_passed": True,
+                "restored_task": queued["task_id"],
+                "backup_sha256": hashlib.sha256(dump).hexdigest(),
+                "nginx_reload": True,
+            }
+        )
+
+    def verify(self) -> None:
+        print("Checking Docker and recording source identity", flush=True)
+        self.command("docker", "version", "--format", "{{.Server.Version}}")
+        self.result["source"] = source_identity(REPOSITORY)
+        if not self.args.skip_build:
+            for image, context in (
+                (self.backend_image, "."),
+                (self.frontend_image, "frontend"),
+            ):
+                print("Building " + image, flush=True)
+                self.command(
+                    "docker",
+                    "build",
+                    "-t",
+                    image,
+                    context,
+                    timeout=self.args.build_timeout,
+                )
+        self.result["images"] = {
+            image: self.command(
+                "docker", "image", "inspect", image, "--format", "{{.Id}}"
+            )
+            .decode()
+            .strip()
+            for image in (self.backend_image, self.frontend_image)
+        }
+        self.compose("config", "--quiet")
+        existing = self.command(
+            "docker",
+            "ps",
+            "-a",
+            "-q",
+            "--filter",
+            "label=com.docker.compose.project=" + self.project,
+        )
+        require(not existing.strip(), "Generated project already exists")
+        volumes = self.command(
+            "docker", "volume", "ls", "-q", "--filter", "name=^" + self.project + "_"
+        )
+        require(not volumes.strip(), "Generated project volumes already exist")
+        print("Starting isolated project " + self.project, flush=True)
+        self.started = True  # Includes cleanup after a partially failed up.
+        self.compose("up", "-d", timeout=self.args.startup_timeout)
+        self.base_url = (
+            "http://" + self.compose("port", "frontend", "8080").decode().strip()
+        )
+        self.wait_live()
+        require(
+            b'<div id="app"></div>' in self.request("/"),
+            "Frontend did not serve the app",
+        )
+        boundary = "verify" + uuid.uuid4().hex
+        upload = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="smoke.txt"\r\n'
+            f"Content-Type: text/plain\r\n\r\n{SYNTHETIC_CONTRACT}\r\n--{boundary}--\r\n"
+        ).encode()
+        contract = self.json(
+            "/api/contracts/upload", upload, "multipart/form-data; boundary=" + boundary
+        )
+        contract_id = contract["contract_id"]
+        started = time.perf_counter()
+        task = self.json(f"/api/contracts/{contract_id}/review", b"")
+        completed = self.wait_job(task["task_id"])
+        self.result["review_seconds"] = time.perf_counter() - started
+        require(
+            len(completed["agents"]) == 4
+            and all(a["status"] == "completed" for a in completed["agents"]),
+            "Incomplete agents",
+        )
+        report = self.json(f"/api/contracts/{contract_id}/report")
+        require(
+            report["source_sha256"]
+            == hashlib.sha256(SYNTHETIC_CONTRACT.encode()).hexdigest(),
+            "Source fingerprint differs",
+        )
+        self.exports(contract_id)
+        self.result.update(
+            {
+                "contract_id": contract_id,
+                "first_task": task["task_id"],
+                "queries": self.query_baseline(),
+            }
+        )
+        print(
+            "Review/exports passed; verifying paired database/file recovery", flush=True
+        )
+        self.recover(contract_id, task["task_id"], report)
+        after = source_identity(REPOSITORY)
+        self.result["source_unchanged"] = (
+            after["manifest_sha256"] == self.result["source"]["manifest_sha256"]
+        )
+        require(
+            self.result["source_unchanged"],
+            "Source changed during verification; rerun on a stable checkout",
+        )
+
+    def cleanup(self) -> list[str]:
+        errors = []
+        if self.started:
+            try:
+                self.compose("logs", "--no-color", "--tail", "150")
+            except Exception as exc:
+                self.result["log_collection_error"] = str(exc)
+            try:
+                helpers = self.command(
+                    "docker",
+                    "ps",
+                    "-a",
+                    "-q",
+                    "--filter",
+                    "name=^/" + self.copy_container + "$",
+                )
+                if helpers.strip():
+                    self.command("docker", "rm", "-f", self.copy_container)
+            except Exception as exc:
+                errors.append(str(exc))
+            try:
+                self.compose("down", "-v", "--remove-orphans")
+            except Exception as exc:
+                errors.append(str(exc))
+        if self.restore_volume_created:
+            try:
+                self.command("docker", "volume", "rm", self.restore_volume)
+            except Exception as exc:
+                errors.append(str(exc))
+        return errors
+
+    def run(self) -> int:
+        try:
+            self.verify()
+            self.result["status"] = "passed"
+        except Exception as exc:
+            self.result.update(status="failed", error=str(exc))
+        finally:
+            cleanup_errors = self.cleanup()
+            self.result["cleanup_errors"] = cleanup_errors
+            if cleanup_errors:
+                self.result["status"] = "failed"
+            self.result["finished_at"] = datetime.now(timezone.utc).isoformat()
+            (self.output / "result.json").write_text(
+                json.dumps(self.result, indent=2), encoding="utf-8"
+            )
+        print(f"{self.result['status']}: {self.output / 'result.json'}", flush=True)
+        return 0 if self.result["status"] == "passed" else 1
+
+
+def positive(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be positive")
+    return number
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(description=__doc__)
+    result.add_argument(
+        "--output-dir", type=Path, default=REPOSITORY / "artifacts/delivery"
+    )
+    result.add_argument("--backend-image")
+    result.add_argument("--frontend-image")
+    result.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="Verify explicitly supplied existing images",
+    )
+    result.add_argument("--query-count", type=positive, default=100)
+    result.add_argument("--startup-timeout", type=positive, default=180)
+    result.add_argument("--review-timeout", type=positive, default=120)
+    result.add_argument("--build-timeout", type=positive, default=1200)
+    return result
+
+
+def main() -> int:
+    cli = parser()
+    args = cli.parse_args()
+    if args.skip_build and not (args.backend_image and args.frontend_image):
+        cli.error("--skip-build requires --backend-image and --frontend-image")
+    return DeliveryVerification(args).run()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
