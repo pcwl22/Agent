@@ -1,0 +1,98 @@
+# 分阶段优化执行计划
+
+更新时间：2026-10-28。此文是当前任务入口；[旧计划](optimization_plan_20261026.md)保留历史记录。
+
+## 已有基础
+
+- 验证实验已迁出 `app/`，顶层 `verification/` 使用独立依赖锁和 CI job。
+- PostgreSQL 实现按聚合拆分，通过 `store.views` 与 Protocol 暴露接口。
+- 规则页面和 CSS 已拆分，已有行为与视觉回归。
+- CI 已启用 mypy，并要求产品代码覆盖率不低于 70%。覆盖率门槛不等同于本次实测覆盖率。
+
+## 阶段与验收
+
+| 阶段 | 状态 | 工作 | 验收条件 |
+| --- | --- | --- | --- |
+| 1：测试保护与文档基线 | 已完成 | 修复边界检测；覆盖直接、子模块、相对导入及嵌套目录；修正 README 目录与计划入口 | 禁止依赖能被检出，合法及相似前缀导入通过，相关回归通过 |
+| 2：服务类型与依赖 | 已完成 | review_jobs、job_execution、reports、rules、iterations 纳入 mypy；收紧 Store/Agent/Actor；运行资源工厂与 FastAPI 包装分离 | 关键服务接口受类型检查，共享工厂身份与注入状态得到验证，产品后端回归通过；PG 验证仍属阶段 5 |
+| 3：审查职责拆分 | 已完成 | 阶段实现迁至 review/；agent.py 保留装配、入口与兼容委托；收紧 ContractState 核心字段 | 12 个旧新场景输出一致，降级、快照与内存恢复回归通过；PG 恢复仍属阶段 5 |
+| 4：存储与部署边界 | 已完成 | 分离 JSON/内存存储；精简镜像脚本；明确共享文件、备份与清理要求 | 存储契约、打包、镜像构建及隔离容器链路通过 |
+| 5：交付与性能 | 本地验收已完成；提交交付待处理 | 核实 PR/CI；同一工作区运行 PG、E2E、视觉和镜像验证；建立隔离性能基线 | 结果、源码清单、镜像身份与限制已记录；当前优化尚未提交，远端 CI 不包含本轮改动 |
+| 真实 holdout | 需外部条件 | 数据负责人提供获准使用的合同，独立标注和复核，执行发布评估 | 来源可追溯、未参与调优、通过数据与发布门禁 |
+
+前五阶段工程估算 8–12 个工作日。holdout 的数据和人员准备不计入该估算。
+阶段 5 的远端状态与实际性能须在执行时核实，不能以旧文档中的分支或测量数字代替。
+
+## 本轮改动
+
+- 架构导入检查修正字符串与元组比较错误，递归检查嵌套模块，并解析相对导入及 `from app import storage` 形式。
+- 存储访问边界检查同步改用递归遍历，后续增加子包仍受检查。
+- `review_jobs` 的存储参数使用 `StoreWithViews`，上传参数使用 `UploadedContract`，载荷清理回调使用显式函数签名；该服务已纳入默认 mypy 范围。
+- `job_execution` 的任务执行、重试调度、载荷清理和队列指标接口使用 `StoreWithViews`，并纳入默认 mypy。
+- 保留适配器能力探测和现有幂等、死信重试、审计及载荷清理逻辑。
+- README 修正实验模块位置并去除易过期的测试数量；旧计划保留历史，指向此文。
+
+### 第二阶段执行记录
+
+- reports、rules、iterations 的存储参数使用 `StoreWithViews`，报告与迭代服务的身份参数使用 `ActorContext`。
+- 新增 `ports/review.py`，用 `RuleEngineOwner` 和 `ContractReviewer` 约束规则、迭代、同步报告与任务执行所需的 Agent 能力。
+- `_rules_view` 返回明确的 `RuleStoreView`，规则服务内部的方法调用同样受检查。
+- 将单例、连接池工厂、租户 Agent 缓存及测试注入状态迁至 `app/runtime.py`；dependencies 只提供 HTTP 租户绑定与公开工厂的同对象导出。Worker、评估及服务 helper 改用 runtime。
+- 测试通过公开 setter 注入 Store/Agent；新增工厂对象身份、跨入口注入一致性与禁止服务导入 HTTP 装配模块的回归保护。
+- 保留旧公共入口的默认资源回退，回退只访问 runtime。适配器可选能力仍保留运行时探测；真实样本、灰度、反馈等其他服务的全面类型扩围作为后续增量。
+
+## 验证记录
+
+### 第三阶段执行记录
+
+- 新增 `app/review/`：document、clause、risk、report 分别实现阶段逻辑，findings 负责聚合、角色调整与整改建议，execution 负责计时、trace 与显式降级。
+- `ReviewContext` 声明阶段所需能力；阶段模块不导入 orchestrator、runtime 或 HTTP 装配层，边界测试防止依赖倒置。
+- `agent.py` 保留同步/任务入口、图装配与薄委托方法，已有节点名、checkpoint 键、静态合并入口和解析测试接缝保持兼容。
+- `ContractState` 的条款、trace、发现、角色、规则快照、汇总、报告以及检索分组使用具体类型；扩展元数据仍允许动态字段。
+- 新增跨实例本地恢复回归：失败后不重复解析/切分，完成后即使输入文件移除也直接读取 checkpoint 报告。已有 PG 恢复用例保留，未配置 PG 时跳过。
+- 对 Git HEAD 中迁移前实现与当前实现运行 12 场景对照：3 个视角 × 正常、LLM 失败、规则失败、合并失败。排除报告 ID、时间戳和耗时，完整报告内容一致；一次性对照结果位于 gitignored 的 `artifacts/phase3-equivalence.json`。
+
+本轮验证：
+
+- mypy：43 个文件，0 错误，包含阶段实现、状态、Agent 节点及 orchestrator。
+- 产品后端回归（`tests --ignore=tests/verification --allow-missing-postgres`）：791 passed / 84 skipped；随后新增阶段依赖边界检查，最终架构、工作流、执行完整性、RAG 与分类定向回归 59 passed / 4 skipped。
+- 第一阶段定向回归记录：架构、存储接口、存储视图、任务重试与持久化测试 83 passed / 2 skipped。
+- `app/` 与 `tests/` 通过 CI 使用的 Ruff 规则；`git diff --check` 通过。
+
+测试临时文件使用工作区 `artifacts/`，避开系统临时目录权限限制。未配置独立 PostgreSQL，跳过的测试不计为通过。
+
+上述检查不代替 PostgreSQL 集成、真实模型、端到端、视觉、镜像或发布评估。
+
+### 第四阶段执行记录
+
+- 将 JSON 与内存存储分别迁至 `repositories/local/json_store.py` 和 `memory_store.py`，共享报告投影、租约及任务状态转换位于 common.py；`app/storage.py` 保持旧导入路径和类对象导出。
+- 不改变本地磁盘目录和 JSON 格式。新增共用行为测试，验证报告 revision、读取隔离、进程内并发领取、非 owner 续租/提交拒绝，以及 JSON 重建实例后的持久化读取。
+- 层级检查新增对 `app.repositories` 的限制，避免上层绕过接口直接依赖新适配器。
+- Dockerfile 仅复制 runtime_database、provision_tenant、repair_production_rule_baseline、ingest_knowledge 四个运行/运维脚本；apply_nltk_patch 仍用于构建。移除实验探针和发布准备脚本的整体复制。
+- 新增打包回归，按 Dockerfile 的 COPY 输入构建临时 Python 布局，在没有源码工作区和实验包的目录内导入 API/worker、列出 Alembic heads，并验证四个 CLI 的帮助入口。这是文件布局检查，不代表镜像启动成功。
+- production.md 明确镜像脚本清单、共享文件路径和单进程 JSON 使用边界；backup_restore.md 增加数据库/文件配套快照、隔离恢复、凭证恢复和载荷清理规则。
+
+第四阶段验证：
+
+- 产品后端：798 passed / 84 skipped。
+- mypy：48 个文件，0 错误；Ruff 与 `git diff --check` 通过。
+- 基础及本地 RC Compose 均通过 `config --quiet`；使用 `.env.example`，并显式提供测试镜像名 `BACKEND_IMAGE=contract-agent-backend:phase4-check`。
+- 第四阶段首次检查时 Docker 未运行；用户重启 Docker 后已在第五阶段补完镜像及隔离容器验证。未执行生产备份、恢复或清理。
+
+### 第五阶段执行记录
+
+完整证据见[优化交付验证记录](archive/2026/optimization_delivery_validation_20261028.md)。
+
+- Docker 29.8.2 可用，前后端新镜像构建成功；原有服务保持运行。
+- 独立 PostgreSQL：880 passed / 2 skipped；两项 Milvus 集成随后在独立 Milvus/etcd/MinIO 栈补跑通过。
+- 核心覆盖率 74.73%（798 passed / 84 skipped），通过 70% 门槛；验证实验 911 passed / 3 skipped。
+- 锁文件安装后，前端 build、102 项单元测试、26 项 E2E 与 12 项 Windows 视觉回归全部通过。
+- 真实容器完成上传、独立 worker 审查和多格式导出。数据库/文件配套恢复后，排队任务继续完成、已完成 checkpoint 可复用，报告导出通过；将 Nginx 重载纳入恢复流程后再次全流程通过。
+- 已记录单份合成合同及 1/4 并发、每档 100 次查询的本机性能基线；不将该测量视为生产 SLO。
+- 临时项目容器、网络、卷均已清理，保留镜像及 gitignored 证据。当前工作区由 HEAD 加 610 文件清单摘要标识。
+- 只读核实 PR #36 的已有提交检查成功，正式 governed-release-gate 为 skipped；尚未提交的本轮优化需进入远端后再次验证。
+
+## 下一步
+
+代码优化及本地验收已完成。后续将本轮改动提交、推送到 PR 后运行远端检查；正式发布仍需真实 holdout 和独立复核。
+长期/大规模压测、真实外部模型质量、生产配置与数据规模验证按实际业务环境安排。

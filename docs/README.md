@@ -6,7 +6,9 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [optimization_plan_20261026.md](optimization_plan_20261026.md) | 项目结构与优化计划，含 Phase 0 执行记录 |
+| [optimization_execution_20261028.md](optimization_execution_20261028.md) | 当前分阶段优化任务、验收条件与执行状态 |
+| [optimization_delivery_validation_20261028.md](archive/2026/optimization_delivery_validation_20261028.md) | 本轮源码与镜像身份、PG/Milvus/前端验证、恢复演练和本机性能结果 |
+| [optimization_plan_20261026.md](optimization_plan_20261026.md) | 历史结构盘点及 10 月 26–27 日的优化执行记录 |
 | [project_review_20260903.md](project_review_20260903.md) | 合同智能审查 Agent 全面审查报告（架构、安全、测试、数据库） |
 | [agent_portfolio_job_alignment_2026-10-14.md](agent_portfolio_job_alignment_2026-10-14.md) | 面向 AI 应用 / Agent 岗位的作品集方向与验收建议 |
 

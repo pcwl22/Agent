@@ -17,7 +17,7 @@
 
 版本号由根目录 `VERSION` 提供，API、Docker 默认配置及前端 package 元数据同步更新。
 
-仓库状态（2026-10-26）：已完成一次仓库整理——README 恢复为产品说明，67 篇一次性运行记录归档到 `docs/archive/2026/`，验证实验子系统改用独立依赖锁与独立 CI job（迁出产品包见计划的 Phase 1.3）。后续路线与遗留项见 [项目结构与优化计划](docs/optimization_plan_20261026.md)。
+仓库状态（2026-10-28）：验证实验子系统已迁至顶层 `verification/`，使用独立依赖锁与 CI job；持久层已按聚合拆分，规则页面与样式已拆分，视觉回归和覆盖率门槛已接入 CI。当前任务与验收进度见 [分阶段优化执行计划](docs/optimization_execution_20261028.md)；此前的整理与重构记录见 [历史优化计划](docs/optimization_plan_20261026.md)。
 
 ## 快速开始
 
@@ -105,17 +105,20 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 ├─ app/                       产品后端（FastAPI）。生产镜像只带 app/、rules/、
 │  │                          knowledge/、migrations/、scripts/、security/
 │  ├─ api.py                  应用装配、中间件与生命周期
+│  ├─ runtime.py              API、worker 与服务共用的资源工厂和租户 Agent 缓存
+│  ├─ dependencies.py         HTTP 身份到租户资源的依赖绑定
 │  ├─ routers/                13 个路由模块，66 个端点
 │  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
 │  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
+│  ├─ review/                 文档、条款、风险、报告阶段实现及发现合并、步骤执行
 │  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
 │  ├─ ports/                   持久化端口：无关适配器的异常、Protocol 契约与按聚合的窄视图
-│  ├─ repositories/            PostgreSQL 适配器：按聚合拆分的仓储与 mixin
-│  ├─ verification/           验证实验子系统：与 API 无耦合，单独锁依赖（迁出见 Phase 1.3）
+│  ├─ repositories/            PostgreSQL 聚合仓储，以及 local/ 下的 JSON/内存适配器
 │  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
 │                             postgres_store（门面）、storage、worker、auth 等
 ├─ frontend/                  Vue 3 + Vite 工作台（src/、e2e/、dist/）
-├─ tests/                     1,138 个测试函数；verification/ 为实验子系统的测试
+├─ tests/                     后端测试；verification/ 为实验子系统的测试
+├─ verification/              独立验证实验子系统，与产品后端分开管理
 ├─ eval/                      LLM 评估套件、smoke 与公开基准适配（contract_nli/）
 ├─ rules/general_commercial/  运行时中文规则库（patterns / presence）
 ├─ migrations/                19 个 Alembic 迁移
@@ -131,7 +134,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 结构约定：
 
-- `verification/` 是独立实验子系统（40 个模块，已移出 `app/`）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证；生产镜像只 `COPY app`，因此不再包含实验代码。
+- `verification/` 是独立实验子系统（40 个模块，已移出 `app/`）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证；生产镜像不复制实验模块，`scripts/` 采用[明确的运行脚本清单](docs/production.md#镜像内脚本边界2026-10-28)。
 - 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/specs/spec_layered_decoupling.md)。
 - `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
 - 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。

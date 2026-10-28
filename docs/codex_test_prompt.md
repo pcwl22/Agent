@@ -27,16 +27,16 @@ mypy
 python -m compileall -q app eval
 ```
 
-期望：全部通过；mypy 输出 `Success: no issues found in 17 source files`。
+期望：全部通过；当前 mypy 覆盖 48 个文件，新增模块后以配置和实际结果为准。
 
 ## 2. 核心测试（不依赖 PostgreSQL）
 
 ```bash
 pytest tests -q --allow-missing-postgres --ignore=tests/verification \
-  --basetemp artifacts/pytest-core --cov=app --cov-report=term
+  --basetemp artifacts/pytest-core --cov=app --cov-report=term --cov-fail-under=70
 ```
 
-期望：`780 passed / 84 skipped`，覆盖率约 **74%**。覆盖率只记录，不设阈值。
+期望：零失败，覆盖率不低于 **70%**；测试数量随开发变化。2026-10-28 的实测结果见[优化验收记录](archive/2026/optimization_delivery_validation_20261028.md)。
 
 ## 3. PostgreSQL 集成测试
 
@@ -63,7 +63,7 @@ pytest tests -q --basetemp artifacts/pytest-pg
 docker rm -f ca-tests-pg
 ```
 
-期望：全量 **1,773 passed / 5 skipped**，零失败。
+期望：零失败。当前分层验收分别运行产品测试和验证实验：产品 PG 回归为 880 passed / 2 skipped，验证实验为 911 passed / 3 skipped；Milvus 的两项跳过须在独立检索栈中补跑。不要把历史总数作为断言。
 
 ## 4. 验证实验子系统
 
@@ -122,7 +122,7 @@ npm run test:visual
 
 并在表格后列出：失败项的根因、修复内容（如有）、未覆盖或 blocked 的部分。
 
-## 9. 基线（用于对照，不是硬编码断言）
+## 9. 历史基线（2026-10-27，用于对照，不是硬编码断言）
 
 - 核心：780 passed / 84 skipped，覆盖率 74%
 - 全量含 PG：1,773 passed / 5 skipped

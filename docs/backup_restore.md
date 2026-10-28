@@ -73,7 +73,64 @@ The command restores the dump, runs `alembic upgrade head`, executes the full Po
 test suite, and writes a redacted restore evidence record under
 `backups/postgres/restore-evidence/`. The database URL is never written with its password.
 
-## Production controls
+## Coordinated database and file recovery
+
+A PostgreSQL dump includes business records, audit and checkpoints, but not the
+contract files or job payloads. A recoverable backup set must include:
+
+- The database dump, its existing digest/revision metadata, and the application image/version.
+- A snapshot of `contract_agent_data` mounted at `/app/data`, including
+  `contracts/` and `reports/job_payloads/` with their tenant subdirectories and any legacy paths.
+- The separately managed authentication/signing material mounted from `data/secrets/`
+  to `/run/secrets/contract-agent`, or a documented recovery reference in the secret manager.
+- A file manifest recording relative paths, sizes and SHA-256 digests. Keep the manifest
+  and all secret-bearing volume snapshots encrypted and access-controlled.
+
+For a simple consistent backup, pause ingress and stop API/worker writers gracefully,
+then take the database dump and data-volume snapshot during the same write-free window.
+Also stop other import/admin writers. Avoid forced termination of active reviews; verify
+that the processes have stopped before snapshotting. Keep PostgreSQL running for the
+dump. Restart the existing services after the backup completes, without deleting volumes.
+Online backups require a coordinated snapshot mechanism that has been tested against
+file creation/deletion races; separately timed database/file copies are not evidence of consistency.
+
+Restore drills must use an isolated Compose project, database and data volume. Restore
+the paired files at the same application paths recorded in task/checkpoint data before
+starting API or worker. Re-establish directory ownership for UID 10001 and the runtime
+database login/secret through the deployment's credential recovery process. Do not rotate
+the source deployment's credentials as part of a drill. Follow the migration and restricted
+role checks above, then verify original contract reads, a queued/interrupted task, completed
+report exports and tenant isolation. Record both database and file validation evidence.
+
+The Docker Nginx configuration resolves the backend service when its configuration
+is loaded. If restoration recreates the backend container at a different address,
+reload Nginx after the new container is attached to the network:
+
+```powershell
+docker compose -p YOUR_ISOLATED_PROJECT -f YOUR_RESTORE_COMPOSE exec -T frontend nginx -s reload
+```
+
+Then wait for `/api/health/live` and verify report reads/exports through the frontend.
+A healthy backend alone does not prove that Nginx has stopped using its previous address.
+
+### Payload retention and cleanup
+
+Successful and permanently failed reviews clean up their task payloads; dead-letter jobs
+retain payloads for manual retry until deleted or expired under
+`JOB_DEAD_LETTER_RETENTION_DAYS` (default 30 days). Filesystem deletion failures are
+recorded for retry through the existing cleanup queue. Workers perform reconciliation.
+Original contract files and PostgreSQL checkpoint retention are separate concerns; task
+payload cleanup does not imply those records have been removed.
+
+Do not delete files by age alone: queued, retrying and checkpointed tasks reference exact
+paths. Investigate an apparent orphan against contracts, jobs, checkpoints and cleanup
+records in the same tenant. The current application does not provide an automatic orphan
+contract/checkpoint purge. Define that retention separately and verify recovery before
+removing material manually. JSON-only development backups must include the entire
+`REPORT_STORE_DIR` (reports, jobs, links, execution/audit and cleanup records) and
+`CONTRACT_STORE_DIR`; stop its single writer while copying.
+
+## Managed backup controls
 
 The local scripts are operational helpers, not a replacement for managed backups. A
 production deployment must provide scheduled snapshots or `pgBackRest`/WAL archiving,

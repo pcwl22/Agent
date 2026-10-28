@@ -16,16 +16,27 @@
 - 输入为已解析的 Python 对象或 Pydantic DTO，输出为领域模型或 schema。
 - 可以调用 store、agent、rule_engine、evaluation helper、audit helper。
 - 不依赖 FastAPI 的 `Depends`、`UploadFile`、`APIRouter`。
+- 不导入 HTTP 装配模块 `app.dependencies`；兼容入口需要默认资源时使用 `app.runtime`。
+
+### Runtime 装配层（2026-10-28）
+
+- `app/runtime.py` 管理 Store 工厂、进程单例、租户 Agent 缓存和测试覆盖状态，供服务、Worker 和离线评估共用。
+- `app/dependencies.py` 负责认证身份到租户资源的 HTTP 绑定，并以同一函数对象导出公共工厂，保持 FastAPI `dependency_overrides` 的身份匹配。
+- 测试通过 `set_store_override` / `set_agent_override` 注入资源，避免修改私有单例变量。
+- 报告、任务、规则和迭代服务使用 `StoreWithViews` 及审查能力 Protocol；默认 mypy 覆盖这些服务与 runtime。
 
 ### Domain 层
 
 - `models.py`、`rule_engine.py`、`review_roles.py`、`contract_taxonomy.py` 等保持领域逻辑，不感知 HTTP。
 - 规则引擎负责确定性匹配和运行时规则状态，不负责 API 鉴权、前端展示布局或报告归档。
+- `app/review/` 承接文档、条款、风险和报告阶段实现，依赖 `ReviewContext` 能力协议；`app/agent.py` 负责图装配、审查入口与任务恢复。
+- 阶段实现不得反向导入 `app.agent`、`app.runtime` 或 HTTP 装配模块；`ContractState` 保留 checkpoint 字段名，核心内容使用明确的领域类型。
 
 ### Persistence 层
 
-- `storage.py`、`postgres_store.py` 和 `rule_version_store.py` 提供持久化接口。
+- `storage.py` 保留 JSON/内存存储的兼容导出，实际实现在 `repositories/local/`；`postgres_store.py` 组合 PostgreSQL 聚合仓储，`rule_version_store.py` 管理本地规则版本。
 - 上层通过 store 方法访问报告、任务和审计日志，不直接关心 JSON/PostgreSQL 细节。
+- services、routers 与 ports 不得直接导入 `app.repositories` 内的具体适配器，运行资源装配通过 `app.runtime` 选择实现。
 
 ## TDD 验收点
 

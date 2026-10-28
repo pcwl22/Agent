@@ -106,6 +106,43 @@ Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` �
 
 ## 3. 启动应用与 worker
 
+### 镜像内脚本边界（2026-10-28）
+
+后端、worker、迁移和卷初始化使用同一后端镜像。镜像只包含以下脚本：
+
+| 脚本 | 用途 |
+| --- | --- |
+| `apply_nltk_patch.py` | 构建期间应用并验证 NLTK 回补 |
+| `runtime_database.py` | 配置受限登录、向 API/worker 注入运行时连接 |
+| `provision_tenant.py` | 运维人员显式预置租户 |
+| `repair_production_rule_baseline.py` | 受治理的签名规则基线修复；本地 RC override 使用 |
+| `ingest_knowledge.py` | 按租户导入 RAG 知识 |
+
+账号初始化、发布准备、私有 holdout、评估、备份和实验探针从源码工作区及对应依赖环境运行。
+生产镜像不复制整个 `scripts/` 或 `verification/`。新增容器命令时应同步更新 Dockerfile
+的显式文件清单，并运行 `tests/test_runtime_packaging.py`；该测试验证复制后的 Python 布局、
+模块导入与 CLI 帮助入口，实际镜像构建及容器启动仍需独立验收。
+
+### 共享文件与本地存储边界
+
+| 内容 | Compose 路径 | 读写方与用途 |
+| --- | --- | --- |
+| 原合同 | `/app/data/contracts/<tenant>/` | API 保存，后续创建任务时读取 |
+| 任务载荷 | `/app/data/reports/job_payloads/<tenant>/` | API 写入，worker 解析、恢复和清理；checkpoint 保存的是路径 |
+| 运行时数据库密码 | `/app/data/secrets/runtime-db-password` | migrate 配置，API/worker 启动包装器读取 |
+| 本地报告与任务记录 | `REPORT_STORE_DIR` | 仅 JSON 开发模式使用；生产业务记录在 PostgreSQL |
+
+默认 backend、worker 和 migrate 将同一个 `contract_agent_data` 卷挂载至 `/app/data`。
+多主机部署必须使用所有相关进程可访问的共享存储，并维持相同的容器绝对路径、读写权限和
+原子重命名语义；仅共享数据库无法恢复缺少载荷文件的排队或中断任务。
+当前文件访问采用本地路径接口，对象存储需要额外适配，不能直接将 URL 填入目录配置。
+共享目录内可能保留升级前的旧载荷路径，恢复时应保持原相对结构。
+
+`app/storage.py` 保留兼容导入，JSON 与内存实现分别位于
+`app/repositories/local/json_store.py` 和 `memory_store.py`。两者均只服务默认租户。
+JSON 原子写入与进程内锁适用于本地单进程体验，不提供跨进程任务领取互斥；需要独立
+API/worker 或多副本时使用 PostgreSQL。备份、恢复与清理顺序见 [运行手册](backup_restore.md)。
+
 Windows 上优先使用 PowerShell 7 (`pwsh`)：
 
 ```powershell
