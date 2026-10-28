@@ -118,3 +118,30 @@ def test_address_guard_cleanup_runs_when_copy_helper_cleanup_fails(
 def test_query_count_must_be_positive(value):
     with pytest.raises(SystemExit):
         parser().parse_args(["--query-count", value])
+
+
+def test_network_uses_docker_selected_subnet_and_cleans_probe_on_failure(
+    tmp_path, monkeypatch
+):
+    run = verification(tmp_path)
+    calls = []
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        return (
+            b'[{"Subnet":"172.31.0.0/16"}]'
+            if args[:3] == ("docker", "network", "inspect")
+            else b""
+        )
+
+    monkeypatch.setattr(run, "command", command)
+    run.configure_network()
+    config = yaml.safe_load(run.compose_file.read_text(encoding="utf-8"))
+    assert config["networks"]["default"]["ipam"]["config"] == [
+        {"subnet": "172.31.0.0/16"}
+    ]
+    assert not run.subnet_probe_created
+    # An interrupted subnet discovery must clean up even before compose up.
+    run.subnet_probe_created = True
+    assert run.cleanup() == []
+    assert calls[-1] == ("docker", "network", "rm", run.subnet_probe)

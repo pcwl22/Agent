@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -117,6 +118,8 @@ class DeliveryVerification:
         }
         self.restore_volume = self.project + "_restoredata"
         self.address_guard = self.project + "-address-guard"
+        self.subnet_probe = self.project + "-subnet-probe"
+        self.subnet_probe_created = False
         self.copy_container = self.project + "-copy"
         self.started = False
         self.restore_volume_created = False
@@ -284,6 +287,35 @@ class DeliveryVerification:
         )
         require(workers, "Could not identify Nginx workers")
         return workers
+
+    def configure_network(self) -> None:
+        # Let Docker select a free pool, then explicitly declare that subnet.
+        # Older engines require user-configured IPAM for the address guard.
+        self.command("docker", "network", "create", self.subnet_probe)
+        self.subnet_probe_created = True
+        pools = json.loads(
+            self.command(
+                "docker",
+                "network",
+                "inspect",
+                self.subnet_probe,
+                "--format",
+                "{{json .IPAM.Config}}",
+            )
+        )
+        subnet = next(
+            item["Subnet"]
+            for item in pools
+            if ipaddress.ip_network(item["Subnet"]).version == 4
+        )
+        self.command("docker", "network", "rm", self.subnet_probe)
+        self.subnet_probe_created = False
+        config = yaml.safe_load(self.compose_file.read_text(encoding="utf-8"))
+        config["networks"] = {"default": {"ipam": {"config": [{"subnet": subnet}]}}}
+        self.compose_file.write_text(
+            yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
+        )
+        self.result["network_subnet"] = subnet
 
     def query_baseline(self) -> list[dict]:
         measurements = []
@@ -526,6 +558,7 @@ class DeliveryVerification:
             .strip()
             for image in (self.backend_image, self.frontend_image)
         }
+        self.configure_network()
         self.compose("config", "--quiet")
         existing = self.command(
             "docker",
@@ -620,6 +653,11 @@ class DeliveryVerification:
         if self.restore_volume_created:
             try:
                 self.command("docker", "volume", "rm", self.restore_volume)
+            except Exception as exc:
+                errors.append(str(exc))
+        if self.subnet_probe_created:
+            try:
+                self.command("docker", "network", "rm", self.subnet_probe)
             except Exception as exc:
                 errors.append(str(exc))
         return errors
