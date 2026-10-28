@@ -95,6 +95,27 @@ def test_command_timeout_preserves_redacted_evidence(tmp_path, monkeypatch):
     assert run.password not in log
 
 
+def test_recovery_network_cleanup_runs_even_after_other_cleanup_errors(
+    tmp_path, monkeypatch
+):
+    run = verification(tmp_path)
+    run.started = True
+    run.restore_volume_created = True
+    run.recovery_network_created = True
+    calls = []
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        if args[:3] == ("docker", "volume", "rm"):
+            raise RuntimeError("volume busy")
+        return b""
+
+    monkeypatch.setattr(run, "compose", lambda *a, **kw: b"")
+    monkeypatch.setattr(run, "command", command)
+    assert run.cleanup() == ["volume busy"]
+    assert ("docker", "network", "rm", run.recovery_network) in calls
+
+
 @pytest.mark.parametrize("value", ["0", "-1"])
 def test_query_count_must_be_positive(value):
     with pytest.raises(SystemExit):

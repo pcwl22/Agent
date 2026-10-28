@@ -116,9 +116,11 @@ class DeliveryVerification:
             "VERIFY_DB_PASSWORD": self.password,
         }
         self.restore_volume = self.project + "_restoredata"
+        self.recovery_network = self.project + "-recovery"
         self.copy_container = self.project + "-copy"
         self.started = False
         self.restore_volume_created = False
+        self.recovery_network_created = False
         self.base_url = ""
         self.sequence = 0
         self.result: dict = {
@@ -239,6 +241,51 @@ class DeliveryVerification:
                         "Invalid DOCX export",
                     )
 
+    def proxy_boundaries(self) -> None:
+        payload = json.dumps(
+            {"username": "delivery-check", "password": "invalid-test-password"}
+        ).encode()
+        try:
+            self.request("/api/auth/login", payload, "application/json")
+        except HTTPError as exc:
+            require(
+                exc.code == 401 and "detail" in json.loads(exc.read()),
+                "Login URI no longer reaches authentication",
+            )
+        else:
+            raise RuntimeError("Invalid login unexpectedly succeeded")
+        try:
+            self.request("/api/metrics")
+        except HTTPError as exc:
+            require(exc.code == 404, "Frontend exposed the metrics endpoint")
+        else:
+            raise RuntimeError("Frontend exposed the metrics endpoint")
+
+    def address(self, container: str) -> str:
+        networks = json.loads(
+            self.command(
+                "docker",
+                "inspect",
+                container,
+                "--format",
+                "{{json .NetworkSettings.Networks}}",
+            )
+        )
+        require(len(networks) == 1, "Expected a single backend network")
+        return next(iter(networks.values()))["IPAddress"]
+
+    def nginx_workers(self, container: str) -> list[str]:
+        processes = self.command(
+            "docker", "exec", container, "ps", "-o", "pid,args"
+        ).decode()
+        workers = sorted(
+            line.split()[0]
+            for line in processes.splitlines()
+            if "nginx: worker process" in line
+        )
+        require(workers, "Could not identify Nginx workers")
+        return workers
+
     def query_baseline(self) -> list[dict]:
         measurements = []
         for concurrency in (1, 4):
@@ -266,6 +313,10 @@ class DeliveryVerification:
         return measurements
 
     def recover(self, contract_id: str, first_task: str, report: dict) -> None:
+        frontend = self.compose("ps", "-q", "frontend").decode().strip()
+        workers_before = self.nginx_workers(frontend)
+        backend = self.compose("ps", "-q", "backend").decode().strip()
+        old_address = self.address(backend)
         self.compose("stop", "worker")
         queued = self.json(f"/api/contracts/{contract_id}/review", b"")
         require(
@@ -341,6 +392,35 @@ class DeliveryVerification:
             copy_code,
         )
         config = yaml.safe_load(self.compose_file.read_text(encoding="utf-8"))
+        # A new network guarantees a changed backend address even when Docker
+        # would otherwise reuse the released IP, avoiding a false-positive test.
+        existing_network = self.command(
+            "docker",
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "name=^" + self.recovery_network + "$",
+        )
+        require(
+            not existing_network.strip(), "Generated recovery network already exists"
+        )
+        self.command("docker", "network", "create", self.recovery_network)
+        self.recovery_network_created = True
+        self.command(
+            "docker",
+            "network",
+            "connect",
+            "--alias",
+            "postgres",
+            self.recovery_network,
+            postgres,
+        )
+        self.command("docker", "network", "connect", self.recovery_network, frontend)
+        config["networks"] = {
+            "recovery": {"external": True, "name": self.recovery_network}
+        }
+        config["services"]["backend"]["networks"] = ["recovery"]
         config["volumes"]["restored"] = {"external": True, "name": self.restore_volume}
         for service in ("backend", "worker"):
             config["services"][service]["environment"]["POSTGRES_DB"] = (
@@ -351,6 +431,7 @@ class DeliveryVerification:
         restore_config.write_text(
             yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
         )
+        recovery_started = time.monotonic()
         self.compose(
             "up",
             "-d",
@@ -360,8 +441,28 @@ class DeliveryVerification:
             "worker",
             config=restore_config,
         )
-        self.compose("exec", "-T", "frontend", "nginx", "-s", "reload")
+        new_backend = self.compose("ps", "-q", "backend").decode().strip()
+        new_address = self.address(new_backend)
+        require(new_address != old_address, "Backend IP did not change")
+        require(
+            self.compose("ps", "-q", "frontend").decode().strip() == frontend,
+            "Frontend was recreated",
+        )
+        self.result["backend_recovery"] = {
+            "old_address": old_address,
+            "new_address": new_address,
+            "frontend_unchanged": True,
+            "nginx_reload": False,
+        }
         self.wait_live()
+        workers_after = self.nginx_workers(frontend)
+        require(
+            workers_after == workers_before,
+            "Nginx workers changed during backend recovery",
+        )
+        self.result["backend_recovery"]["nginx_workers_unchanged"] = True
+        self.result["backend_recovery"]["seconds"] = time.monotonic() - recovery_started
+        self.proxy_boundaries()
         self.wait_job(queued["task_id"])
         self.exports(contract_id)
         checkpoint_code = (
@@ -392,7 +493,7 @@ class DeliveryVerification:
                 "restore_passed": True,
                 "restored_task": queued["task_id"],
                 "backup_sha256": hashlib.sha256(dump).hexdigest(),
-                "nginx_reload": True,
+                "nginx_reload": False,
             }
         )
 
@@ -472,6 +573,7 @@ class DeliveryVerification:
             "Source fingerprint differs",
         )
         self.exports(contract_id)
+        self.proxy_boundaries()
         self.result.update(
             {
                 "contract_id": contract_id,
@@ -519,6 +621,11 @@ class DeliveryVerification:
         if self.restore_volume_created:
             try:
                 self.command("docker", "volume", "rm", self.restore_volume)
+            except Exception as exc:
+                errors.append(str(exc))
+        if self.recovery_network_created:
+            try:
+                self.command("docker", "network", "rm", self.recovery_network)
             except Exception as exc:
                 errors.append(str(exc))
         return errors

@@ -138,6 +138,14 @@ Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` �
 当前文件访问采用本地路径接口，对象存储需要额外适配，不能直接将 URL 填入目录配置。
 共享目录内可能保留升级前的旧载荷路径，恢复时应保持原相对结构。
 
+前端 Nginx 在共享 upstream zone 中通过 Docker 内置 DNS `127.0.0.11` 解析 `backend`，
+缓存有效期为 5 秒；后端重建并更换 IP 后可自动重新连接，不需人工重载前端。
+这是当前 Docker 自定义网络的配置；将 Nginx 移出 Docker 时应使用对应环境的可信 DNS。
+服务停止与启动期间仍可能短暂返回 502，恢复验收应通过前端 `/api/health/live` 和报告导出确认。
+运行时动态解析依赖 Nginx OSS 1.27.3 或更高版本，当前锁定镜像实测为 1.27.5；
+配置约束见 [Nginx 官方 upstream 文档](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve)，
+Docker DNS 地址见 [Docker 网络文档](https://docs.docker.com/engine/network/#dns-services)。
+
 `app/storage.py` 保留兼容导入，JSON 与内存实现分别位于
 `app/repositories/local/json_store.py` 和 `memory_store.py`。两者均只服务默认租户。
 JSON 原子写入与进程内锁适用于本地单进程体验，不提供跨进程任务领取互斥；需要独立

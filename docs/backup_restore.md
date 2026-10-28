@@ -108,16 +108,22 @@ the source deployment's credentials as part of a drill. Follow the migration and
 role checks above, then verify original contract reads, a queued/interrupted task, completed
 report exports and tenant isolation. Record both database and file validation evidence.
 
-The Docker Nginx configuration resolves the backend service when its configuration
-is loaded. If restoration recreates the backend container at a different address,
-reload Nginx after the new container is attached to the network:
+Current frontend images dynamically resolve the backend through Docker's embedded
+DNS (`127.0.0.11`), with a five-second cache validity and a shared upstream zone.
+After the backend is attached to its network and becomes ready, verify recovery
+through `/api/health/live`; a brief 502 during the restart window is possible.
+The current delivery drill forces a changed backend IP and verifies that the
+frontend container and Nginx workers stay unchanged throughout recovery.
+
+Older frontend images with a fixed upstream address still need a reload after
+backend recreation. Until those images are upgraded, use:
 
 ```powershell
 docker compose -p YOUR_ISOLATED_PROJECT -f YOUR_RESTORE_COMPOSE exec -T frontend nginx -s reload
 ```
 
 Then wait for `/api/health/live` and verify report reads/exports through the frontend.
-A healthy backend alone does not prove that Nginx has stopped using its previous address.
+A healthy backend alone does not prove that the proxy is reaching its current address.
 
 ### Payload retention and cleanup
 

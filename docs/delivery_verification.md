@@ -9,7 +9,8 @@
 工具会构建当前后端和前端镜像，创建随机命名的 Compose 项目，在临时 PostgreSQL、API、
 独立 worker 与 Nginx 上验证合成合同上传、四阶段审查和 Markdown/PDF/DOCX 导出。
 随后停止写入，备份数据库、复制共享文件到另一数据卷，恢复至独立数据库，重建 API/worker，
-重载 Nginx，并检查排队任务继续执行及已完成 checkpoint 的复用。
+将后端迁至新网络以保证 IP 变化，保持前端容器与 Nginx worker 不变，检查代理自动恢复、
+登录路径、监控端点隔离、排队任务继续执行及已完成 checkpoint 的复用。
 
 本工具使用开发配置，关闭真实 LLM 和 RAG；正式发布还需要业务 holdout、生产配置和真实模型质量验证。
 PostgreSQL、Milvus、验证实验和前端完整测试仍按 [测试清单](codex_test_prompt.md) 分层执行。
@@ -21,6 +22,7 @@ PostgreSQL、Milvus、验证实验和前端完整测试仍按 [测试清单](cod
 - Compose 模板位于 `deploy/compose.verify.yml`；工具脚本从源码工作区运行，不加入生产镜像。
 - 默认输出为 `artifacts/delivery/agent-verify-<随机值>/`，包含配置、命令日志、配套数据库备份和 `result.json`。
 - `result.json` 包含源码 HEAD、源文件摘要、镜像 ID、审查/恢复结果、查询测量和清理结果。源码在运行期间变化时本次验证失败。
+- `backend_recovery` 记录旧/新 IP、前端容器和 Nginx worker 是否保持不变以及恢复耗时；恢复过程不执行 Nginx reload。
 - 无论成功或失败均尝试收集日志并清理本次创建的容器、网络和卷；日志采集失败不阻止清理。清理失败也返回非零状态，并记录在 `cleanup_errors`。
 - 输出文件与新镜像保留以供审阅。备份仅包含本次合成数据；仍应按本地证据保留策略管理这些文件。
 
@@ -37,7 +39,7 @@ python -m scripts.verify_delivery --output-dir artifacts/delivery --query-count 
 python -m scripts.verify_delivery --skip-build --backend-image YOUR_BACKEND_IMAGE --frontend-image YOUR_FRONTEND_IMAGE
 ```
 
-`--skip-build` 必须同时指定两个镜像，且证据明确标记 `build_skipped=true`。
+`--skip-build` 必须同时指定两个镜像，且证据明确标记 `build_skipped=true`。前端镜像须包含动态上游解析，旧静态解析镜像会在换 IP 验收时失败。
 这能验证这些镜像的运行行为，但不能证明它们由当前源码构建。
 默认构建模式会记录当前源码与实际构建镜像的身份，适合交付验收。
 
