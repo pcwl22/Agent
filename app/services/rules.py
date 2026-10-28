@@ -4,7 +4,10 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
+
+from app.ports.review import RuleEngineOwner
+from app.ports.views import StoreWithViews
 
 from app.services.store_access import audit
 from app.auth import ActorContext
@@ -23,16 +26,17 @@ from app.rule_artifacts import (
 from app.rule_engine import RuleEngine
 from app.schemas import RuleListItem, RuleTestRequest, RuleUpdate
 from app.ports.views import AggregateView
+from app.ports.view_protocols import RuleStoreView
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 
 
 
-def _rules_view(store: Any | None):
+def _rules_view(store: StoreWithViews | None) -> RuleStoreView:
     """Return the rules aggregate view, tolerating a missing store."""
-    return store.views.rules if store is not None else AggregateView(None, "rules")
+    return store.views.rules if store is not None else cast(RuleStoreView, AggregateView(None, "rules"))
 
 
-def list_rules(agent: Any, store: Any | None = None) -> list[RuleListItem]:
+def list_rules(agent: RuleEngineOwner, store: StoreWithViews | None = None) -> list[RuleListItem]:
     """Return runtime rules for management UI."""
     if store is not None:
         sync_rule_state(agent, store)
@@ -42,8 +46,8 @@ def list_rules(agent: Any, store: Any | None = None) -> list[RuleListItem]:
 def update_rule(
     rule_id: str,
     body: RuleUpdate,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> RuleListItem:
@@ -78,8 +82,8 @@ def update_rule(
 
 def delete_rule(
     rule_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict[str, str]:
@@ -110,8 +114,8 @@ def delete_rule(
 
 def save_rule_version(
     message: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict:
@@ -132,8 +136,8 @@ def save_rule_version(
 
 
 def list_rule_versions(
-    agent: Any,
-    store: Any | None = None,
+    agent: RuleEngineOwner,
+    store: StoreWithViews | None = None,
     *,
     limit: int | None = None,
     offset: int = 0,
@@ -151,8 +155,8 @@ def list_rule_versions(
 
 
 def list_rule_versions_page(
-    agent: Any,
-    store: Any | None = None,
+    agent: RuleEngineOwner,
+    store: StoreWithViews | None = None,
     *,
     limit: int,
     cursor: str | None = None,
@@ -172,7 +176,7 @@ def list_rule_versions_page(
     )
 
 
-def latest_rule_version_diff(agent: Any, store: Any | None = None) -> dict:
+def latest_rule_version_diff(agent: RuleEngineOwner, store: StoreWithViews | None = None) -> dict:
     if store is not None and hasattr(_rules_view(store), "list_rule_version_records"):
         try:
             versions = _rules_view(store).list_rule_version_records(limit=2, offset=0)
@@ -184,8 +188,8 @@ def latest_rule_version_diff(agent: Any, store: Any | None = None) -> dict:
 
 def delete_rule_version(
     version_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict[str, str]:
@@ -237,8 +241,8 @@ def delete_rule_version(
 
 def rollback_rule_version(
     version_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict:
@@ -248,7 +252,7 @@ def rollback_rule_version(
             raise NotFoundError("规则版本不存在")
         revision = sync_rule_state(agent, store)
         snapshot = version.get("snapshot") or {}
-        result = {
+        result: dict[str, Any] = {
             "version_id": version_id,
             "rule_count": len(snapshot.get("rules", [])),
             "message": "已回滚到指定规则版本",
@@ -287,21 +291,21 @@ def rollback_rule_version(
                 actor=actor,
             )
         return result
-    result = agent.rule_engine.rollback_version(version_id)
-    if result is None:
+    local_result = agent.rule_engine.rollback_version(version_id)
+    if local_result is None:
         raise NotFoundError("规则版本不存在")
     audit(
         "rule.version.rollback",
         "rule_version",
         version_id,
-        result,
+        local_result,
         store=store,
         actor=actor,
     )
-    return result
+    return local_result
 
 
-def test_rules(body: RuleTestRequest, agent: Any, store: Any) -> list[Finding]:
+def test_rules(body: RuleTestRequest, agent: RuleEngineOwner, store: StoreWithViews) -> list[Finding]:
     """Run the current rule configuration against ad hoc text."""
     sync_rule_state(agent, store)
     if not body.text.strip():
@@ -334,8 +338,8 @@ def test_rules(body: RuleTestRequest, agent: Any, store: Any) -> list[Finding]:
 
 
 def sync_rule_state(
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     force: bool = False,
     allow_initialize: bool = True,
@@ -409,7 +413,7 @@ def sync_rule_state(
     return revision
 
 
-def active_rule_artifact_identity(agent: Any) -> dict[str, Any]:
+def active_rule_artifact_identity(agent: RuleEngineOwner) -> dict[str, Any]:
     rule_engine = getattr(agent, "rule_engine", None)
     if rule_engine is None:
         return {}
@@ -419,8 +423,8 @@ def active_rule_artifact_identity(agent: Any) -> dict[str, Any]:
 
 def persist_current_rule_version(
     message: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     expected_revision: int,
     *,
     actor: ActorContext | None = None,
@@ -473,7 +477,7 @@ def persist_current_rule_version(
 
 def build_rule_version(
     message: str,
-    agent: Any,
+    agent: RuleEngineOwner,
     *,
     base_revision: int,
     parent_version_id: str | None,
@@ -505,8 +509,8 @@ def build_rule_version(
 
 
 def _persist_runtime_state(
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     expected_revision: int,
     candidate_snapshot: dict,
     *,

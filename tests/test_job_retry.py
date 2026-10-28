@@ -239,7 +239,7 @@ def test_review_job_idempotency_key_replays_and_conflicts(monkeypatch, tmp_path)
     from app import dependencies as deps
 
     store = InMemoryStore()
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     monkeypatch.setattr(settings, "job_run_inline", False)
     monkeypatch.setattr(settings, "app_api_key", "")
@@ -273,7 +273,7 @@ def test_dead_letter_job_can_be_manually_requeued(monkeypatch, tmp_path):
     from app import dependencies as deps
 
     store = InMemoryStore()
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     monkeypatch.setattr(settings, "app_api_key", "")
     payload = save_job_payload("job-manual-retry", "retry.txt", b"hello")

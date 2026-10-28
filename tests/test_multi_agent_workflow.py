@@ -70,6 +70,31 @@ def test_checkpoint_resumes_from_failed_risk_agent_without_repeating_document_or
     ]
 
 
+def test_local_checkpoint_resumes_across_agent_instances_and_reuses_completed_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "database_url", "")
+    path = tmp_path / "contract.txt"
+    path.write_text("第一条 付款。双方应在十日内付款。", encoding="utf-8")
+    task_id = f"job-local-checkpoint-{uuid.uuid4().hex}"
+
+    first = ContractReviewAgent()
+    monkeypatch.setattr(first, "_stage_rules", lambda _state: (_ for _ in ()).throw(TimeoutError()))
+    with pytest.raises(TimeoutError):
+        first.review_task(task_id, str(path), path.name)
+
+    resumed = ContractReviewAgent()
+    monkeypatch.setattr(resumed, "_stage_parse", lambda _state: (_ for _ in ()).throw(AssertionError("parse reran")))
+    monkeypatch.setattr(resumed, "_stage_split", lambda _state: (_ for _ in ()).throw(AssertionError("split reran")))
+    report = resumed.review_task(task_id, str(path), path.name)
+    assert [step.step for step in report.trace].count("parse") == 1
+    assert [step.step for step in report.trace].count("split") == 1
+    assert report.source_sha256
+
+    # A completed checkpoint returns its persisted report without re-reading input.
+    path.unlink()
+    completed = ContractReviewAgent().review_task(task_id, str(path), path.name)
+    assert completed.model_dump() == report.model_dump()
+
+
 def test_postgres_checkpoint_resumes_across_agent_instances(tmp_path, monkeypatch):
     database_url = os.getenv("TEST_DATABASE_URL")
     if not database_url:

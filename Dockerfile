@@ -22,7 +22,9 @@ COPY migrations ./migrations
 COPY app ./app
 COPY rules ./rules
 COPY knowledge ./knowledge
-COPY scripts ./scripts
+# Runtime and operational entry points only. Experiments and release preparation
+# run from the checkout with their own dependencies.
+COPY scripts/runtime_database.py scripts/provision_tenant.py scripts/repair_production_rule_baseline.py scripts/ingest_knowledge.py ./scripts/
 
 RUN useradd --create-home --uid 10001 contract-agent \
     && mkdir -p /app/data \

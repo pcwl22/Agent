@@ -257,7 +257,7 @@ def test_api_uses_store_for_report_recovery(monkeypatch):
 
     store = _MemoryStore()
     store.views.reports.save_report(_report("rpt-from-postgres"))
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.get("/report/rpt-from-postgres")
@@ -272,7 +272,7 @@ def test_api_deletes_archived_report(monkeypatch):
     store = _MemoryStore()
     report = _report("rpt-delete")
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     store.views.reports.save_report(report)
 
@@ -290,7 +290,7 @@ def test_api_ignores_process_cache_without_store_record(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -321,7 +321,7 @@ def test_api_updates_clause_text_and_marks_finding_resolved(monkeypatch):
     ]
     report.findings[0].clause_id = "c-001"
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
@@ -355,7 +355,7 @@ def test_api_appends_clause_for_missing_clause_finding(monkeypatch):
     report.findings[0].finding_type = FindingType.MISSING_CLAUSE
     report.findings[0].clause_id = None
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
@@ -385,7 +385,7 @@ def test_api_adds_manual_finding_and_updates_summary(monkeypatch):
         )
     ]
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
 
@@ -426,7 +426,7 @@ def test_existing_finding_status_update_remains_available_at_manual_quota(monkey
     store = _MemoryStore()
     report = _report("rpt-manual-quota")
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "max_manual_findings_per_report", 1)
     client = TestClient(api.app)
@@ -463,7 +463,7 @@ def test_review_job_success(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -498,7 +498,7 @@ def test_review_job_failure(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -530,7 +530,7 @@ def test_review_job_failure(monkeypatch):
 def test_new_endpoints_require_api_key(monkeypatch):
     import app.api as api
 
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "secret")
     api_state.JOBS.clear()
 
@@ -544,7 +544,7 @@ def test_review_endpoint_passes_span_extraction_choice(monkeypatch):
     import app.api as api
 
     captured = {}
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
 
     def fake_review(
@@ -577,7 +577,7 @@ def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
 
     store = _MemoryStore()
     captured = {}
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -1024,7 +1024,7 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     report = _report("rpt-feedback")
     report.findings[0].review_status = ReviewStatus.CONFIRMED
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
     maker = ActorContext(
@@ -1137,7 +1137,7 @@ def test_feedback_summary_counts_rule_linked_hybrid_findings(monkeypatch):
     ]
     report.summary = RiskSummary.from_findings(report.findings)
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -1219,7 +1219,7 @@ def test_rule_improvements_rank_actionable_feedback(monkeypatch):
     effective_report.summary = RiskSummary.from_findings(effective_report.findings)
     store.views.reports.save_report(noisy_report)
     store.views.reports.save_report(effective_report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -1311,7 +1311,7 @@ def test_rule_feedback_converts_to_real_sample_and_candidate(monkeypatch, tmp_pa
     report.summary = RiskSummary.from_findings(report.findings)
     store.views.reports.save_report(report)
 
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: tmp_path / "rule_candidates.json")
@@ -1349,7 +1349,7 @@ def test_rule_feedback_real_sample_requires_actionable_examples(monkeypatch, tmp
     report.findings[0].review_status = ReviewStatus.PENDING
     store.views.reports.save_report(report)
 
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
 
@@ -1472,8 +1472,8 @@ rules:
     )
 
     engine = RuleEngine(rules_dir)
-    monkeypatch.setattr(_deps, "_agent_override", SimpleNamespace(rule_engine=engine))
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_agent_override(SimpleNamespace(rule_engine=engine))
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
@@ -1500,7 +1500,7 @@ def test_rule_candidate_accept_is_fail_closed_for_unknown_candidate(monkeypatch,
     candidates_path = tmp_path / "rule_candidates.json"
     candidates_path.write_text("[]", encoding="utf-8")
 
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
@@ -1534,7 +1534,7 @@ def test_rule_candidate_reject_marks_candidate(monkeypatch, tmp_path: Path):
 """,
         encoding="utf-8",
     )
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 

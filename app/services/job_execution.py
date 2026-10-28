@@ -6,7 +6,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 from app import api_state
 from app.agent import ContractReviewAgent
@@ -20,11 +20,13 @@ from app.services.store_access import (
     save_report,
 )
 from app.config import settings
-from app.dependencies import get_agent, get_store
+from app.runtime import get_agent, get_store
 from app.logger import get_logger
 from app.metrics import job_processing_duration_seconds, job_queue_size, job_retries_total
 from app.models import JobStatus, ReviewJob, ReviewPerspective
 from app.ports.errors import AuditWriteError
+from app.ports.review import ContractReviewer
+from app.ports.views import StoreWithViews
 from app.services import canary as canary_service
 from app.services import review_jobs as review_job_service
 from app.services import rules as rule_service
@@ -46,11 +48,11 @@ def run_review_job(
     filename: str,
     span_extraction: bool = False,
     review_perspective: ReviewPerspective | str = ReviewPerspective.NEUTRAL,
-    store: Any | None = None,
-    agent: Any | None = None,
+    store: StoreWithViews | None = None,
+    agent: ContractReviewer | None = None,
     claimed_job: ReviewJob | None = None,
 ) -> None:
-    store = store or get_store()
+    store = cast(StoreWithViews, store or get_store())
     agent = agent or get_agent()
     job = claimed_job
     claimed_with_lease = job is not None
@@ -297,7 +299,7 @@ def run_review_job(
 def _delete_job_payload_safely(
     path: str | None,
     *,
-    store: Any | None = None,
+    store: StoreWithViews | None = None,
     job_id: str | None = None,
     cleanup_id: str | None = None,
 ) -> bool:
@@ -330,7 +332,7 @@ def _delete_job_payload_safely(
     return True
 
 
-def _schedule_inline_retry(job: ReviewJob, store: Any, agent: Any) -> None:
+def _schedule_inline_retry(job: ReviewJob, store: StoreWithViews, agent: ContractReviewer) -> None:
     """内联模式下自调度重试。
 
     API 进程没有任务轮询器:失败任务被置回 QUEUED 并设 next_run_at 后,
@@ -358,7 +360,7 @@ def _schedule_inline_retry(job: ReviewJob, store: Any, agent: Any) -> None:
     )
 
 
-def _delete_report_safely(report_id: str, store: Any) -> None:
+def _delete_report_safely(report_id: str, store: StoreWithViews) -> None:
     try:
         delete_stored_report(report_id, store=store)
     except Exception:  # noqa: BLE001
@@ -382,8 +384,8 @@ def _job_error_code(exc: Exception) -> str:
 def run_queued_jobs_once(
     limit: int = 10,
     *,
-    store: Any | None = None,
-    agent: Any | None = None,
+    store: StoreWithViews | None = None,
+    agent: ContractReviewer | None = None,
     worker_id: str = _WORKER_ID,
 ) -> int:
     """Run persisted queued/running jobs once.
@@ -391,7 +393,7 @@ def run_queued_jobs_once(
     This is intentionally framework-agnostic so it can later be called by a CLI,
     scheduler, or a dedicated worker process.
     """
-    store = store or get_store()
+    store = cast(StoreWithViews, store or get_store())
     agent = agent or get_agent()
     limit = max(0, limit)
     _reconcile_terminal_job_payloads(store)
@@ -435,12 +437,13 @@ def run_queued_jobs_once(
     return len(candidates)
 
 
-def _refresh_job_queue_metrics(store: Any) -> None:
+def _refresh_job_queue_metrics(store: StoreWithViews) -> None:
+    counts: dict[str, int]
     counter = getattr(store.views.jobs, "count_jobs_by_status", None)
     if callable(counter):
         counts = counter()
     else:
-        counts: dict[str, int] = {}
+        counts = {}
         for job in list_jobs(store=store):
             counts[job.status.value] = counts.get(job.status.value, 0) + 1
     tenant_id = getattr(store, "tenant_id", "default")
@@ -450,7 +453,7 @@ def _refresh_job_queue_metrics(store: Any) -> None:
         )
 
 
-def _reconcile_terminal_job_payloads(store: Any, *, limit: int = 100) -> int:
+def _reconcile_terminal_job_payloads(store: StoreWithViews, *, limit: int = 100) -> int:
     """Retry cleanup for terminal job payloads left by a prior filesystem error."""
     cleaned = 0
     list_cleanups = getattr(store.views.jobs, "list_job_payload_cleanups", None)
@@ -491,7 +494,7 @@ def _reconcile_terminal_job_payloads(store: Any, *, limit: int = 100) -> int:
     return cleaned
 
 
-def _purge_expired_dead_letters(store: Any) -> None:
+def _purge_expired_dead_letters(store: StoreWithViews) -> None:
     before = datetime.now(timezone.utc) - timedelta(
         days=settings.job_dead_letter_retention_days
     )

@@ -5,20 +5,21 @@ import hashlib
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from collections.abc import Callable
 
 from app import api_state
 from app.services.store_access import audit, audit_record, save_job
 from app.auth import ActorContext
 from app.config import settings
 from app.models import JobStatus, ReviewJob, ReviewPerspective
+from app.ports.views import StoreWithViews
 from app.services.exceptions import (
     ConflictError,
     NotFoundError,
     ServiceError,
     ValidationError,
 )
-from app.upload_utils import delete_job_payload, save_job_payload
+from app.upload_utils import UploadedContract, delete_job_payload, save_job_payload
 
 
 def cache_job(job: ReviewJob) -> None:
@@ -28,7 +29,7 @@ def cache_job(job: ReviewJob) -> None:
         api_state.JOBS.pop(job.job_id, None)
 
 
-def _save_job_or_cleanup(job: ReviewJob, store: Any) -> None:
+def _save_job_or_cleanup(job: ReviewJob, store: StoreWithViews) -> None:
     try:
         save_job(job, store=store)
     except Exception:
@@ -37,11 +38,11 @@ def _save_job_or_cleanup(job: ReviewJob, store: Any) -> None:
 
 
 def persist_review_job(
-    upload: Any,
+    upload: UploadedContract,
     span_extraction: bool,
     review_perspective: ReviewPerspective,
     idempotency_key: str | None,
-    store: Any,
+    store: StoreWithViews,
     actor: ActorContext | None = None,
 ) -> tuple[ReviewJob, bool]:
     """Persist a new review job and return ``(job, created)``."""
@@ -145,7 +146,7 @@ def persist_review_job(
     return job, True
 
 
-def get_review_job(job_id: str, store: Any) -> ReviewJob:
+def get_review_job(job_id: str, store: StoreWithViews) -> ReviewJob:
     if hasattr(store.views.jobs, "get_job"):
         job = store.views.jobs.get_job(job_id)
         if job is not None:
@@ -161,10 +162,10 @@ def get_review_job(job_id: str, store: Any) -> ReviewJob:
 
 def delete_dead_letter_job(
     job_id: str,
-    store: Any,
+    store: StoreWithViews,
     actor: ActorContext,
     *,
-    cleanup_payload: Any = delete_job_payload,
+    cleanup_payload: Callable[[str | None], None] = delete_job_payload,
 ) -> dict[str, str]:
     """Delete a dead-letter job and its persisted payload."""
     job = store.views.jobs.get_job(job_id) if hasattr(store.views.jobs, "get_job") else api_state.JOBS.get(job_id)
@@ -198,7 +199,7 @@ def delete_dead_letter_job(
     return {"status": "deleted", "job_id": job_id}
 
 
-def retry_dead_letter_job(job_id: str, store: Any, actor: ActorContext) -> ReviewJob:
+def retry_dead_letter_job(job_id: str, store: StoreWithViews, actor: ActorContext) -> ReviewJob:
     """Requeue a dead-letter job with a fresh attempt allowance."""
     job = store.views.jobs.get_job(job_id) if hasattr(store.views.jobs, "get_job") else api_state.JOBS.get(job_id)
     if job is None:

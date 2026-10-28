@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from app.cache.redis_client import set_agent_run_status
 from app.contract_records import AgentExecutionRecord
@@ -27,7 +27,7 @@ class BaseAgent:
         self._status(tenant_id, task_id, "running")
         started = time.perf_counter()
         working: dict[str, Any] = {**state, "trace": list(state.get("trace", []))}
-        status = "completed"
+        status: Literal["waiting", "running", "completed", "failed"] = "completed"
         error = ""
         try:
             working = dict(self.run(cast(ContractState, working)))

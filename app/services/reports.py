@@ -7,6 +7,9 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from app.ports.review import ContractReviewer
+from app.ports.views import StoreWithViews
+
 from app import metrics
 from app.services.store_access import (
     audit,
@@ -18,6 +21,7 @@ from app.services.store_access import (
     purge_cached_jobs_for_report,
     save_report,
 )
+from app.auth import ActorContext
 from app.config import settings
 from app.models import (
     Clause,
@@ -52,7 +56,7 @@ logger = get_logger(__name__)
 
 
 def list_reports(
-    store: Any,
+    store: StoreWithViews,
     *,
     limit: int = 100,
     cursor: str | None = None,
@@ -165,9 +169,9 @@ def review_contract(
     filename: str,
     span_extraction: bool,
     review_perspective: ReviewPerspective,
-    agent: Any,
-    store: Any,
-    actor: Any | None = None,
+    agent: ContractReviewer,
+    store: StoreWithViews,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Run the review pipeline under the process-wide admission budget."""
     with review_admission.slot():
@@ -188,9 +192,9 @@ def _review_contract(
     filename: str,
     span_extraction: bool,
     review_perspective: ReviewPerspective,
-    agent: Any,
-    store: Any,
-    actor: Any | None = None,
+    agent: ContractReviewer,
+    store: StoreWithViews,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Run the review pipeline and persist the resulting report."""
     rule_service.sync_rule_state(agent, store)
@@ -224,7 +228,7 @@ def _review_contract(
     return report
 
 
-def get_report(report_id: str, store: Any, *, actor: Any | None = None) -> ReviewReport:
+def get_report(report_id: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> ReviewReport:
     """Load one persisted report."""
     report = load_report(report_id, store=store)
     if report is None:
@@ -235,9 +239,9 @@ def get_report(report_id: str, store: Any, *, actor: Any | None = None) -> Revie
 
 def delete_report(
     report_id: str,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> dict[str, str]:
     """Delete a persisted report and any jobs that point to it."""
     atomic_with_payloads = getattr(store.views.reports, "delete_report_with_jobs_and_payloads", None)
@@ -291,7 +295,7 @@ def delete_report(
     return {"status": "deleted", "report_id": report_id}
 
 
-def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
+def _actor_audit_detail(actor: ActorContext | None) -> dict[str, Any]:
     if actor is None:
         return {}
     return {
@@ -304,7 +308,7 @@ def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
     }
 
 
-def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes:
+def report_pdf(report_id: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> bytes:
     """Render a persisted report to PDF bytes."""
     report = load_report(report_id, store=store)
     if report is None:
@@ -313,7 +317,7 @@ def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes
     return render_report_pdf(report)
 
 
-def export_report(report_id: str, format: str, store: Any, *, actor: Any | None = None) -> tuple[bytes, str]:
+def export_report(report_id: str, format: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> tuple[bytes, str]:
     from app.tools.export_tools import render_report_docx, render_report_markdown
     renderers = {
         "markdown": (lambda report: render_report_markdown(report).encode("utf-8"), "text/markdown; charset=utf-8"),
@@ -330,9 +334,9 @@ def export_report(report_id: str, format: str, store: Any, *, actor: Any | None 
 
 def modified_contract_docx(
     report_id: str,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> bytes:
     """Export the current, potentially edited contract text as DOCX."""
     report = load_report(report_id, store=store)
@@ -352,9 +356,9 @@ def update_finding_status(
     report_id: str,
     finding_id: str,
     body: ReviewStatusUpdate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Update the human review status for one finding."""
     report = _load_report_or_raise(report_id, store)
@@ -379,9 +383,9 @@ def update_finding_status(
 def add_manual_finding(
     report_id: str,
     body: ManualFindingCreate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Add a human-recorded finding that the machine review missed."""
     title = body.title.strip()
@@ -442,9 +446,9 @@ def update_clause_text(
     report_id: str,
     clause_id: str,
     body: ClauseUpdate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Modify report clause text and optionally mark a related finding resolved."""
     new_text = body.text.strip()
@@ -512,7 +516,7 @@ def update_clause_text(
     return report
 
 
-def _load_report_or_raise(report_id: str, store: Any) -> ReviewReport:
+def _load_report_or_raise(report_id: str, store: StoreWithViews) -> ReviewReport:
     report = load_report(report_id, store=store)
     if report is None:
         raise NotFoundError("报告不存在或已过期")
@@ -601,8 +605,8 @@ def _persist_clause_update(
     clause_id: str,
     finding_id: str | None,
     original_revision: int,
-    store: Any,
-    actor: Any | None,
+    store: StoreWithViews,
+    actor: ActorContext | None,
 ) -> None:
     _save_mutation(
         report,
@@ -629,13 +633,13 @@ def _expected_revision(report: ReviewReport, expected_revision: int | None) -> i
 def _save_mutation(
     report: ReviewReport,
     original_revision: int,
-    store: Any,
+    store: StoreWithViews,
     *,
     audit_action: str,
     audit_resource_type: str,
     audit_resource_id: str,
     audit_detail: dict[str, Any],
-    actor: Any | None,
+    actor: ActorContext | None,
 ) -> None:
     serialized_size = len(report.model_dump_json().encode("utf-8"))
     if serialized_size > settings.max_report_serialized_bytes:

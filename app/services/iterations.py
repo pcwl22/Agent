@@ -14,7 +14,11 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
+from app.ports.review import RuleEngineOwner
+from app.ports.views import StoreWithViews
+
 from app import evaluation
+from app.auth import ActorContext
 from app.config import settings
 from app.ports.views import view_for
 from app.rule_engine import RuleEngine
@@ -155,8 +159,8 @@ def run_autonomous_cycle(
     mode: str,
     max_candidates: int,
     policy: dict[str, Any] | None,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     proposer_actor: str = "autonomous-generator",
 ) -> dict[str, Any]:
     _require_autonomous_store(store)
@@ -455,8 +459,8 @@ def start_iteration(
     *,
     mode: str,
     policy: dict[str, Any] | None,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     proposer_actor: str | None = None,
     creation_audit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -597,8 +601,8 @@ def approve_iteration(
     iteration_id: str,
     *,
     actor: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     credential_id: str | None = None,
     audit_detail: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -689,8 +693,8 @@ def rollback_iteration(
     *,
     actor: str,
     reason: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     credential_id: str | None = None,
     audit_detail: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -764,8 +768,8 @@ def public_iteration(run: dict[str, Any]) -> dict[str, Any]:
 def delete_iteration_run(
     iteration_id: str,
     *,
-    store: Any,
-    actor: Any | None = None,
+    store: StoreWithViews,
+    actor: ActorContext | None = None,
 ) -> dict[str, Any] | None:
     if not hasattr(store.views.iterations, "delete_iteration_run"):
         raise IterationError("删除迭代需要 PostgreSQL 控制平面")
@@ -780,7 +784,7 @@ def delete_iteration_run(
         raise IterationError(str(exc)) from exc
 
 
-def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
+def _actor_audit_detail(actor: ActorContext | None) -> dict[str, Any]:
     if actor is None:
         return {}
     return {
@@ -865,7 +869,7 @@ def _merge_unique(existing: list[str], additions: list[str]) -> list[str]:
 
 
 def _is_low_risk_candidate(candidate: RuleCandidateItem, snapshot: dict[str, Any]) -> bool:
-    rule = next(
+    rule: dict[str, Any] = next(
         (item for item in snapshot.get("rules", []) if item.get("id") == candidate.rule_id),
         {},
     )
@@ -876,7 +880,7 @@ def _is_low_risk_candidate(candidate: RuleCandidateItem, snapshot: dict[str, Any
     )
 
 
-def _require_iteration_store(store: Any) -> None:
+def _require_iteration_store(store: StoreWithViews) -> None:
     required = (
         "create_iteration_run",
         "get_iteration_run",
@@ -890,7 +894,7 @@ def _require_iteration_store(store: Any) -> None:
             raise IterationError("自主迭代需要 PostgreSQL 控制平面")
 
 
-def _require_autonomous_store(store: Any) -> None:
+def _require_autonomous_store(store: StoreWithViews) -> None:
     required = (
         ("rules", "list_rule_candidates"),
         ("rules", "create_rule_candidate"),

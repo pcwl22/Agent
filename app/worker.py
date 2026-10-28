@@ -14,7 +14,7 @@ from prometheus_client import start_http_server
 
 from app.config import settings
 from app.logger import get_logger
-from app.dependencies import close_store, get_agent_for_tenant, get_store
+from app.runtime import close_store, get_agent_for_tenant, get_store
 from app.services.job_execution import run_queued_jobs_once
 
 logger = get_logger("worker")

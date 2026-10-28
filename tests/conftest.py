@@ -84,13 +84,13 @@ def inmemory_store(monkeypatch):
     monkeypatch.setattr(settings, "app_api_credentials_json", "")
     monkeypatch.setattr(settings, "app_users_json", "")
     monkeypatch.setattr(settings, "app_session_secret_file", "")
-    dependencies._agent_singleton = None
+    dependencies.set_agent_override(None)
     dependencies.set_store_override(InMemoryStore())
     try:
         yield
     finally:
         dependencies.reset_overrides()
-        dependencies._agent_singleton = None
+        dependencies.set_agent_override(None)
 
 
 @pytest.fixture(autouse=True)

@@ -169,7 +169,7 @@ def test_feedback_writes_only_redacted_candidate_sample_and_audit(monkeypatch, c
     import app.api as api
 
     store = DlpStore(_feedback_report())
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "app_environment", "development")
     client = TestClient(api.app)
@@ -226,7 +226,7 @@ def test_manual_real_sample_provenance_is_generated_server_side(monkeypatch):
     from app.services import dlp
 
     store = DlpStore(_feedback_report())
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "app_environment", "development")
     client = TestClient(api.app)

@@ -8,7 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.agents.base import BaseAgent
 from app.config import settings
-from app.graph.state import ContractState
+from app.graph.state import ClauseRetrieval, ContractState
 from app.logger import get_logger
 from app.models import LegalBasis, TraceStep
 from app.rag.retriever import KnowledgeRetriever
@@ -70,7 +70,7 @@ class RiskAgent(BaseAgent):
             categories = {
                 item["id"]: item["category"] for item in payload.get("clause_categories", [])
             }
-            retrieved = []
+            retrieved: list[ClauseRetrieval] = []
             for clause in payload.get("clauses", [])[:settings.rag_max_clauses]:
                 hits = retriever.retrieve(
                     f"{clause.heading or ''}\n{clause.text}"[:2000],

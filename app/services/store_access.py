@@ -17,7 +17,7 @@ from typing import Any, cast
 
 from app import api_state
 from app.auth import ActorContext
-from app.dependencies import get_store
+from app.runtime import get_store
 from app.logger import get_logger
 from app.models import ReviewJob, ReviewReport
 from app.ports.errors import AuditWriteError

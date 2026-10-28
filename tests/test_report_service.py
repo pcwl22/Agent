@@ -342,7 +342,7 @@ def test_report_api_returns_409_for_stale_revision(monkeypatch):
     store = InMemoryStore()
     report = _report("rpt-conflict")
     store.views.reports.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     response = TestClient(api.app).patch(

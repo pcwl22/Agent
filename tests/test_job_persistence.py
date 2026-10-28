@@ -83,7 +83,7 @@ def test_dead_letter_job_can_be_deleted_with_its_payload(monkeypatch, tmp_path):
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     payload = save_job_payload("job-delete-dead", "contract.txt", b"contract")
@@ -108,7 +108,7 @@ def test_terminal_job_read_does_not_retain_process_cache(monkeypatch):
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     job = ReviewJob(
         job_id="job-terminal-cache",
@@ -293,7 +293,7 @@ def test_api_job_status_survives_memory_cache_clear(monkeypatch):
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     store.views.jobs.save_job(
@@ -318,7 +318,7 @@ def test_api_job_status_prefers_persisted_worker_state_over_stale_cache(monkeypa
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     cached = ReviewJob(job_id="job-stale-cache", status=JobStatus.QUEUED, filename="c.txt")
     api_state.JOBS[cached.job_id] = cached
@@ -338,7 +338,7 @@ def test_api_job_status_does_not_return_cache_when_persisted_job_is_missing(monk
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     api_state.JOBS["job-ghost"] = ReviewJob(
         job_id="job-ghost",
@@ -356,7 +356,7 @@ def test_review_job_can_be_enqueue_only_for_dedicated_worker(monkeypatch, tmp_pa
     import app.api as api
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
     assert hasattr(settings, "job_run_inline")
@@ -406,7 +406,7 @@ def test_persisted_payload_job_can_be_recovered_by_worker(monkeypatch, tmp_path)
     from app.routers.jobs import run_queued_jobs_once
 
     store = InMemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "report_store_dir", str(tmp_path))
 
     payload_path = save_job_payload("job-recover", "recover.txt", b"hello")
