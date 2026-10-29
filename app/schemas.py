@@ -429,6 +429,10 @@ class FeedbackSummary(BaseModel):
     rule_dismissed: int
 
 
+RuleFeedbackPriority = Literal["high", "medium", "low"]
+RuleFeedbackAction = Literal["narrow", "promote", "review", "observe"]
+
+
 class RuleImprovementItem(BaseModel):
     rule_id: str
     title: str
@@ -438,21 +442,21 @@ class RuleImprovementItem(BaseModel):
     pending: int
     confirmed_rate: float
     dismissed_rate: float
-    priority: Literal["high", "medium", "low"]
-    action: Literal["narrow", "promote", "review", "observe"]
+    priority: RuleFeedbackPriority
+    action: RuleFeedbackAction
     recommendation: str
 
 
 class FeedbackConvertRequest(BaseModel):
-    action: Literal["narrow", "promote", "review", "observe"] | None = None
+    action: RuleFeedbackAction | None = None
 
 
 class RuleCandidateItem(BaseModel):
     candidate_id: str
     rule_id: str
     title: str
-    action: Literal["narrow", "promote", "review", "observe"]
-    priority: Literal["high", "medium", "low"]
+    action: RuleFeedbackAction
+    priority: RuleFeedbackPriority
     recommendation: str
     examples: list[str] = []
     example_fingerprints: list[str] = []

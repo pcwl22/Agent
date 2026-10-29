@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 from typing import Any
 import uuid
 
-from app.config import settings
+from app.config import Settings, settings
+from app.ports.review import RuleEngineOwner
+from app.ports.views import StoreWithViews, view_for
 from app.rule_artifacts import (
     RuleArtifactError,
     build_rule_artifact_manifest,
@@ -70,10 +72,10 @@ class RuleBaselineRepairResult:
 
 
 def prepare_rule_baseline_repair(
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
-    config: Any = settings,
+    config: Settings = settings,
     expected_rule_count: int = 40,
     message: str = "生产规则库初始化基线",
 ) -> RuleBaselineRepairPlan:
@@ -88,7 +90,7 @@ def prepare_rule_baseline_repair(
         "save_rule_version_and_activate_with_audit",
         "verify_audit_chain",
     )
-    missing = [name for name in required_methods if not callable(getattr(store, name, None))]
+    missing = [name for name in required_methods if not callable(getattr(view_for(store, name), name, None))]
     if missing:
         raise RuleBaselineRepairError(
             "store lacks governed PostgreSQL capabilities: " + ", ".join(missing)
@@ -181,9 +183,9 @@ def prepare_rule_baseline_repair(
 
 def repair_rule_baseline(
     plan: RuleBaselineRepairPlan,
-    store: Any,
+    store: StoreWithViews,
     *,
-    config: Any = settings,
+    config: Settings = settings,
 ) -> RuleBaselineRepairResult:
     """Atomically activate a prepared candidate, then independently verify it."""
     if not plan.repair_required:

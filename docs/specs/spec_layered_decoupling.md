@@ -23,7 +23,7 @@
 - `app/runtime.py` 管理 Store 工厂、进程单例、租户 Agent 缓存和测试覆盖状态，供服务、Worker 和离线评估共用。
 - `app/dependencies.py` 负责认证身份到租户资源的 HTTP 绑定，并以同一函数对象导出公共工厂，保持 FastAPI `dependency_overrides` 的身份匹配。
 - 测试通过 `set_store_override` / `set_agent_override` 注入资源，避免修改私有单例变量。
-- 报告、任务、规则和迭代服务使用 `StoreWithViews` 及审查能力 Protocol；默认 mypy 覆盖这些服务与 runtime。
+- 报告、任务、规则、迭代、灰度、反馈、真实样本和基线修复服务使用 `StoreWithViews`；需要规则引擎的治理用例使用 `RuleEngineOwner`，身份使用 `ActorContext`。默认 mypy 覆盖这些服务与 runtime。
 
 ### Domain 层
 
@@ -113,7 +113,7 @@ store.save_report(report)                 # AttributeError：门面已关闭
 
 ### 仍未覆盖
 
-1. Service 函数签名仍是 `store: Any`：协议与视图已存在并有契约测试，但没有 mypy 强制，注解迁移只做了文档价值最大的一部分。
+1. 治理主链的 Store、Agent 和 Actor 已纳入 mypy；持久化载荷与部分外围服务仍使用动态字典。反馈统计、证据与 Canary 观测已有明确结构，后续按业务边界逐步收紧其余载荷。
 2. `app/services/*.py` 里仍有 `get_store()` 服务定位（通过 `store_access` 兜底），理想形态是由组合根显式注入。
 3. 路由层对 `app.api_helpers` 的依赖仍在（`store_name`、`get_report_or_404`），它们属于 HTTP 语义，可接受。
 

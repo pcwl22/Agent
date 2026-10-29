@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
+from app.ports.review import RuleEngineOwner
+from app.ports.views import StoreWithViews
 from app import evaluation
 from app.services.store_access import audit, audit_record
 from app.auth import ActorContext
@@ -27,7 +29,7 @@ from app.services.real_sample_labels import (
 )
 
 
-def _load_samples(store: Any) -> list[dict[str, Any]]:
+def _load_samples(store: StoreWithViews) -> list[dict[str, Any]]:
     if hasattr(store.views.samples, "list_real_samples"):
         try:
             return store.views.samples.list_real_samples(limit=None, offset=0, include_holdout=True)
@@ -48,7 +50,7 @@ def _can_manage_verified_samples(actor: ActorContext) -> bool:
 
 
 def list_samples(
-    store: Any, *, limit: int, cursor: str | None, include_holdout: bool
+    store: StoreWithViews, *, limit: int, cursor: str | None, include_holdout: bool
 ) -> CursorPage[RealSampleItem]:
     """Return a visibility-filtered cursor page of governed samples."""
     if hasattr(store.views.samples, "list_real_samples_page"):
@@ -70,11 +72,18 @@ def list_samples(
     )
 
 
+class ValidationSummarizer(Protocol):
+    def __call__(
+        self, cases: list[dict[str, Any]], *, trend: list[dict[str, Any]],
+        agent: RuleEngineOwner,
+    ) -> EvaluationSummary: ...
+
+
 def build_validation_summary(
-    store: Any,
-    agent: Any,
+    store: StoreWithViews,
+    agent: RuleEngineOwner,
     *,
-    summarize: Any = evaluation.build_summary_from_cases,
+    summarize: ValidationSummarizer = evaluation.build_summary_from_cases,
 ) -> EvaluationSummary:
     """Evaluate only independently verified validation samples."""
     eligible: list[dict[str, Any]] = []
@@ -109,7 +118,7 @@ def _manual_provenance(
     )
 
 
-def create_sample(body: RealSampleCreate, actor: ActorContext, store: Any) -> RealSampleItem:
+def create_sample(body: RealSampleCreate, actor: ActorContext, store: StoreWithViews) -> RealSampleItem:
     """Protect, label, audit and persist a quarantined sample."""
     if not body.text.strip():
         raise ValidationError("样本文本为空")
@@ -141,7 +150,11 @@ def create_sample(body: RealSampleCreate, actor: ActorContext, store: Any) -> Re
         "evaluation.real_sample.create", "real_sample", sample.sample_id,
         {"name": sample.name, "source_label": sample.source_label}, actor=actor,
     )
-    atomic_create = getattr(store.views.samples, "create_real_sample_with_audit", None)
+    atomic_create = (
+        store.views.samples.create_real_sample_with_audit
+        if callable(getattr(store.views.samples, "create_real_sample_with_audit", None))
+        else None
+    )
     if callable(atomic_create):
         sample = RealSampleItem.model_validate(
             atomic_create(sample.model_dump(), audit_entry)
@@ -208,7 +221,7 @@ def _apply_update(
 
 
 def update_sample(
-    sample_id: str, body: RealSampleUpdate, actor: ActorContext, store: Any
+    sample_id: str, body: RealSampleUpdate, actor: ActorContext, store: StoreWithViews
 ) -> RealSampleItem:
     """Update sample metadata or governed labels with CAS protection."""
     def mutate(samples: list[dict[str, Any]]) -> RealSampleItem:
@@ -258,7 +271,11 @@ def update_sample(
             "evaluation.real_sample.update", "real_sample", sample_id,
             {"name": item.name, "source_label": item.source_label}, actor=actor,
         )
-        atomic_update = getattr(store.views.samples, "update_real_sample_with_audit", None)
+        atomic_update = (
+            store.views.samples.update_real_sample_with_audit
+            if callable(getattr(store.views.samples, "update_real_sample_with_audit", None))
+            else None
+        )
         if callable(atomic_update):
             persisted = atomic_update(
                 sample_id, updates, audit_entry,
@@ -288,7 +305,7 @@ def update_sample(
     return item
 
 
-def delete_sample(sample_id: str, actor: ActorContext, store: Any) -> dict[str, str]:
+def delete_sample(sample_id: str, actor: ActorContext, store: StoreWithViews) -> dict[str, str]:
     """Delete one sample and append its audit record atomically when possible."""
     def mutate(samples: list[dict[str, Any]]) -> None:
         for index, sample in enumerate(samples):
@@ -310,7 +327,11 @@ def delete_sample(sample_id: str, actor: ActorContext, store: Any) -> dict[str, 
         "evaluation.real_sample.delete", "real_sample", sample_id,
         {"sample_id": sample_id}, actor=actor,
     )
-    atomic_delete = getattr(store.views.samples, "delete_real_sample_with_audit", None)
+    atomic_delete = (
+        store.views.samples.delete_real_sample_with_audit
+        if callable(getattr(store.views.samples, "delete_real_sample_with_audit", None))
+        else None
+    )
     if callable(atomic_delete):
         if not atomic_delete(
             sample_id,
@@ -338,7 +359,7 @@ def verify_sample(
     sample_id: str,
     body: RealSampleVerifyRequest,
     actor: ActorContext,
-    store: Any,
+    store: StoreWithViews,
 ) -> RealSampleItem:
     """Apply maker-checker verification and persist it with CAS semantics."""
     current = next(
@@ -379,7 +400,11 @@ def verify_sample(
         "evaluation.real_sample.verify", "real_sample", sample_id,
         {"split": item.split, "label_policy": item.label_provenance.policy}, actor=actor,
     )
-    atomic_update = getattr(store.views.samples, "update_real_sample_with_audit", None)
+    atomic_update = (
+        store.views.samples.update_real_sample_with_audit
+        if callable(getattr(store.views.samples, "update_real_sample_with_audit", None))
+        else None
+    )
     if callable(atomic_update):
         persisted = atomic_update(
             sample_id, updates, audit_entry,

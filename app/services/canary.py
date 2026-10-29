@@ -6,12 +6,14 @@ import json
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TypedDict
 
 from app.services.store_access import audit, audit_record
+from app.auth import ActorContext
 from app.contract_taxonomy import infer_contract_type
+from app.ports.review import RuleEngineOwner
 from app.logger import get_logger
-from app.ports.views import view_for
+from app.ports.views import StoreWithViews, view_for
 from app.models import Finding, PipelineStatus, ReviewReport, RiskLevel, SourceType
 from app.rule_engine import RuleEngine
 from app.services.exceptions import ConflictError
@@ -21,6 +23,28 @@ logger = get_logger(__name__)
 
 class CanaryError(RuntimeError):
     pass
+
+
+class CanaryFinding(TypedDict):
+    rule_id: str
+    clause_id: str | None
+    finding_type: str
+    risk_level: str
+
+
+class CanaryObservation(TypedDict):
+    report_id: str
+    routing_key_hash: str
+    baseline_finding_count: int
+    candidate_finding_count: int
+    added_findings: list[CanaryFinding]
+    removed_findings: list[CanaryFinding]
+    baseline_latency_ms: float | None
+    candidate_latency_ms: float
+    latency_delta_ms: float | None
+    regression: bool
+    error_code: str | None
+    detail: dict[str, bool | str]
 
 
 def stable_canary_selected(
@@ -48,8 +72,8 @@ def create_canary_deployment(
     max_regression_rate: float,
     max_latency_increase_ms: float,
     actor: str,
-    store: Any,
-    audit_actor: Any | None = None,
+    store: StoreWithViews,
+    audit_actor: ActorContext | None = None,
 ) -> dict[str, Any]:
     _require_store(store, "create_canary_deployment")
     run = store.views.iterations.get_iteration_run(iteration_id)
@@ -73,7 +97,7 @@ def create_canary_deployment(
     if float(max_latency_increase_ms) < 0:
         raise CanaryError("Canary latency 阈值不能为负数")
     now = datetime.now(timezone.utc).isoformat()
-    deployment = {
+    deployment: dict[str, Any] = {
         "deployment_id": f"dep-canary-{uuid.uuid4().hex[:12]}",
         "iteration_id": iteration_id,
         "deployment_type": "observation_canary",
@@ -109,7 +133,11 @@ def create_canary_deployment(
         },
         actor=audit_actor,
     )
-    atomic_create = getattr(store.views.canary, "create_canary_deployment_with_event_and_audit", None)
+    atomic_create = (
+        store.views.canary.create_canary_deployment_with_event_and_audit
+        if callable(getattr(store.views.canary, "create_canary_deployment_with_event_and_audit", None))
+        else None
+    )
     try:
         if callable(atomic_create):
             created = atomic_create(deployment, event_type, event_detail, audit_entry)
@@ -135,8 +163,12 @@ def public_deployment(deployment: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def require_canary_promotion_ready(iteration_id: str, store: Any) -> None:
-    getter = getattr(store.views.canary, "get_iteration_canary_gate", None)
+def require_canary_promotion_ready(iteration_id: str, store: StoreWithViews) -> None:
+    getter = (
+        store.views.canary.get_iteration_canary_gate
+        if callable(getattr(store.views.canary, "get_iteration_canary_gate", None))
+        else None
+    )
     if not callable(getter):
         return
     gate = getter(iteration_id)
@@ -150,7 +182,7 @@ def require_canary_promotion_ready(iteration_id: str, store: Any) -> None:
     raise CanaryError("Canary 尚未达到晋级所需的最小稳定观测数")
 
 
-def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
+def observe_report(*, report: ReviewReport, agent: RuleEngineOwner, store: StoreWithViews) -> None:
     """Run selected candidate rules without modifying the user-visible report."""
     if report.pipeline_status != PipelineStatus.COMPLETE:
         logger.warning(
@@ -159,8 +191,16 @@ def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
             report.report_id,
         )
         return
-    list_deployments = getattr(store.views.canary, "list_active_canary_deployments", None)
-    record_observation = getattr(store.views.canary, "record_shadow_observation", None)
+    list_deployments = (
+        store.views.canary.list_active_canary_deployments
+        if callable(getattr(store.views.canary, "list_active_canary_deployments", None))
+        else None
+    )
+    record_observation = (
+        store.views.canary.record_shadow_observation
+        if callable(getattr(store.views.canary, "record_shadow_observation", None))
+        else None
+    )
     if not callable(list_deployments) or not callable(record_observation):
         return
     routing_key = report.source_sha256 or report.current_text_sha256 or report.report_id
@@ -179,7 +219,7 @@ def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
             ):
                 continue
             observation = _build_observation(report, agent, deployment, routing_key)
-            record_observation(deployment_id, observation)
+            record_observation(deployment_id, dict(observation))
         except Exception as exc:  # noqa: BLE001 - canary must never fail user review
             logger.exception(
                 "Canary 观测失败并降级: deployment=%s report=%s",
@@ -187,23 +227,21 @@ def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
                 report.report_id,
             )
             try:
-                record_observation(
-                    deployment_id,
-                    {
-                        "report_id": report.report_id,
-                        "routing_key_hash": _routing_key_hash(routing_key),
-                        "baseline_finding_count": len(_rule_finding_map(report.findings)),
-                        "candidate_finding_count": 0,
-                        "added_findings": [],
-                        "removed_findings": [],
-                        "baseline_latency_ms": _baseline_rule_latency(report),
-                        "candidate_latency_ms": 0.0,
-                        "latency_delta_ms": None,
-                        "regression": True,
-                        "error_code": "canary_observation_failed",
-                        "detail": {"error_type": type(exc).__name__},
-                    },
-                )
+                failed_observation: CanaryObservation = {
+                    "report_id": report.report_id,
+                    "routing_key_hash": _routing_key_hash(routing_key),
+                    "baseline_finding_count": len(_rule_finding_map(report.findings)),
+                    "candidate_finding_count": 0,
+                    "added_findings": [],
+                    "removed_findings": [],
+                    "baseline_latency_ms": _baseline_rule_latency(report),
+                    "candidate_latency_ms": 0.0,
+                    "latency_delta_ms": None,
+                    "regression": True,
+                    "error_code": "canary_observation_failed",
+                    "detail": {"error_type": type(exc).__name__},
+                }
+                record_observation(deployment_id, dict(failed_observation))
             except Exception:  # noqa: BLE001 - availability boundary
                 logger.exception(
                     "Canary 失败观测也无法持久化: deployment=%s",
@@ -213,10 +251,10 @@ def observe_report(*, report: ReviewReport, agent: Any, store: Any) -> None:
 
 def _build_observation(
     report: ReviewReport,
-    agent: Any,
+    agent: RuleEngineOwner,
     deployment: dict[str, Any],
     routing_key: str,
-) -> dict[str, Any]:
+) -> CanaryObservation:
     snapshot = dict(dict(deployment.get("artifacts") or {}).get("candidate_snapshot") or {})
     if not snapshot:
         raise CanaryError("Canary candidate snapshot 不存在")
@@ -267,12 +305,12 @@ def _build_observation(
     }
 
 
-def _rule_finding_map(findings: list[Finding]) -> dict[str, dict[str, Any]]:
-    result: dict[str, dict[str, Any]] = {}
+def _rule_finding_map(findings: list[Finding]) -> dict[str, CanaryFinding]:
+    result: dict[str, CanaryFinding] = {}
     for finding in findings:
         if finding.evidence.source_type != SourceType.RULE:
             continue
-        item = {
+        item: CanaryFinding = {
             "rule_id": finding.evidence.rule_id or "",
             "clause_id": finding.clause_id,
             "finding_type": finding.finding_type.value,
@@ -297,7 +335,7 @@ def _snapshot_digest(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _require_store(store: Any, method: str) -> None:
+def _require_store(store: StoreWithViews, method: str) -> None:
     view = view_for(store, method)
     if (
         not hasattr(store.views.iterations, "get_iteration_run")
