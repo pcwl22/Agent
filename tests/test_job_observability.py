@@ -5,13 +5,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import metrics
+from app import api_state, metrics
 from app.config import settings
 from app.models import JobStatus, ReviewJob, ReviewReport
 from app.services import job_execution
 from app.services.job_runtime import JobLeaseHeartbeat
 from app.services.job_observability import record_claim, record_completion
 from app.storage import InMemoryStore
+from app.ports.views import attach_aggregate_views
 
 
 class Recorder:
@@ -104,12 +105,14 @@ def test_retry_records_first_queue_once_and_completion_only_after_success(record
     assert terminal.first_started_at == first.first_started_at
     assert len(recorded["job_first_queue_duration_seconds"].observations) == 1
     assert len(recorded["job_cycle_duration_seconds"].observations) == 1
-    assert recorded["job_cycle_duration_seconds"].observations[0] == (
-        terminal.completed_at - terminal.enqueued_at
-    ).total_seconds()
-    assert recorded["job_first_queue_duration_seconds"].observations[0] == (
-        terminal.first_started_at - terminal.enqueued_at
-    ).total_seconds()
+    assert (
+        recorded["job_cycle_duration_seconds"].observations[0]
+        == (terminal.completed_at - terminal.enqueued_at).total_seconds()
+    )
+    assert (
+        recorded["job_first_queue_duration_seconds"].observations[0]
+        == (terminal.first_started_at - terminal.enqueued_at).total_seconds()
+    )
     assert recorded["job_cycle_duration_seconds"].labels_seen == [
         {"tenant_id": "default", "status": "succeeded"}
     ]
@@ -183,6 +186,42 @@ def test_unknown_timezone_is_not_invented_for_metrics(recorded):
     record_completion(job, "default")
     assert recorded["job_first_queue_duration_seconds"].observations == []
     assert recorded["job_cycle_duration_seconds"].observations == []
+
+
+def test_legacy_adapter_failure_to_persist_does_not_emit_completion(recorded):
+    class LegacyStore:
+        def __init__(self):
+            self.job = ReviewJob(
+                job_id="legacy-write-failure",
+                status=JobStatus.QUEUED,
+                filename="synthetic.txt",
+                enqueued_at=datetime.now(timezone.utc),
+            )
+            attach_aggregate_views(self)
+
+        def get_job(self, job_id):
+            return self.job.model_copy(deep=True)
+
+        def save_job(self, job):
+            if job.status == JobStatus.FAILED:
+                raise OSError("injected persistence failure")
+            self.job = job.model_copy(deep=True)
+
+    def invalid(*args, **kwargs):
+        raise ValueError("injected non-retryable input")
+
+    store = LegacyStore()
+    with pytest.raises(OSError, match="persistence failure"):
+        job_execution.run_review_job(
+            store.job.job_id,
+            b"synthetic",
+            "synthetic.txt",
+            store=store,
+            agent=SimpleNamespace(review=invalid),
+        )
+    api_state.JOBS.pop(store.job.job_id, None)
+    assert recorded["job_cycle_duration_seconds"].observations == []
+    assert recorded["worker_inflight_jobs"].balance == 0
 
 
 def test_failed_census_does_not_publish_zero_or_freshness(recorded, monkeypatch):

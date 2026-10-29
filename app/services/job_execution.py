@@ -282,11 +282,11 @@ def run_review_job(
             logger.exception("任务失败状态写入失败: %s", job_id)
             updated = False
         if updated:
+            if not lease_guarded:
+                save_job(job, store=store)
             record_completion(job, tenant_id)
             if job.status == JobStatus.QUEUED:
                 job_retries_total.labels(tenant_id=tenant_id).inc()
-            if not lease_guarded:
-                save_job(job, store=store)
             _cache_job(job)
             if job.status == JobStatus.FAILED:
                 _delete_job_payload_safely(

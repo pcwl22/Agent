@@ -158,6 +158,8 @@
 - 新增首次排队与本轮总完成分布、可领取/退避/有效租约/过期租约快照及其新鲜度、worker 轮询/inflight/续租指标。共享队列快照按存活且新鲜的实例去重，失败采集不发布假的空队列。
 - readiness 用轻量只读 revision 查询验证数据库，关闭临时租户视图；liveness 与付费模型调用保持独立。长任务的续租与空闲轮询停滞分开判断。
 - 增加 15 条参数/记录/告警规则及 8 组 promtool 场景测试，CI/Release Quality 固定工具镜像摘要执行；规则与恢复手册见[运行观测说明](job_observability.md)。阈值为可调整演示值，不是生产 SLO。
-- 本地核心回归 849 passed / 90 skipped，覆盖率 75.38%；隔离 PostgreSQL 回归 937 passed / 2 skipped（未配置 Milvus）。mypy 55 个文件、Ruff、diff 与告警规则测试通过。
-- 旧库执行 19→20→19→20 往返，旧任务状态与未知时间保留；真实镜像的审查/导出和配套恢复通过。最终演练 `agent-verify-73f34edce56347af` 精确比对 Histogram sum/count 与数据库时间线，恢复前后均通过，已完成任务时间不变，资源清理无残留。
+- 本地核心回归 850 passed / 90 skipped，覆盖率 75.40%；隔离 PostgreSQL 回归 938 passed / 2 skipped（未配置 Milvus）。mypy 55 个文件、Ruff、diff 与告警规则测试通过。
+- 旧库执行 19→20→19→20 往返，旧任务状态与未知时间保留；真实镜像的审查/导出和配套恢复通过。最终演练 `agent-verify-0cabd4b8f13048e4` 精确比对 Histogram sum/count 与数据库时间线，恢复前后均通过，已完成任务时间不变，资源清理无残留。
 - 详细本地证据见[本阶段验收记录](archive/2026/job_observability_validation_20261029.md)。最新远端结果以 PR 当前 HEAD 为准。
+
+- 补充旧适配器终态落盘失败保护：先确认保存成功再记录完成分布，失败不产生已完成样本。最终代码重新构建镜像并重复全量核心、PostgreSQL 与恢复对账验收。
