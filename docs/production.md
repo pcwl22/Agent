@@ -212,7 +212,13 @@ worker 默认每 5 秒轮询一次，且只轮询 `WORKER_TENANT_IDS` 中显式�
 ```powershell
 python -m app.worker --once --limit 10
 python -m app.worker --poll-seconds 2
+python -m app.worker --limit 10 --tenant-quantum 1 --poll-seconds 2
 ```
+
+多租户共用单个 worker、且长短任务混合时，可用 `--tenant-quantum 1` 在批次内轮转租户，
+每个租户的整批总额度仍由 `--limit` 限制，切换租户之间不增加轮询等待。暂时无任务的
+租户留到下一批次再检查。未提供切片参数时沿用整批调度；单个任务仍串行执行，不能被抢占。
+使用 [隔离负载工具](load_verification.md) 对比等待时间、吞吐与重试，再决定生产参数。
 
 Compose worker 在私有网络监听 `WORKER_METRICS_PORT=9101`，该端口只使用 `expose`，不得映射到
 宿主或公网。它导出队列深度、任务耗时、重试和进程内业务指标。backend 的 `/metrics` 必须

@@ -89,6 +89,9 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 交付验证可执行 `python -m scripts.verify_delivery`，自动构建独立镜像并验证审查、导出和配套恢复；
 使用方式与证据说明见[一键隔离交付验证](docs/delivery_verification.md)。
 
+多租户负载验证可执行 `python -m scripts.verify_load`，比较长短合同积压、失败重试和租户等待时间；
+`--tenant-quantum` 可启用 worker 批次内轮转，测量方式见[隔离负载验证](docs/load_verification.md)。
+
 | 层 | 技术与职责 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |

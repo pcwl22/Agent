@@ -532,7 +532,7 @@ class DeliveryVerification:
             }
         )
 
-    def verify(self) -> None:
+    def start_stack(self) -> None:
         print("Checking Docker and recording source identity", flush=True)
         self.command("docker", "version", "--format", "{{.Server.Version}}")
         self.result["source"] = source_identity(REPOSITORY)
@@ -580,6 +580,9 @@ class DeliveryVerification:
             "http://" + self.compose("port", "frontend", "8080").decode().strip()
         )
         self.wait_live()
+
+    def verify(self) -> None:
+        self.start_stack()
         require(
             b'<div id="app"></div>' in self.request("/"),
             "Frontend did not serve the app",
@@ -688,7 +691,7 @@ def positive(value: str) -> int:
     return number
 
 
-def parser() -> argparse.ArgumentParser:
+def parser(*, include_queries: bool = True) -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument(
         "--output-dir", type=Path, default=REPOSITORY / "artifacts/delivery"
@@ -700,7 +703,8 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Verify explicitly supplied existing images",
     )
-    result.add_argument("--query-count", type=positive, default=100)
+    if include_queries:
+        result.add_argument("--query-count", type=positive, default=100)
     result.add_argument("--startup-timeout", type=positive, default=180)
     result.add_argument("--review-timeout", type=positive, default=120)
     result.add_argument("--build-timeout", type=positive, default=1200)

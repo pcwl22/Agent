@@ -41,10 +41,21 @@ def _non_negative_float(value: str) -> float:
     return parsed
 
 
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be > 0")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run persisted contract review jobs")
     parser.add_argument("--once", action="store_true", help="claim and run one batch, then exit")
     parser.add_argument("--limit", type=_non_negative_int, default=10, help="jobs claimed per batch")
+    parser.add_argument(
+        "--tenant-quantum", type=_positive_int,
+        help="maximum consecutive jobs per tenant within a batch; e.g. 1 for interleaving",
+    )
     parser.add_argument(
         "--poll-seconds",
         type=_non_negative_float,
@@ -104,31 +115,36 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     try:
         while not _shutdown_requested:
-            for tenant_id in settings.worker_tenants:
-                # 在处理每个租户前检查是否需要关机
-                if _shutdown_requested:
-                    logger.info("关机信号已触发,停止领取新任务")
-                    break
-
-                tenant_store = _store_for_tenant(root_store, tenant_id)
-                worker_id = _worker_id_for_tenant(base_worker_id, tenant_id)
-                try:
-                    processed = run_queued_jobs_once(
-                        args.limit,
-                        store=tenant_store,
-                        agent=get_agent_for_tenant(tenant_id),
-                        worker_id=worker_id,
+            remaining = dict.fromkeys(settings.worker_tenants, args.limit)
+            while remaining and not _shutdown_requested:
+                for tenant_id in list(remaining):
+                    # Yield after each slice without sleeping between tenants.
+                    if _shutdown_requested:
+                        logger.info("关机信号已触发,停止领取新任务")
+                        break
+                    limit = min(remaining[tenant_id], args.tenant_quantum or args.limit)
+                    tenant_store = _store_for_tenant(root_store, tenant_id)
+                    worker_id = _worker_id_for_tenant(base_worker_id, tenant_id)
+                    try:
+                        processed = run_queued_jobs_once(
+                            limit,
+                            store=tenant_store,
+                            agent=get_agent_for_tenant(tenant_id),
+                            worker_id=worker_id,
+                        )
+                    finally:
+                        if tenant_store is not root_store and hasattr(tenant_store, "close"):
+                            tenant_store.close()
+                    remaining[tenant_id] -= processed
+                    if processed < limit or remaining[tenant_id] <= 0:
+                        del remaining[tenant_id]
+                    log_method = logger.info if processed else logger.debug
+                    log_method(
+                        "worker 批次完成: worker=%s tenant=%s processed=%s",
+                        worker_id,
+                        tenant_id,
+                        processed,
                     )
-                finally:
-                    if tenant_store is not root_store and hasattr(tenant_store, "close"):
-                        tenant_store.close()
-                log_method = logger.info if processed else logger.debug
-                log_method(
-                    "worker 批次完成: worker=%s tenant=%s processed=%s",
-                    worker_id,
-                    tenant_id,
-                    processed,
-                )
             if args.once:
                 return 0
             if not _shutdown_requested:
