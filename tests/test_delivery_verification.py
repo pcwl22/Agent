@@ -50,7 +50,7 @@ def test_partial_start_failure_still_collects_logs_and_cleans_project(
     evidence = json.loads((run.output / "result.json").read_text())
     assert evidence["error"] == "partial start failed"
     assert evidence["log_collection_error"] == "logging unavailable"
-    assert ("down", "-v", "--remove-orphans") in calls
+    assert ("--profile", "*", "down", "-v", "--remove-orphans") in calls
 
 
 def test_project_cleanup_failure_does_not_prevent_restored_volume_cleanup(
@@ -64,7 +64,7 @@ def test_project_cleanup_failure_does_not_prevent_restored_volume_cleanup(
         run.restore_volume_created = True
 
     def compose(*args, **kwargs):
-        if args[0] == "down":
+        if "down" in args:
             raise RuntimeError("project cleanup failed")
         return b""
 
@@ -106,12 +106,33 @@ def test_address_guard_cleanup_runs_when_copy_helper_cleanup_fails(
         calls.append(args)
         if args == ("docker", "rm", "-f", run.copy_container):
             raise RuntimeError("copy helper busy")
-        return b"container-id" if args[:3] == ("docker", "ps", "-a") else b""
+        return b"container-id" if any(a.startswith("name=^/") for a in args) else b""
 
     monkeypatch.setattr(run, "compose", lambda *a, **kw: b"")
     monkeypatch.setattr(run, "command", command)
     assert run.cleanup() == ["copy helper busy"]
     assert ("docker", "rm", "-f", run.address_guard) in calls
+
+
+@pytest.mark.parametrize("resource,arguments", [
+    ("containers", ("ps", "-a", "-q")),
+    ("volumes", ("volume", "ls", "-q")),
+    ("networks", ("network", "ls", "-q")),
+])
+def test_cleanup_reports_profile_or_resource_remnants(tmp_path, monkeypatch, resource, arguments):
+    run = verification(tmp_path)
+    run.started = True
+    compose_calls = []
+    monkeypatch.setattr(run, "compose", lambda *args, **kw: compose_calls.append(args) or b"")
+
+    def command(*args, **kwargs):
+        return b"leftover" if args == (
+            "docker", *arguments, "--filter", "label=com.docker.compose.project=" + run.project,
+        ) else b""
+
+    monkeypatch.setattr(run, "command", command)
+    assert run.cleanup() == ["Verification project still has " + resource]
+    assert ("--profile", "*", "down", "-v", "--remove-orphans") in compose_calls
 
 
 @pytest.mark.parametrize("value", ["0", "-1"])

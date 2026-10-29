@@ -650,7 +650,8 @@ class DeliveryVerification:
                 except Exception as exc:
                     errors.append(str(exc))
             try:
-                self.compose("down", "-v", "--remove-orphans")
+                # Include stopped services hidden behind profiles (load worker).
+                self.compose("--profile", "*", "down", "-v", "--remove-orphans")
             except Exception as exc:
                 errors.append(str(exc))
         if self.restore_volume_created:
@@ -663,6 +664,21 @@ class DeliveryVerification:
                 self.command("docker", "network", "rm", self.subnet_probe)
             except Exception as exc:
                 errors.append(str(exc))
+        if self.started:
+            for resource, arguments in (
+                ("containers", ("ps", "-a", "-q")),
+                ("volumes", ("volume", "ls", "-q")),
+                ("networks", ("network", "ls", "-q")),
+            ):
+                try:
+                    remaining = self.command(
+                        "docker", *arguments, "--filter",
+                        "label=com.docker.compose.project=" + self.project,
+                    )
+                    if remaining.strip():
+                        errors.append("Verification project still has " + resource)
+                except Exception as exc:
+                    errors.append(str(exc))
         return errors
 
     def run(self) -> int:

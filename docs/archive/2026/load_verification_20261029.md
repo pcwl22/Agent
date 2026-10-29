@@ -26,15 +26,15 @@
 
 | 配置 | 首次服务最大延迟（毫秒） | 整批耗时（秒） | long 租户排队 p95（毫秒） | short 租户排队 p95（毫秒） |
 | --- | --- | --- | --- | --- |
-| limit=10，无 quantum | 1826.8 | 2.692 | 3953.0 | 4403.0 |
-| limit=10，quantum=1 | 369.2 | 2.634 | 4998.4 | 3763.9 |
-| limit=10，quantum=1，复测 | 376.9 | 2.698 | 4880.8 | 3680.8 |
-| limit=10，无 quantum，复测 | 1871.1 | 2.544 | 3830.8 | 4333.3 |
+| limit=10，无 quantum | 1785.0 | 2.700 | 3938.7 | 4360.0 |
+| limit=10，quantum=1 | 402.2 | 2.776 | 4884.1 | 3718.5 |
+| limit=10，quantum=1，复测 | 362.0 | 2.604 | 4873.4 | 3744.5 |
+| limit=10，无 quantum，复测 | 2101.8 | 3.003 | 4015.5 | 4632.6 |
 
 `首次服务最大延迟` 从本组第一条任务开始执行计时；排队时间从各任务创建计时，
 因此还包括 worker 启动和上传阶段形成的积压。最近秩 p95 在小样本中等于最大值。
 
-两次轮转测量的首次服务延迟约降低 80%，总处理时间相近，吞吐范围约 5.9–6.3 任务/秒。
+两次轮转测量的首次服务延迟约降低 80%，总处理时间相近，吞吐范围约 5.3–6.1 任务/秒。
 轮转将服务机会让给后续租户，首个 long 租户的排队 p95 相应增加约 1 秒。
 这支持将 quantum=1 作为混合负载的可选调度参数，不能据此证明生产容量提升或满足生产 SLO。
 未提供参数时保持整批调度；单个执行中的长任务仍不可抢占。
@@ -43,27 +43,29 @@
 
 每组均记录 21 次尝试，其中 6 次为受控注入失败，最终 15 成功、1 预期死信，
 `unexpected_terminal_errors=0`。成功报告摘要及四个 Agent 完成检查通过，任务/报告跨租户
-读取均返回 404，合同列表仅含本租户记录。全部运行 `source_unchanged=true`、`cleanup_errors=[]`。
+读取均返回 404，合同列表仅含本租户记录。四组最终复测均为 `source_unchanged=true`、`cleanup_errors=[]`。
 
-- 后端镜像：`contract-agent-backend:stage10-optimized`，ID `sha256:1e6f62d30bd81644168da0c54d11dd3aed186a784e4906d93c652d8458d64449`。
-- 前端镜像：`contract-agent-frontend:stage10`，ID `sha256:94b0f81e7a91012938adb704ee3220681e0d0442c68ed5ba86c0cccce6847e90`。
-- 测量时 Git HEAD 为 `9d6e522` 加本阶段工作区变更；四组源码清单摘要均为 `c12296df77209c3b82d326e35b4f69f76584c81897d62c69c5f480917bc94689`。不以旧 HEAD 单独标识新镜像。
+- 后端镜像：`contract-agent-backend:stage10-optimized`，ID `sha256:b264e92b4a6b31bb17ea1473b0ca3655b80a236c9c50a683aef0f2981731eb20`。
+- 前端镜像：`contract-agent-frontend:stage10`，ID `sha256:eacb5328545520398648eeca2f8e8ab9b0358eef6e2c0a545eff3da3f67a5110`。
+- 测量时 Git HEAD 为 `001c559` 加本阶段工作区变更；四组源码清单摘要均为 `775aa5e52cc1fed337636c63e46de8e8067e3099d4e46ce39be1ca9aa831fb1e`。不以旧 HEAD 单独标识新镜像。
 
 原始证据在 gitignored 的 `artifacts/load/<项目名>/result.json`，保留每个任务、每次尝试、
 分布、源码文件摘要和镜像 ID。四个复测项目依次为：
 
-1. `agent-verify-78525c35691a44e7`
-2. `agent-verify-8145be1a5ace4d80`
-3. `agent-verify-65fd56bbda094b24`
-4. `agent-verify-060d249b4e684983`
+1. `agent-verify-a6a1a5c803724971`
+2. `agent-verify-414f9110f12d4ad6`
+3. `agent-verify-08e4157a83f447dd`
+4. `agent-verify-19180a5424e74d5c`
 
 初始批次对比项目为 `agent-verify-b43f422f0dea40f7` 和 `agent-verify-31fa762ce68146f4`。
 汇总为 `artifacts/stage10-comparison.json`；复测命令及指标定义见[负载工具手册](../../load_verification.md)。
 
 ## 回归验收
 
-- 核心后端：824 passed / 85 skipped；覆盖率 74.93%。
-- 隔离 PostgreSQL：907 passed / 2 skipped；跳过项为未配置独立 Milvus。
-- 工具与调度定向回归：23 passed；mypy 53 个文件、Ruff 与 diff 检查通过。
-- 同镜像交付演练 `agent-verify-21030dd0a9024e15`：审查/导出、排队恢复、checkpoint 复用、后端换 IP 自动恢复及资源清理通过。
+- 核心后端：827 passed / 85 skipped；覆盖率 74.94%。
+- 隔离 PostgreSQL：910 passed / 2 skipped；跳过项为未配置独立 Milvus。
+- 工具与调度定向回归：26 passed；mypy 53 个文件、Ruff 与 diff 检查通过。
+- 同镜像交付演练 `agent-verify-350007b6e2a7423b`：审查/导出、排队恢复、checkpoint 复用、后端换 IP 自动恢复及资源清理通过。
 - 本机结果不代替 PR 最新提交的远端检查；远端状态在 PR #36 中记录。
+
+初版工具遗漏了 profile 中已停止的 worker，导致数据卷保留；最终已改为启用全部 profile 清理并按项目标签检查容器、卷和网络，新增三类残留回归。早期六个项目的遗留资源已核实归属后清除，本表四组均在修复后重测并通过后置检查。

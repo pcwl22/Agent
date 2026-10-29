@@ -141,7 +141,7 @@
 - 新增 `python -m scripts.verify_load`，复用交付工具的镜像构建、隔离启动、源码/镜像身份和失败清理。三租户经真实 HTTP 上传并形成完整积压后再启动 worker，记录每次尝试、每租户排队/完成/处理时间、吞吐、首次服务延迟、失败尝试及预期死信。
 - 测试探针只读挂载到临时 worker，不进入生产镜像；真实审查、租约、退避、审计及持久化均使用产品代码。逐份校验报告摘要和四个 Agent 完成状态，并检查跨租户任务/报告及列表隔离。
 - 初始两次测量显示 limit=1 降低后续租户等待，但额外轮询使积压处理时间从约 2.6–2.7 秒增至 4.0 秒。新增可选 `--tenant-quantum`：在每租户 `--limit` 总额度内轮转，批次内不额外等待；默认整批调度保持兼容。
-- 同镜像四组复测：quantum=1 将首次服务延迟从约 1.83–1.87 秒降至 0.37–0.38 秒，约降低 80%；总耗时处于 2.54–2.70 秒范围。首个 long 租户排队 p95 增加约 1 秒，短租户排队 p95 改善。详细条件、完整表格、镜像 ID 和证据见[本次负载记录](archive/2026/load_verification_20261029.md)。
+- 同镜像四组复测：quantum=1 将首次服务延迟从约 1.78–2.10 秒降至 0.36–0.40 秒，约降低 80%；总耗时处于 2.60–3.00 秒范围。首个 long 租户排队 p95 增加约 1 秒，短租户排队 p95 改善。详细条件、完整表格、镜像 ID 和证据见[本次负载记录](archive/2026/load_verification_20261029.md)。
 - 所有负载组均为 16 个任务、21 次尝试、6 次受控失败，最终 15 成功、1 预期死信，无意外终态错误；源码稳定、租户隔离及清理检查通过。测量仅为合成文本与单 worker，小样本结论不作为生产 SLO。
-- 新增额度、轮转、空队列、关机、异常清理及证据校验回归；工具与调度定向检查 23 passed。核心回归 824 passed / 85 skipped、覆盖率 74.93%；隔离 PostgreSQL 回归 907 passed / 2 skipped（未配置 Milvus）。
-- worker 纳入默认 mypy，53 个文件检查通过；Ruff、diff 检查通过。当前镜像的交付/恢复演练 `agent-verify-21030dd0a9024e15` 通过，日志见 `artifacts/stage10-core.log`、`artifacts/stage10-postgres.log` 与 `artifacts/stage10-delivery.log`。
+- 新增额度、轮转、空队列、关机、异常清理及证据校验回归；工具与调度定向检查 26 passed。核心回归 827 passed / 85 skipped、覆盖率 74.94%；隔离 PostgreSQL 回归 910 passed / 2 skipped（未配置 Milvus）。
+- worker 纳入默认 mypy，53 个文件检查通过；Ruff、diff 检查通过。当前镜像的交付/恢复演练 `agent-verify-350007b6e2a7423b` 通过，日志见 `artifacts/stage10-core-final.log`、`artifacts/stage10-postgres-final.log` 与 `artifacts/stage10-delivery-final.log`。
