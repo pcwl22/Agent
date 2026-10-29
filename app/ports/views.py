@@ -78,6 +78,7 @@ AGGREGATE_METHODS: dict[str, frozenset[str]] = {
             "complete_job_payload_cleanup",
             "complete_job_payload_cleanup_by_path",
             "count_jobs_by_status",
+            "get_job_queue_snapshot",
             "create_job_idempotently",
             "create_job_idempotently_with_audit",
             "create_job_with_audit",

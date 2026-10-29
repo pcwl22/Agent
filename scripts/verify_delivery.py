@@ -230,6 +230,51 @@ class DeliveryVerification:
             time.sleep(0.25)
         raise RuntimeError("Review deadline exceeded: " + task_id)
 
+    def job_timing(self, task_id: str) -> dict:
+        job = self.json("/api/review-jobs/" + task_id)
+        timing = {key: job[key] for key in (
+            "enqueued_at", "first_started_at", "completed_at", "cycle_attempts",
+        )}
+        require(job["status"] == "succeeded", "Timing check requires a completed task")
+        stamps = [datetime.fromisoformat(timing[key]) for key in ("enqueued_at", "first_started_at", "completed_at")]
+        require(stamps[0] <= stamps[1] <= stamps[2], "Invalid persisted job timeline")
+        require(1 <= timing["cycle_attempts"] <= job["attempts"], "Invalid timing cycle attempts")
+        return timing
+
+    def worker_metrics(self, timing: dict) -> dict:
+        # Scrape the real worker over the private network, not a new process's registry.
+        code = """
+import json, time
+from urllib.request import urlopen
+from prometheus_client.parser import text_string_to_metric_families
+wanted = {'job_first_queue_duration_seconds_count', 'job_cycle_duration_seconds_count',
+          'job_first_queue_duration_seconds_sum', 'job_cycle_duration_seconds_sum',
+          'job_queue_snapshot_timestamp_seconds', 'worker_last_poll_timestamp_seconds',
+          'worker_inflight_jobs', 'worker_lease_heartbeat_timestamp_seconds'}
+for _ in range(50):
+    body = urlopen('http://worker:9101/metrics', timeout=5).read().decode()
+    values = {s.name: s.value for f in text_string_to_metric_families(body) for s in f.samples
+              if s.name in wanted and s.labels.get('tenant_id') == 'default'
+              and s.labels.get('status', 'succeeded') == 'succeeded'}
+    if (wanted <= values.keys() and values['worker_inflight_jobs'] == 0
+            and all(values[k] > 0 for k in wanted - {'worker_inflight_jobs',
+                'job_first_queue_duration_seconds_sum', 'job_cycle_duration_seconds_sum'})):
+        print(json.dumps(values)); break
+    time.sleep(0.2)
+else:
+    raise RuntimeError('Worker timing or health metrics did not become ready')
+"""
+        values = json.loads(self.compose("exec", "-T", "backend", "python", "-c", code, timeout=30))
+        enqueued = datetime.fromisoformat(timing["enqueued_at"])
+        for prefix, end_key in (
+            ("job_first_queue_duration_seconds", "first_started_at"),
+            ("job_cycle_duration_seconds", "completed_at"),
+        ):
+            expected = (datetime.fromisoformat(timing[end_key]) - enqueued).total_seconds()
+            require(values[prefix + "_count"] == 1, "Timing sample count differs from isolated job count")
+            require(abs(values[prefix + "_sum"] - expected) < 0.000001, "Worker timing metric differs from database timeline")
+        return values
+
     def exports(self, contract_id: str) -> None:
         for format in ("markdown", "pdf", "docx"):
             body = self.request(f"/api/contracts/{contract_id}/report?format={format}")
@@ -344,6 +389,7 @@ class DeliveryVerification:
         return measurements
 
     def recover(self, contract_id: str, first_task: str, report: dict) -> None:
+        first_timing = self.job_timing(first_task)
         frontend = self.compose("ps", "-q", "frontend").decode().strip()
         workers_before = self.nginx_workers(frontend)
         backend = self.compose("ps", "-q", "backend").decode().strip()
@@ -500,6 +546,10 @@ class DeliveryVerification:
         self.proxy_boundaries()
         self.wait_job(queued["task_id"])
         self.exports(contract_id)
+        require(self.job_timing(first_task) == first_timing, "Completed timing changed after restore")
+        self.result["restored_job_timing"] = self.job_timing(queued["task_id"])
+        self.result["restored_worker_metrics"] = self.worker_metrics(self.result["restored_job_timing"])
+        self.result["restored_job_metrics_match_database"] = True
         checkpoint_code = (
             "from app.agent import ContractReviewAgent; r=ContractReviewAgent().review_task("
             + repr(first_task)
@@ -599,6 +649,7 @@ class DeliveryVerification:
         started = time.perf_counter()
         task = self.json(f"/api/contracts/{contract_id}/review", b"")
         completed = self.wait_job(task["task_id"])
+        self.result["job_timing"] = self.job_timing(task["task_id"])
         self.result["review_seconds"] = time.perf_counter() - started
         require(
             len(completed["agents"]) == 4
@@ -612,6 +663,8 @@ class DeliveryVerification:
             "Source fingerprint differs",
         )
         self.exports(contract_id)
+        self.result["worker_metrics"] = self.worker_metrics(self.result["job_timing"])
+        self.result["job_metrics_match_database"] = True
         self.proxy_boundaries()
         self.result.update(
             {

@@ -12,6 +12,7 @@ from typing import Any
 
 from prometheus_client import start_http_server
 
+from app import metrics
 from app.config import settings
 from app.logger import get_logger
 from app.runtime import close_store, get_agent_for_tenant, get_store
@@ -106,6 +107,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     base_worker_id = f"worker-{uuid.uuid4().hex[:12]}"
     root_store = get_store()
+    for tenant_id in settings.worker_tenants:
+        metrics.worker_inflight_jobs.labels(tenant_id=tenant_id).set(0)
+        metrics.worker_last_poll_timestamp_seconds.labels(tenant_id=tenant_id).set(0)
+        metrics.worker_lease_heartbeat_timestamp_seconds.labels(tenant_id=tenant_id).set(0)
+        metrics.job_queue_snapshot_timestamp_seconds.labels(tenant_id=tenant_id).set(0)
     logger.info(
         "任务 worker 已启动: %s tenants=%s metrics=%s:%s",
         base_worker_id,

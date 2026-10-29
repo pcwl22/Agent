@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import random
 import threading
+import time
 
+from app import metrics
 from app.logger import get_logger
 from app.ports.views import StoreWithViews
 
@@ -52,6 +54,7 @@ class JobLeaseHeartbeat:
     def _run(self) -> None:
         interval = max(0.1, min(30.0, self.lease_seconds / 3))
         while not self._stop.is_set():
+            reason = "ownership_lost"
             try:
                 renewed = self.store.views.jobs.heartbeat_job(
                     self.job_id,
@@ -61,7 +64,14 @@ class JobLeaseHeartbeat:
             except Exception:  # noqa: BLE001
                 logger.exception("异步审查任务 heartbeat 失败: %s", self.job_id)
                 renewed = False
+                reason = "error"
             if not renewed:
+                metrics.worker_lease_heartbeat_failures_total.labels(
+                    tenant_id=getattr(self.store, "tenant_id", "default"), reason=reason,
+                ).inc()
                 self.ownership_lost.set()
                 return
+            metrics.worker_lease_heartbeat_timestamp_seconds.labels(
+                tenant_id=getattr(self.store, "tenant_id", "default"),
+            ).set(time.time())
             self._stop.wait(interval)

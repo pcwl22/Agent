@@ -24,6 +24,7 @@ PostgreSQL、Milvus、验证实验和前端完整测试仍按 [测试清单](cod
 - 默认输出为 `artifacts/delivery/agent-verify-<随机值>/`，包含配置、命令日志、配套数据库备份和 `result.json`。
 - `result.json` 包含源码 HEAD、源文件摘要、镜像 ID、审查/恢复结果、查询测量和清理结果。源码在运行期间变化时本次验证失败。
 - `backend_recovery` 记录旧/新 IP、前端容器和 Nginx worker 是否保持不变以及恢复耗时；恢复过程不执行 Nginx reload。
+- `job_timing` 与 `restored_job_timing` 记录任务的本轮时间；从真实 worker 私有端口抓取 Histogram 的 sum/count，与数据库时间线对账。恢复后已完成任务时间保持不变，排队任务形成有效时间线，指标在新进程重新产生。
 - 无论成功或失败均尝试收集日志并清理本次创建的容器、网络和卷；日志采集失败不阻止清理。清理失败也返回非零状态，并记录在 `cleanup_errors`。
 - 清理启用全部 Compose profile，随后按项目标签复查容器、卷和网络；已停止且隐藏在 profile 中的服务也必须移除，不能只依据 Compose 命令退出码判断成功。
 - 输出文件与新镜像保留以供审阅。备份仅包含本次合成数据；仍应按本地证据保留策略管理这些文件。

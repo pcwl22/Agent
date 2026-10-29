@@ -92,6 +92,8 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 多租户负载验证可执行 `python -m scripts.verify_load`，比较长短合同积压、失败重试和租户等待时间；
 `--tenant-quantum` 可启用 worker 批次内轮转，测量方式见[隔离负载验证](docs/load_verification.md)。
 
+任务轮次时间、排队与完成指标、worker 状态以及可验证的告警示例见[运行观测说明](docs/job_observability.md)。
+
 | 层 | 技术与职责 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |

@@ -306,6 +306,11 @@ class ReviewJob(BaseModel):
     heartbeat_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # A manual requeue starts a new timing cycle; attempts remains cumulative.
+    enqueued_at: Optional[datetime] = None
+    first_started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    cycle_attempts: Optional[int] = None
 
 
 class AuditLogEntry(BaseModel):

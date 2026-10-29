@@ -24,6 +24,8 @@ def test_each_run_uses_independent_resources_and_an_empty_env_file(tmp_path):
         not service.get("container_name") for service in config["services"].values()
     )
     assert config["services"]["frontend"]["ports"] == ["127.0.0.1::8080"]
+    assert "ports" not in config["services"]["worker"]
+    assert config["services"]["worker"]["environment"]["WORKER_METRICS_PORT"] == "9101"
     assert all("external" not in volume for volume in config["volumes"].values())
 
 

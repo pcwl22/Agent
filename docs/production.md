@@ -226,6 +226,10 @@ Compose worker 在私有网络监听 `WORKER_METRICS_PORT=9101`，该端口只�
 应从受控监控网络直连 backend 内部端口并携带 `X-API-Key`。开发模式的匿名通配身份也不能读取
 Metrics。数据库耗时指标 `db_transaction_duration_seconds` 表示完整连接事务上下文，不代表单条 SQL。
 
+任务时间轮次、队列快照去重、长任务续租与告警配置见[运行观测说明](job_observability.md)。
+升级本阶段代码前迁移至 `20261029_0020`；新增时间字段允许为空，不补造历史时间。
+先迁移数据库，再使用对应版本的 API/worker；降级需配对旧 schema 和应用镜像。
+
 非 Compose 部署中，API 和 worker 必须使用相同的受限 `DATABASE_URL`，并能访问相同的
 `REPORT_STORE_DIR/job_payloads/<tenant_id>`。新任务载荷按租户分目录存放，worker 仍可读取
 升级前直接位于 `job_payloads` 下的旧路径。如果部署在不同主机，应把该目录放在受控的

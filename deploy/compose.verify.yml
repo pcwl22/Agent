@@ -106,6 +106,8 @@ services:
   worker:
     image: ${VERIFY_BACKEND_IMAGE:?set VERIFY_BACKEND_IMAGE}
     environment:
+      WORKER_METRICS_PORT: '9101'
+      WORKER_METRICS_BIND: 0.0.0.0
       APP_ENVIRONMENT: development
       JOB_RUN_INLINE: 'false'
       APP_API_KEY: ''

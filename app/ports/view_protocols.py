@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 from app.contract_records import AgentExecutionRecord
 from app.contract_records import ContractRecord
+from app.ports.jobs import JobQueueSnapshot
 from app.models import AuditLogEntry
 from app.models import ReviewJob
 from app.models import ReviewReport
@@ -99,6 +100,8 @@ class JobStoreView(Protocol):
     def list_jobs(self, status: str | None = ...) -> list[ReviewJob]: ...
 
     def count_jobs_by_status(self) -> dict[str, int]: ...
+
+    def get_job_queue_snapshot(self) -> JobQueueSnapshot: ...
 
     def list_terminal_job_payloads(self, limit: int = ...) -> list[tuple[str, str]]: ...
 

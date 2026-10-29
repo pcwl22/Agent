@@ -34,6 +34,10 @@ def _job_from_row(row) -> ReviewJob:
         heartbeat_at=row[16],
         created_at=row[17],
         updated_at=row[18],
+        enqueued_at=row[19] if len(row) > 19 else None,
+        first_started_at=row[20] if len(row) > 20 else None,
+        completed_at=row[21] if len(row) > 21 else None,
+        cycle_attempts=row[22] if len(row) > 22 else None,
     )
 
 

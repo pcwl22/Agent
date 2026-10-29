@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from app.models import ReviewJob
+from app.ports.jobs import JobQueueSnapshot
 from app.repositories.postgres.rows import _job_from_row
 
 
@@ -21,10 +22,12 @@ class JobMixin:
                         job_id, status, filename, payload_path, use_span_extraction,
                         review_perspective, report_id, error, attempts, max_attempts,
                         next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
-                        lease_expires_at, heartbeat_at, created_at, updated_at
+                        lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     )
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
                     ON CONFLICT (job_id) DO UPDATE SET
                         status = EXCLUDED.status,
                         filename = EXCLUDED.filename,
@@ -42,7 +45,11 @@ class JobMixin:
                         lease_owner = EXCLUDED.lease_owner,
                         lease_expires_at = EXCLUDED.lease_expires_at,
                         heartbeat_at = EXCLUDED.heartbeat_at,
-                        updated_at = EXCLUDED.updated_at
+                        updated_at = EXCLUDED.updated_at,
+                        enqueued_at = EXCLUDED.enqueued_at,
+                        first_started_at = EXCLUDED.first_started_at,
+                        completed_at = EXCLUDED.completed_at,
+                        cycle_attempts = EXCLUDED.cycle_attempts
                     """,
                     (
                         job.job_id,
@@ -64,6 +71,10 @@ class JobMixin:
                         job.heartbeat_at,
                         job.created_at,
                         job.updated_at,
+                        job.enqueued_at,
+                        job.first_started_at,
+                        job.completed_at,
+                        job.cycle_attempts,
                     ),
                 )
 
@@ -75,7 +86,8 @@ class JobMixin:
                     SELECT job_id, status, filename, payload_path, use_span_extraction,
                            review_perspective, report_id, error, attempts, max_attempts,
                            next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
-                           lease_expires_at, heartbeat_at, created_at, updated_at
+                           lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     FROM review_jobs WHERE job_id = %s
                     """,
                     (job_id,),
@@ -168,7 +180,8 @@ class JobMixin:
             SELECT job_id, status, filename, payload_path, use_span_extraction,
                    review_perspective, report_id, error, attempts, max_attempts,
                    next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
-                   lease_expires_at, heartbeat_at, created_at, updated_at
+                   lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
             FROM review_jobs
         """
         params: tuple = ()
@@ -188,6 +201,39 @@ class JobMixin:
                 cur.execute("SELECT status, COUNT(*) FROM review_jobs GROUP BY status")
                 rows = cur.fetchall()
         return {str(status): int(count) for status, count in rows}
+
+    def _get_job_queue_snapshot(self) -> JobQueueSnapshot:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    WITH visible AS (
+                        SELECT *,
+                            (attempts < max_attempts AND (
+                                (status = 'queued' AND (next_run_at IS NULL OR next_run_at <= now()))
+                                OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= now()))
+                            )) AS eligible,
+                            CASE WHEN status = 'queued' THEN COALESCE(next_run_at, enqueued_at, created_at)
+                                 ELSE COALESCE(lease_expires_at, updated_at) END AS eligible_since
+                        FROM review_jobs
+                    )
+                    SELECT COUNT(*) FILTER (WHERE status = 'queued'),
+                           COUNT(*) FILTER (WHERE status = 'running'),
+                           COUNT(*) FILTER (WHERE status = 'dead_letter'),
+                           COUNT(*) FILTER (WHERE eligible),
+                           COUNT(*) FILTER (WHERE status = 'queued' AND attempts < max_attempts AND next_run_at > now()),
+                           COUNT(*) FILTER (WHERE status = 'running' AND lease_expires_at > now()),
+                           COUNT(*) FILTER (WHERE status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at <= now())),
+                           COALESCE(MAX(GREATEST(0, EXTRACT(EPOCH FROM (now() - eligible_since)))) FILTER (WHERE eligible), 0),
+                           EXTRACT(EPOCH FROM now())
+                    FROM visible
+                """)
+                row = cur.fetchone()
+        return {
+            "queued": int(row[0]), "running": int(row[1]), "dead_letter": int(row[2]),
+            "ready": int(row[3]), "deferred": int(row[4]), "active_running": int(row[5]),
+            "expired_running": int(row[6]), "oldest_ready_age_seconds": float(row[7]),
+            "observed_at": float(row[8]),
+        }
 
     def _list_terminal_job_payloads(self, limit: int = 100) -> list[tuple[str, str]]:
         """Return terminal job payload paths visible to the current tenant."""
@@ -223,6 +269,12 @@ class JobMixin:
                     UPDATE review_jobs
                     SET status = %s,
                         attempts = attempts + 1,
+                        enqueued_at = CASE WHEN cycle_attempts IS NOT NULL OR attempts = 0
+                            THEN COALESCE(enqueued_at, created_at) ELSE enqueued_at END,
+                        first_started_at = CASE WHEN cycle_attempts IS NOT NULL OR attempts = 0
+                            THEN COALESCE(first_started_at, clock_timestamp()) ELSE first_started_at END,
+                        cycle_attempts = COALESCE(cycle_attempts, CASE WHEN attempts = 0 THEN 0 END) + 1,
+                        completed_at = NULL,
                         next_run_at = NULL,
                         lease_owner = %s,
                         lease_expires_at = now() + make_interval(secs => %s),
@@ -237,7 +289,8 @@ class JobMixin:
                     RETURNING job_id, status, filename, payload_path, use_span_extraction,
                               review_perspective, report_id, error, attempts, max_attempts,
                               next_run_at, last_error_code, last_error_at, dead_lettered_at, lease_owner,
-                              lease_expires_at, heartbeat_at, created_at, updated_at
+                              lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     """,
                     (
                         "running",
@@ -273,6 +326,12 @@ class JobMixin:
                     UPDATE review_jobs AS jobs
                     SET status = %s,
                         attempts = jobs.attempts + 1,
+                        enqueued_at = CASE WHEN jobs.cycle_attempts IS NOT NULL OR jobs.attempts = 0
+                            THEN COALESCE(jobs.enqueued_at, jobs.created_at) ELSE jobs.enqueued_at END,
+                        first_started_at = CASE WHEN jobs.cycle_attempts IS NOT NULL OR jobs.attempts = 0
+                            THEN COALESCE(jobs.first_started_at, clock_timestamp()) ELSE jobs.first_started_at END,
+                        cycle_attempts = COALESCE(jobs.cycle_attempts, CASE WHEN jobs.attempts = 0 THEN 0 END) + 1,
+                        completed_at = NULL,
                         next_run_at = NULL,
                         lease_owner = %s,
                         lease_expires_at = now() + make_interval(secs => %s),
@@ -285,7 +344,8 @@ class JobMixin:
                               jobs.error, jobs.attempts, jobs.max_attempts, jobs.next_run_at,
                               jobs.last_error_code, jobs.last_error_at, jobs.dead_lettered_at,
                               jobs.lease_owner, jobs.lease_expires_at,
-                              jobs.heartbeat_at, jobs.created_at, jobs.updated_at
+                              jobs.heartbeat_at, jobs.created_at, jobs.updated_at,
+                              jobs.enqueued_at, jobs.first_started_at, jobs.completed_at, jobs.cycle_attempts
                     """,
                     (
                         "queued",
@@ -308,6 +368,7 @@ class JobMixin:
                     """
                     UPDATE review_jobs
                     SET status = 'dead_letter',
+                        completed_at = clock_timestamp(),
                         error = %s,
                         last_error_code = COALESCE(last_error_code, 'retry_exhausted'),
                         last_error_at = now(),
@@ -348,10 +409,11 @@ class JobMixin:
                         job_id, status, filename, payload_path, use_span_extraction,
                         review_perspective, report_id, error, attempts, max_attempts,
                         next_run_at, last_error_code, last_error_at, dead_lettered_at,
-                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                        lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     ) VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     """,
                     (
@@ -374,6 +436,10 @@ class JobMixin:
                         job.heartbeat_at,
                         job.created_at,
                         job.updated_at,
+                        job.enqueued_at,
+                        job.first_started_at,
+                        job.completed_at,
+                        job.cycle_attempts,
                     ),
                 )
                 self._append_audit_record_with_cursor(cur, audit)
@@ -427,10 +493,11 @@ class JobMixin:
                         review_perspective, report_id, error, attempts, max_attempts,
                         next_run_at, last_error_code, last_error_at, dead_lettered_at,
                         lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts,
                         idempotency_scope, idempotency_key_hash, request_fingerprint
                     ) VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                     )
                     ON CONFLICT DO NOTHING
                     RETURNING job_id
@@ -455,6 +522,10 @@ class JobMixin:
                         job.heartbeat_at,
                         job.created_at,
                         job.updated_at,
+                        job.enqueued_at,
+                        job.first_started_at,
+                        job.completed_at,
+                        job.cycle_attempts,
                         scope,
                         key_hash,
                         fingerprint,
@@ -470,7 +541,8 @@ class JobMixin:
                            job_id, status, filename, payload_path, use_span_extraction,
                            review_perspective, report_id, error, attempts, max_attempts,
                            next_run_at, last_error_code, last_error_at, dead_lettered_at,
-                           lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                           lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     FROM review_jobs
                     WHERE idempotency_scope = %s AND idempotency_key_hash = %s
                     """,
@@ -494,6 +566,8 @@ class JobMixin:
                     """
                     UPDATE review_jobs
                     SET status = 'queued',
+                        enqueued_at = clock_timestamp(), first_started_at = NULL,
+                        completed_at = NULL, cycle_attempts = 0,
                         max_attempts = attempts + %s,
                         next_run_at = now(),
                         error = NULL,
@@ -505,7 +579,8 @@ class JobMixin:
                     RETURNING job_id, status, filename, payload_path, use_span_extraction,
                               review_perspective, report_id, error, attempts, max_attempts,
                               next_run_at, last_error_code, last_error_at, dead_lettered_at,
-                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     """,
                     (max(1, additional_attempts), job_id),
                 )
@@ -524,6 +599,8 @@ class JobMixin:
                     """
                     UPDATE review_jobs
                     SET status = 'queued',
+                        enqueued_at = clock_timestamp(), first_started_at = NULL,
+                        completed_at = NULL, cycle_attempts = 0,
                         max_attempts = attempts + %s,
                         next_run_at = now(),
                         error = NULL,
@@ -535,7 +612,8 @@ class JobMixin:
                     RETURNING job_id, status, filename, payload_path, use_span_extraction,
                               review_perspective, report_id, error, attempts, max_attempts,
                               next_run_at, last_error_code, last_error_at, dead_lettered_at,
-                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at
+                              lease_owner, lease_expires_at, heartbeat_at, created_at, updated_at,
+                              enqueued_at, first_started_at, completed_at, cycle_attempts
                     """,
                     (max(1, additional_attempts), job_id),
                 )
@@ -609,11 +687,14 @@ class JobMixin:
                 lease_owner = %s,
                 lease_expires_at = %s,
                 heartbeat_at = %s,
-                updated_at = %s
+                updated_at = %s,
+                completed_at = CASE WHEN %s IN ('succeeded', 'failed', 'dead_letter')
+                    THEN clock_timestamp() ELSE NULL END
             WHERE job_id = %s
               AND status = %s
               AND lease_owner = %s
               AND lease_expires_at > now()
+            RETURNING completed_at
             """,
             (
                 job.status.value,
@@ -633,9 +714,14 @@ class JobMixin:
                 job.lease_expires_at,
                 job.heartbeat_at,
                 job.updated_at,
+                job.status.value,
                 job.job_id,
                 "running",
                 worker_id,
             ),
         )
-        return bool(cur.rowcount)
+        row = cur.fetchone()
+        if row is None:
+            return False
+        job.completed_at = row[0]
+        return True

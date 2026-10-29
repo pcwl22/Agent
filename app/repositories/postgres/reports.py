@@ -85,12 +85,12 @@ class ReportMixin:
                         lease_owner = %s,
                         lease_expires_at = %s,
                         heartbeat_at = %s,
-                        updated_at = %s
+                        updated_at = %s, completed_at = clock_timestamp()
                     WHERE job_id = %s
                       AND status = %s
                       AND lease_owner = %s
                       AND lease_expires_at > now()
-                    RETURNING job_id
+                    RETURNING completed_at
                     """,
                     (
                         job.status.value,
@@ -115,8 +115,10 @@ class ReportMixin:
                         worker_id,
                     ),
                 )
-                if cur.fetchone() is None:
+                completion = cur.fetchone()
+                if completion is None:
                     return False
+                job.completed_at = completion[0]
                 self._save_report_with_cursor(cur, report)
                 return True
 
@@ -139,10 +141,10 @@ class ReportMixin:
                         max_attempts = %s, next_run_at = %s,
                         last_error_code = %s, last_error_at = %s,
                         dead_lettered_at = %s, lease_owner = %s,
-                        lease_expires_at = %s, heartbeat_at = %s, updated_at = %s
+                        lease_expires_at = %s, heartbeat_at = %s, updated_at = %s, completed_at = clock_timestamp()
                     WHERE job_id = %s AND status = %s AND lease_owner = %s
                       AND lease_expires_at > now()
-                    RETURNING job_id
+                    RETURNING completed_at
                     """,
                     (
                         job.status.value,
@@ -167,8 +169,10 @@ class ReportMixin:
                         worker_id,
                     ),
                 )
-                if cur.fetchone() is None:
+                completion = cur.fetchone()
+                if completion is None:
                     return False
+                job.completed_at = completion[0]
                 self._save_report_with_cursor(cur, report)
                 for audit in audits:
                     self._append_audit_record_with_cursor(cur, audit)

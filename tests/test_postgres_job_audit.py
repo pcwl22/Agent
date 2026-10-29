@@ -50,7 +50,9 @@ def test_worker_failure_state_and_audit_commit_together(store):
     }
 
     assert store.views.jobs.update_job_if_owner_with_audit(job, worker_id, audit) is True
-    assert store.views.jobs.get_job(job.job_id).status == JobStatus.FAILED
+    persisted = store.views.jobs.get_job(job.job_id)
+    assert persisted.status == JobStatus.FAILED
+    assert persisted.completed_at >= persisted.first_started_at
     matching = [
         item
         for item in store.views.audit.list_audit_logs(limit=100)
@@ -83,3 +85,4 @@ def test_worker_failure_rolls_back_when_audit_append_fails(store, monkeypatch):
     assert persisted is not None
     assert persisted.status == JobStatus.RUNNING
     assert persisted.lease_owner == worker_id
+    assert persisted.completed_at is None

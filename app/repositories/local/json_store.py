@@ -16,6 +16,7 @@ from app.contract_records import (
 )
 from app.logger import get_logger
 from app.models import AuditLogEntry, JobStatus, ReviewJob, ReviewReport
+from app.ports.jobs import JobQueueSnapshot
 from app.pagination import paginate_items
 from app.ports.views import attach_aggregate_views
 from app.services.exceptions import ConflictError
@@ -27,6 +28,8 @@ from app.repositories.local.common import (
     _mark_job_claimed,
     _mark_job_dead_letter,
     _mark_job_requeued,
+    _preserve_job_timing,
+    _queue_snapshot,
 )
 
 logger = get_logger(__name__)
@@ -349,6 +352,10 @@ class JsonReportStore:
                     jobs.append(job)
             return sorted(jobs, key=lambda item: item.created_at)
 
+    def _get_job_queue_snapshot(self) -> JobQueueSnapshot:
+        with self._job_lock:
+            return _queue_snapshot(self._list_jobs())
+
     def _count_jobs_by_status(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for job in self._list_jobs():
@@ -580,6 +587,7 @@ class JsonReportStore:
             current = self._get_job(job.job_id)
             if current is None or not _job_lease_is_active(current, worker_id):
                 return False
+            _preserve_job_timing(job, current)
             self._save_job(job)
             return True
 

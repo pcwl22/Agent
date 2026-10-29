@@ -28,6 +28,40 @@ def test_liveness_is_independent_from_database_and_rule_state():
     assert liveness().model_dump() == {"status": "ok"}
 
 
+def test_readiness_does_not_trust_a_pool_object_when_query_fails(monkeypatch):
+    from app.routers import system
+
+    class DisconnectedStore(InMemoryStore):
+        _pool = object()
+
+        def get_rule_runtime_revision(self):
+            raise RuntimeError("disconnected")
+
+    monkeypatch.setattr(settings, "database_url", "postgresql://test-only")
+    monkeypatch.setattr(system.rule_service, "sync_rule_state", lambda *args, **kwargs: None)
+    response = system._build_readiness(DisconnectedStore(), ("default",))
+    assert response.checks["database"] == "error"
+    assert response.status == "degraded"
+
+
+def test_readiness_accepts_readonly_query_even_when_no_rule_row_exists(monkeypatch):
+    from app.routers import system
+
+    class ConnectedStore(InMemoryStore):
+        calls = 0
+
+        def get_rule_runtime_revision(self):
+            self.calls += 1
+            return None
+
+    store = ConnectedStore()
+    monkeypatch.setattr(settings, "database_url", "postgresql://test-only")
+    monkeypatch.setattr(system.rule_service, "sync_rule_state", lambda *args, **kwargs: None)
+    response = system._build_readiness(store, ("default",))
+    assert store.calls == 1
+    assert response.checks["database"] == "ok"
+
+
 def test_readiness_checks_union_of_authenticated_and_worker_tenants(monkeypatch):
     from app.routers.system import _readiness_tenant_ids
 

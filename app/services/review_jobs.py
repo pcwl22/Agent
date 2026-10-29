@@ -62,6 +62,8 @@ def persist_review_job(
         tenant_id=getattr(store, "tenant_id", "default"),
     )
     job.payload_path = str(payload_path)
+    job.enqueued_at = job.created_at
+    job.cycle_attempts = 0
     audit_entry = audit_record(
         "job.create",
         "job",
@@ -212,7 +214,12 @@ def retry_dead_letter_job(job_id: str, store: StoreWithViews, actor: ActorContex
         "job.requeued",
         "job",
         job_id,
-        {"attempts": job.attempts, "additional_attempts": settings.job_max_attempts},
+        {
+            "attempts": job.attempts, "additional_attempts": settings.job_max_attempts,
+            "previous_cycle": job.model_dump(mode="json", include={
+                "enqueued_at", "first_started_at", "completed_at", "cycle_attempts",
+            }),
+        },
         actor=actor,
     )
     atomic_requeue = getattr(store.views.jobs, "requeue_job_with_audit", None)
@@ -224,6 +231,10 @@ def retry_dead_letter_job(job_id: str, store: StoreWithViews, actor: ActorContex
         job.status = JobStatus.QUEUED
         job.max_attempts = job.attempts + settings.job_max_attempts
         job.next_run_at = datetime.now(timezone.utc)
+        job.enqueued_at = job.next_run_at
+        job.first_started_at = None
+        job.completed_at = None
+        job.cycle_attempts = 0
         job.error = None
         job.dead_lettered_at = None
         save_job(job, store=store)
@@ -234,7 +245,7 @@ def retry_dead_letter_job(job_id: str, store: StoreWithViews, actor: ActorContex
     if not callable(atomic_requeue):
         audit(
             "job.requeued", "job", job_id,
-            {"attempts": requeued.attempts, "max_attempts": requeued.max_attempts},
+            {**audit_entry["detail"], "max_attempts": requeued.max_attempts},
             store=store, actor=actor,
         )
     return requeued

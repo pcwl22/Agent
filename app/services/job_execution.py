@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import cast
 
-from app import api_state
+from app import api_state, metrics
 from app.agent import ContractReviewAgent
 from app.services.store_access import (
     audit,
@@ -31,6 +31,7 @@ from app.services import canary as canary_service
 from app.services import review_jobs as review_job_service
 from app.services import rules as rule_service
 from app.services.job_runtime import JobLeaseHeartbeat, calculate_retry_delay
+from app.services.job_observability import publish_snapshot, record_claim, record_completion
 from app.upload_utils import delete_job_payload, read_job_payload
 
 logger = get_logger("job-execution")
@@ -73,6 +74,7 @@ def run_review_job(
     started_at = time.perf_counter()
     tenant_id = getattr(store, "tenant_id", "default")
     worker_id = job.lease_owner or _WORKER_ID
+    record_claim(job, tenant_id)
     _cache_job(job)
     job.status = JobStatus.RUNNING
     job.updated_at = datetime.now(timezone.utc)
@@ -88,6 +90,8 @@ def run_review_job(
             settings.job_lease_seconds,
         )
         heartbeat.start()
+    metrics.worker_inflight_jobs.labels(tenant_id=tenant_id).inc()
+    inflight_active = True
     try:
         perspective = job.review_perspective if job.review_perspective else ReviewPerspective(review_perspective)
         rule_service.sync_rule_state(agent, store)
@@ -126,6 +130,7 @@ def run_review_job(
             api_state.JOBS.pop(job_id, None)
             return
         job.status = JobStatus.SUCCEEDED
+        job.completed_at = datetime.now(timezone.utc)
         job.report_id = report.report_id
         job.error = None
         job.lease_owner = None
@@ -189,6 +194,13 @@ def run_review_job(
                 return
         if not lease_guarded:
             save_job(job, store=store)
+        # The lease ends at the committed transition, before ancillary cleanup
+        # and canary observation. A long post-processing stall is a poll stall.
+        if heartbeat is not None:
+            heartbeat.stop()
+        metrics.worker_inflight_jobs.labels(tenant_id=tenant_id).dec()
+        inflight_active = False
+        record_completion(job, tenant_id)
         _cache_job(job)
         _delete_job_payload_safely(
             job.payload_path,
@@ -241,6 +253,7 @@ def run_review_job(
         job.lease_expires_at = None
         job.heartbeat_at = now
         job.updated_at = now
+        job.completed_at = now if job.status in {JobStatus.FAILED, JobStatus.DEAD_LETTER} else None
         action = {
             JobStatus.QUEUED: "job.retry_scheduled",
             JobStatus.DEAD_LETTER: "job.dead_letter",
@@ -269,6 +282,7 @@ def run_review_job(
             logger.exception("任务失败状态写入失败: %s", job_id)
             updated = False
         if updated:
+            record_completion(job, tenant_id)
             if job.status == JobStatus.QUEUED:
                 job_retries_total.labels(tenant_id=tenant_id).inc()
             if not lease_guarded:
@@ -294,6 +308,8 @@ def run_review_job(
             tenant_id=tenant_id,
             status=job.status.value,
         ).observe(time.perf_counter() - started_at)
+        if inflight_active:
+            metrics.worker_inflight_jobs.labels(tenant_id=tenant_id).dec()
 
 
 def _delete_job_payload_safely(
@@ -404,6 +420,7 @@ def run_queued_jobs_once(
         processed = 0
         while processed < limit:
             candidates = store.views.jobs.claim_jobs(1, worker_id, settings.job_lease_seconds)
+            metrics.worker_last_poll_timestamp_seconds.labels(tenant_id=getattr(store, "tenant_id", "default")).set(time.time())
             if not candidates:
                 break
             job = candidates[0]
@@ -422,6 +439,7 @@ def run_queued_jobs_once(
         return processed
     else:
         candidates = list_jobs(status=JobStatus.QUEUED.value, store=store)[:limit]
+        metrics.worker_last_poll_timestamp_seconds.labels(tenant_id=getattr(store, "tenant_id", "default")).set(time.time())
     for job in candidates:
         run_review_job(
             job.job_id,
@@ -439,6 +457,20 @@ def run_queued_jobs_once(
 
 def _refresh_job_queue_metrics(store: StoreWithViews) -> None:
     counts: dict[str, int]
+    tenant_id = getattr(store, "tenant_id", "default")
+    snapshot_getter = getattr(store.views.jobs, "get_job_queue_snapshot", None)
+    if callable(snapshot_getter):
+        try:
+            snapshot = store.views.jobs.get_job_queue_snapshot()
+            counts = {status: snapshot[status] for status in ("queued", "running", "dead_letter")}
+            publish_snapshot(snapshot, tenant_id)
+        except Exception:  # noqa: BLE001 - stale data stays stale, never publishes a fake zero.
+            logger.exception("任务队列快照读取失败: tenant=%s", tenant_id)
+            metrics.job_queue_snapshot_errors_total.labels(tenant_id=tenant_id).inc()
+            return
+        for status in (JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.DEAD_LETTER):
+            job_queue_size.labels(tenant_id=tenant_id, status=status.value).set(counts[status.value])
+        return
     counter = getattr(store.views.jobs, "count_jobs_by_status", None)
     if callable(counter):
         counts = counter()
