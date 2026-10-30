@@ -11,7 +11,7 @@
 - 软件字节清单：`2efd7659826e5f0bb2bbc53d75d7e3bdf18fdfb31ebaf41254782f2d9564cd03`。
 - 候选标识：`local-candidate-95df0432dfef`，VERSION 为 `0.2.0` 未发布。
 - 迁移 head：`20261029_0020`；工具在新建隔离数据库中实际查询 Alembic revision，并与源码 head 核对。
-- 环境：Docker Desktop x86_64，引擎可用 20 CPU、8127045632 字节内存（约 7.57 GiB），保留原有 7 个容器运行。
+- 环境：Docker Desktop x86_64，引擎可用 20 CPU、8127057920 字节内存（约 7.57 GiB），保留原有 7 个容器运行。
 - 后端 ID：`sha256:c5e4b3941c07e73af4bf0a703bf654f8248dae260ff60be166d9c99c70307705`。
 - 前端 ID：`sha256:7f757ac9f15899b123a57b826a00959921d11915179ebe53b32e75d13026bdbf`。
 
