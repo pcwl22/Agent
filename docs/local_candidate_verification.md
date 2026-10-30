@@ -68,3 +68,5 @@ python -m scripts.verify_admission --skip-build --build-receipt "$evidence/build
 - 真实模型的数据边界、调用/费用预算及必要的 OCR 覆盖。本地合成记录不能替代这些结果。
 
 工程状态与正式发布资格分别记录，不从“本地通过”推导已允许上线，也不自动改变生产额度与默认调度。
+
+冻结提交 `506fdac` 的三组负载、恢复、准入与清理均已完成，全部条件和原始证据索引见[2026-10-30 工程验收记录](archive/2026/local_candidate_validation_20261030.md)。
