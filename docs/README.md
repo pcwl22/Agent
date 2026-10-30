@@ -66,6 +66,7 @@
 | [backup_restore.md](backup_restore.md) | PostgreSQL 备份与恢复 runbook |
 | [codex_test_prompt.md](codex_test_prompt.md) | 全量验证提示词：后端 / PG / 验证子系统 / 前端 / 视觉的完整测试清单 |
 | [delivery_verification.md](delivery_verification.md) | 一键隔离镜像构建、审查导出、配套恢复、证据与清理 |
+| [build_verification.md](build_verification.md) | BuildKit 缓存、源码/镜像构建凭据、CI 职责与冷/热计时口径 |
 | [spec_production_scale_phase2.md](specs/spec_production_scale_phase2.md) | 数据库迁移、事务、评估持久化与任务重试 |
 | [spec_modified_contract_export.md](specs/spec_modified_contract_export.md) | 修改后合同 DOCX 导出 |
 | [spec_pdf_export.md](specs/spec_pdf_export.md) | PDF 审查报告导出 |

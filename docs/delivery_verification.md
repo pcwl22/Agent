@@ -43,8 +43,10 @@ python -m scripts.verify_delivery --skip-build --backend-image YOUR_BACKEND_IMAG
 ```
 
 `--skip-build` 必须同时指定两个镜像，且证据明确标记 `build_skipped=true`。前端镜像须包含动态上游解析，旧静态解析镜像会在换 IP 验收时失败。
-这能验证这些镜像的运行行为，但不能证明它们由当前源码构建。
-默认构建模式会记录当前源码与实际构建镜像的身份，适合交付验收。
+未提供构建凭据时，这只能验证所给镜像的运行行为。若通过 `scripts.build_images` 实际构建并验证两份镜像，
+可附加 `--build-receipt artifacts/build-local.json`，工具会在创建隔离资源前核对当前 HEAD、源码清单、镜像 ID 和运行校验。
+此时保留 `build_skipped=true`，另记录 `build_verified=true`，实际构建证据在凭据中；命令见[构建验证说明](build_verification.md)。
+默认构建模式仍会记录当前源码与实际构建镜像的身份。
 
 查询基线使用单份合成合同，每档 1/4 并发，记录 P50/P95 和吞吐；该小样本结果不作为生产 SLO。
 
@@ -56,10 +58,11 @@ python -m scripts.verify_delivery --skip-build --backend-image YOUR_BACKEND_IMAG
 python -m pytest tests/test_delivery_verification.py --allow-missing-postgres --basetemp artifacts/pytest-delivery
 ```
 
-完整 Docker 验证使用首条命令。`Release Quality / public-quality` 已使用同一入口，替代只构建镜像的步骤，
+完整 Docker 验证使用首条命令。`Release Quality / public-quality` 使用同一验收入口，
 并在成功或失败时上传 `result.json` 与命令日志为 `delivery-verification` 制品。
 该上传清单不包含数据库备份或运行时密钥；勿将生产恢复目录混入公开 CI 制品。
 
-Release Quality 在同一 job 中先实际构建固定 `delivery-ci` 镜像并执行配套恢复，再显式复用相同镜像运行
-`python -m scripts.verify_admission --skip-build`。准入证据单独上传为 `admission-verification`，
-包含两租户并发 429、幂等、重启与额度恢复。两份结果都记录镜像 ID 和源码清单，不能将复用标记成再次构建。
+Release Quality 在同一 job 中先通过 `scripts.build_images` 实际构建、加载并校验固定 `delivery-ci` 镜像，
+上传 `image-build-verification`。随后交付恢复与准入入口均使用 `--skip-build --build-receipt artifacts/build-ci.json`，
+复用前验证同一源码清单和镜像 ID。准入证据单独上传为 `admission-verification`，
+包含两租户并发 429、幂等、重启与额度恢复。两份验收均保留复用标记和构建凭据，不能将复用标记成再次构建。

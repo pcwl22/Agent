@@ -88,6 +88,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 交付验证可执行 `python -m scripts.verify_delivery`，自动构建独立镜像并验证审查、导出和配套恢复；
 使用方式与证据说明见[一键隔离交付验证](docs/delivery_verification.md)。
+可选的 BuildKit 缓存、源码/镜像构建凭据及 CI 分工见[构建验证说明](docs/build_verification.md)。
 
 多租户负载验证可执行 `python -m scripts.verify_load`，比较长短合同积压、失败重试和租户等待时间；
 `--tenant-quantum` 可启用 worker 批次内轮转，测量方式见[隔离负载验证](docs/load_verification.md)。
@@ -462,14 +463,14 @@ GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试�
 NLTK 使用[经完整性校验的本地安全补丁](security/nltk_backport/README.md)，保留 LlamaIndex。当前尚无真实标注 holdout，正式验收仍被拦截；数据准备完成后按[私有 holdout 流程](docs/private_holdout.md)导出、校验并配置 Secret。
 
 每次提交的实际通过数量、镜像构建结果和浏览器报告以 GitHub Actions 对应运行产物为准，
-README 不维护容易失真的固定计数。数据库迁移 head 为 `20260817_0016`；该版本包含
-Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
+README 不维护容易失真的固定计数。数据库迁移 head 为 `20261029_0020`；该版本新增任务轮次时间字段。
+此前的 `20260817_0016` 使用 Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
 runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
-- 数据库迁移当前位于 Alembic `20260817_0016`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引、会话撤销表和向 `contract_agent_runtime` 授权的权限。
+- 数据库迁移当前位于 Alembic `20261029_0020`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引、会话撤销表和向 `contract_agent_runtime` 授权的权限。
 - 登录失败预算在 PostgreSQL 部署中写入共享 `login_rate_limits` 表，多个 backend/worker 副本共同使用同一预算；JSON Store 仅作为开发回退，不能提供跨副本限流。
 - 任务载荷删除采用租户隔离的持久化清理队列；报告/死信删除先入队，文件删除成功后确认，失败会按退避策略重试。
 - PostgreSQL 备份和隔离恢复演练见 `docs/backup_restore.md`；生产备份必须进入加密对象存储，禁止把密钥或未加密 dump 放入仓库。
