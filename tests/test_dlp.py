@@ -1,6 +1,8 @@
 """SDD/TDD contract for feedback-iteration data-loss prevention."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import json
 import re
 from datetime import datetime, timezone
@@ -52,6 +54,7 @@ class DlpStore:
         self.candidates: list[dict] = []
         self.samples: list[dict] = []
         self.logs: list[AuditLogEntry] = []
+        attach_aggregate_views(self)
 
     def list_reports(self):
         return list(self.reports)
@@ -166,7 +169,7 @@ def test_feedback_writes_only_redacted_candidate_sample_and_audit(monkeypatch, c
     import app.api as api
 
     store = DlpStore(_feedback_report())
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "app_environment", "development")
     client = TestClient(api.app)
@@ -223,7 +226,7 @@ def test_manual_real_sample_provenance_is_generated_server_side(monkeypatch):
     from app.services import dlp
 
     store = DlpStore(_feedback_report())
-    monkeypatch.setattr(deps, "_store_override", store)
+    deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "app_environment", "development")
     client = TestClient(api.app)
@@ -285,6 +288,7 @@ def test_redacted_candidate_builds_safe_executable_rule_pattern():
                 "any_of": [],
                 "suggestion": "复核付款周期",
             }
+            attach_aggregate_views(self)
 
         def list_rules(self):
             return [dict(self.rule)]
@@ -309,7 +313,7 @@ def test_autonomous_candidate_is_redacted_before_store_write(monkeypatch):
 
     store = DlpStore()
     store.runs = []
-    store.list_iteration_runs = lambda limit=50: list(store.runs[:limit])
+    store.views.iterations.list_iteration_runs = lambda limit=50: list(store.runs[:limit])
     monkeypatch.setattr(
         iterations.feedback_service,
         "rule_improvements",

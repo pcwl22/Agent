@@ -1,0 +1,54 @@
+{
+  "schema_version": "provider-candidate-step/v1",
+  "selected": [
+    2,
+    "grok-4.3"
+  ],
+  "metadata_gets": 5,
+  "catalog_model_ids": 120,
+  "catalog_sha256": "6d6b2f0978bbaa2037e176419b98268072a0d12052b55d6bb25ee21e4974ac11",
+  "interrupted": {
+    "status": "blocked",
+    "reason": "UNKNOWN_INFLIGHT_REQUEST",
+    "accounting": {
+      "reservations": 2,
+      "not_sent": 0,
+      "unknown_inflight": 1,
+      "recorded_requests": 1,
+      "known_usage_requests": 1,
+      "unknown_usage_requests": 0,
+      "known_prompt_tokens": 2343,
+      "known_completion_tokens": 677,
+      "unknown_inflight_usage": null
+    },
+    "unsent_probes": 14
+  },
+  "replacement": {
+    "status": "stopped",
+    "reason": "SERVICE_ERROR_CIRCUIT_OPEN",
+    "accounting": {
+      "reservations": 6,
+      "not_sent": 0,
+      "unknown_inflight": 0,
+      "recorded_requests": 6,
+      "known_usage_requests": 3,
+      "unknown_usage_requests": 3,
+      "known_prompt_tokens": 44717,
+      "known_completion_tokens": 2248,
+      "unknown_inflight_usage": null
+    },
+    "planned_probes": 16,
+    "persisted_probes": 6,
+    "passed_recorded_probes": 3,
+    "complete_cells": 0,
+    "plan_sha256": "7f80c9a9412d2e5afa5789bc622634eb6e01bc32fbf612271097a9fed44b60ca"
+  },
+  "cumulative_sent_requests": 8,
+  "cumulative_unknown_inflight": 1,
+  "cumulative_known_prompt_tokens": 47060,
+  "cumulative_known_completion_tokens": 2925,
+  "recorded_unknown_usage_requests": 3,
+  "unknown_inflight_usage": null,
+  "cost_amount": null,
+  "limitations": "Separate exploratory synthetic cohorts; interruption retained, unknown inflight never resent. No production SLA/model identity/contract accuracy claim. No pooled pass rate across incomplete predecessor."
+}

@@ -13,7 +13,7 @@ from app.auth import ActorContext, require_scopes
 from app.dependencies import close_store, get_store
 from app.logger import get_logger
 from app.middleware import MetricsMiddleware
-from app.routers import evaluation, identity, iterations, jobs, reports, rules, system
+from app.routers import contracts, evaluation, identity, iterations, jobs, reports, rules, system, tasks
 from app.request_context import (
     RequestContext,
     reset_request_context,
@@ -21,6 +21,7 @@ from app.request_context import (
     set_request_context,
 )
 from app.version import current_version
+from app.services.exceptions import JobCapacityError, JobAdmissionUnavailableError
 
 logger = get_logger("api")
 
@@ -46,6 +47,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(JobCapacityError)
+async def job_capacity_handler(_request: Request, exc: JobCapacityError):
+    return JSONResponse(status_code=429, headers={"Retry-After": str(exc.retry_after_seconds)}, content={
+        "code": "job_queue_full", "detail": str(exc), "retry_after_seconds": exc.retry_after_seconds,
+    })
+
+
+@app.exception_handler(JobAdmissionUnavailableError)
+async def job_admission_unavailable_handler(_request: Request, exc: JobAdmissionUnavailableError):
+    return JSONResponse(status_code=503, content={"code": "job_admission_unavailable", "detail": str(exc)})
+
 # Prometheus metrics 中间件 (在 CORS 之前,确保能收集所有请求)
 app.add_middleware(MetricsMiddleware)
 
@@ -55,7 +68,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key", "Idempotency-Key", "X-Request-ID"],
     allow_credentials=True,
-    expose_headers=["X-Request-ID"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
@@ -110,6 +123,8 @@ def metrics() -> Response:
 app.include_router(system.router)
 app.include_router(identity.router)
 app.include_router(reports.router)
+app.include_router(contracts.router)
+app.include_router(tasks.router)
 app.include_router(rules.router)
 app.include_router(evaluation.router)
 app.include_router(iterations.router)

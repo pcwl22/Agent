@@ -1,0 +1,5 @@
+-r requirements.lock.txt
+
+# Optional scanned-PDF OCR deployment profile.
+paddleocr>=3,<4
+paddlepaddle>=3,<4

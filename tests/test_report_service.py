@@ -1,6 +1,8 @@
 """Tests for report application services."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import hashlib
 
 import pytest
@@ -47,6 +49,9 @@ def test_review_contract_syncs_shared_rule_revision_before_review():
             rule["enabled"] = False
 
     class SharedRuleStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(snapshot, revision=21, active_version_id="rules-shared-21")
 
@@ -103,6 +108,7 @@ def test_review_contract_uses_atomic_report_create_with_audit(monkeypatch):
         def __init__(self):
             super().__init__()
             self.audit_record = None
+            attach_aggregate_views(self)
 
         def save_report(self, _report):
             raise AssertionError("non-atomic report save must not be used")
@@ -125,7 +131,7 @@ def test_review_contract_uses_atomic_report_create_with_audit(monkeypatch):
     )
 
     assert created.report_id == report.report_id
-    assert store.get_report(report.report_id) is not None
+    assert store.views.reports.get_report(report.report_id) is not None
     assert store.audit_record["action"] == "report.create"
 
 
@@ -133,6 +139,9 @@ def test_delete_report_cleans_returned_job_payloads_after_atomic_delete(monkeypa
     cleaned: list[str] = []
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def delete_report_with_jobs_and_payloads(self, report_id, **_kwargs):
             assert report_id == "rpt-cleanup"
             return True, ["payload-a.bin", "payload-b.bin"]
@@ -172,7 +181,7 @@ def _report(report_id: str = "rpt-service") -> ReviewReport:
 
 def test_add_manual_finding_updates_summary_and_audit():
     store = InMemoryStore()
-    store.save_report(_report())
+    store.views.reports.save_report(_report())
 
     updated = report_service.add_manual_finding(
         "rpt-service",
@@ -187,12 +196,12 @@ def test_add_manual_finding_updates_summary_and_audit():
     assert updated.summary.total == 2
     assert updated.summary.high == 1
     assert updated.findings[-1].evidence.source_type == SourceType.MANUAL
-    assert store.list_audit_logs()[0].action == "finding.manual_create"
+    assert store.views.audit.list_audit_logs()[0].action == "finding.manual_create"
 
 
 def test_add_manual_finding_validates_required_text():
     store = InMemoryStore()
-    store.save_report(_report())
+    store.views.reports.save_report(_report())
 
     with pytest.raises(ValidationError, match="发现标题不能为空"):
         report_service.add_manual_finding(
@@ -205,7 +214,7 @@ def test_add_manual_finding_validates_required_text():
 def test_update_clause_marks_finding_resolved():
     store = InMemoryStore()
     report = _report()
-    store.save_report(report)
+    store.views.reports.save_report(report)
     clause_id = report.clauses[1].id
 
     updated = report_service.update_clause_text(
@@ -224,7 +233,7 @@ def test_update_clause_marks_finding_resolved():
 def test_update_clause_preserves_unmodified_clause_and_finding_ids():
     store = InMemoryStore()
     report = _report()
-    store.save_report(report)
+    store.views.reports.save_report(report)
     finding_clause_id = report.findings[0].clause_id
 
     updated = report_service.update_clause_text(
@@ -258,7 +267,7 @@ def test_update_clause_records_content_version_and_invalidates_old_automatic_fin
         )
     )
     report.summary = RiskSummary.from_findings(report.findings)
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
     updated = report_service.update_clause_text(
         report.report_id,
@@ -284,7 +293,7 @@ def test_update_clause_records_content_version_and_invalidates_old_automatic_fin
 def test_update_clause_rejects_unknown_finding_without_mutating_report():
     store = InMemoryStore()
     report = _report()
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
     with pytest.raises(NotFoundError, match="发现项不存在"):
         report_service.update_clause_text(
@@ -294,7 +303,7 @@ def test_update_clause_rejects_unknown_finding_without_mutating_report():
             store,
         )
 
-    persisted = store.get_report(report.report_id)
+    persisted = store.views.reports.get_report(report.report_id)
     assert persisted is not None
     assert persisted.full_text == report.full_text
     assert persisted.revision == report.revision
@@ -303,7 +312,7 @@ def test_update_clause_rejects_unknown_finding_without_mutating_report():
 def test_report_mutation_rejects_stale_revision():
     store = InMemoryStore()
     report = _report()
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
     report_service.update_finding_status(
         report.report_id,
@@ -332,8 +341,8 @@ def test_report_api_returns_409_for_stale_revision(monkeypatch):
 
     store = InMemoryStore()
     report = _report("rpt-conflict")
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     response = TestClient(api.app).patch(
@@ -347,7 +356,7 @@ def test_report_api_returns_409_for_stale_revision(monkeypatch):
 
 def test_update_missing_finding_status_raises_not_found():
     store = InMemoryStore()
-    store.save_report(_report())
+    store.views.reports.save_report(_report())
 
     with pytest.raises(NotFoundError, match="发现项不存在"):
         report_service.update_finding_status(

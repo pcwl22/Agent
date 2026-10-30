@@ -1,0 +1,516 @@
+{
+  "schema_version": "p3-recovered-comparison-milestone/v1",
+  "date": "2026-10-05",
+  "comparison": {
+    "schema_version": "contract-verification-comparison-report/v1",
+    "experiment_status": "finished",
+    "comparison_complete": true,
+    "documents": 2,
+    "cases": 34,
+    "provider": {
+      "endpoint": "https://x666.me/v1/chat/completions",
+      "requested_model": "ministral-14b-latest",
+      "site": 1
+    },
+    "config": {
+      "concurrency": 1,
+      "max_attempts": 2,
+      "request_timeout": 60,
+      "max_output_tokens": 2048,
+      "context_token_limit": 131072,
+      "max_reserved_tokens": 50000000,
+      "max_calls": 340,
+      "max_seconds": 3600,
+      "min_request_interval": 6,
+      "rate_limit_cooldown": 30,
+      "max_rate_limit_events": 1
+    },
+    "protocol_sha256": "195fce28a42bf73cfc3c1ce879d4baedf0a0eab3ce9b4bcd7e971570dfc159f2",
+    "experiment_sha256": "ec1e66cbfb6316afa92806f75103fba1dd8c7c015131795f750186a0f1bef7fc",
+    "analysis_source_sha256": "6a926ee1d570539bbcfdef19265de2eb6f33a627a20ca40cd734bb48a4c8db2c",
+    "selected_inputs_sha256": "43a8792f3f0098d3e208214e4a53e8cfa99988bb7521f96d6db02aeda7bd4403",
+    "unrun_modes": [],
+    "strategies": [
+      {
+        "mode": "full",
+        "prompt_version": "contract-nli-fulltext-v2",
+        "prompt_sha256": "426adede3e692ced56f892f1a5b557af2fda92cb7e5cd7da0f9b0f704b080b8e",
+        "outcome": "complete",
+        "calls": 34,
+        "abort_code": null,
+        "rate_limit_events": 0,
+        "scoring": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 34,
+            "documents": 2,
+            "completed": 34,
+            "coverage": 1.0,
+            "accuracy": 0.6470588235294118,
+            "selective_accuracy": 0.6470588235294118,
+            "macro_f1": 0.5044155844155844,
+            "document_macro_accuracy": 0.6470588235294118,
+            "joint_exact_accuracy": 0.17647058823529413,
+            "status_counts": {
+              "completed": 34
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 19,
+                "fp": 4,
+                "fn": 8,
+                "precision": 0.8260869565217391,
+                "recall": 0.7037037037037037,
+                "f1": 0.76,
+                "support": 27
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 8,
+                "fn": 1,
+                "precision": 0.1111111111111111,
+                "recall": 0.5,
+                "f1": 0.18181818181818182,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 2,
+                "fp": 0,
+                "fn": 3,
+                "precision": 1.0,
+                "recall": 0.4,
+                "f1": 0.5714285714285714,
+                "support": 5
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 19,
+                "Contradiction": 8,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "Contradiction": {
+                "Entailment": 1,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 3,
+                "Contradiction": 0,
+                "NotMentioned": 2,
+                "NoDecision": 0
+              }
+            },
+            "evidence": {
+              "eligible_cases": 29,
+              "unit": "official_span_id",
+              "tp": 37,
+              "fp": 52,
+              "fn": 20,
+              "precision": 0.4157303370786517,
+              "recall": 0.6491228070175439,
+              "f1": 0.5068493150684932,
+              "exact_match": 0.13793103448275862
+            }
+          },
+          "runtime": {
+            "wall_seconds": 201.83,
+            "response_models": {
+              "ministral-14b-latest": 34
+            },
+            "case_latency_p50_ms": 5992.5,
+            "case_latency_p95_ms": 7765.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 34,
+              "known_usage_attempts": 34,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 464178,
+              "reported_completion_tokens": 4334
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 12,
+            "evidence_extra": 22,
+            "evidence_missing": 16
+          },
+          "provenance": {
+            "run_manifest_sha256": "a580235ad84db2bcae047fd8c60b375d9206b7415f6485c4ad5a4a286ffe5768",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "contract-nli-fulltext-v2",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence_access": {
+          "cases": 34,
+          "documents": 2,
+          "evidence_eligible_cases": 29,
+          "gold_spans": 57,
+          "returned_gold_spans": 57,
+          "submitted_gold_spans": 57,
+          "returned_span_micro_recall": 1.0,
+          "submitted_span_micro_recall": 1.0,
+          "all_gold_submitted_cases": 29,
+          "all_gold_submitted_rate": 1.0,
+          "document_macro_submitted_recall": 1.0,
+          "mean_source_character_fraction": 1.0,
+          "gold_not_retrieved": 0,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 20,
+          "extra_citations": 65,
+          "completed_label_errors_with_all_gold_submitted": 9,
+          "status_counts": {
+            "completed": 34
+          },
+          "tool_calls": 0,
+          "unsubmitted_tool_calls": 0
+        },
+        "evidence_audit_provenance": {
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "audit_source_sha256": "47b001d6b74ae8dc2f733fc2576069bb2bb97e6bba2e0ca650e9d0be3a97a0ea",
+          "mode": "actual-run",
+          "run_manifest_sha256": "a580235ad84db2bcae047fd8c60b375d9206b7415f6485c4ad5a4a286ffe5768",
+          "strategy": "full-contract-single-model"
+        }
+      },
+      {
+        "mode": "fixed",
+        "prompt_version": "fixed-retrieval-decision-v2",
+        "prompt_sha256": "1bf3a87b449bb2d8456b5cae510c671033b162e99b604e4d970a8233b328a6c2",
+        "outcome": "degraded",
+        "calls": 34,
+        "abort_code": null,
+        "rate_limit_events": 0,
+        "scoring": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 34,
+            "documents": 2,
+            "completed": 27,
+            "coverage": 0.7941176470588235,
+            "accuracy": 0.47058823529411764,
+            "selective_accuracy": 0.5925925925925926,
+            "macro_f1": 0.40256410256410263,
+            "document_macro_accuracy": 0.47058823529411764,
+            "joint_exact_accuracy": 0.20588235294117646,
+            "status_counts": {
+              "completed": 27,
+              "needs_review": 7
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 13,
+                "fp": 0,
+                "fn": 14,
+                "precision": 1.0,
+                "recall": 0.48148148148148145,
+                "f1": 0.65,
+                "support": 27
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 5,
+                "fn": 1,
+                "precision": 0.16666666666666666,
+                "recall": 0.5,
+                "f1": 0.25,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 2,
+                "fp": 6,
+                "fn": 3,
+                "precision": 0.25,
+                "recall": 0.4,
+                "f1": 0.3076923076923077,
+                "support": 5
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 13,
+                "Contradiction": 4,
+                "NotMentioned": 5,
+                "NoDecision": 5
+              },
+              "Contradiction": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 1,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 1,
+                "NotMentioned": 2,
+                "NoDecision": 2
+              }
+            },
+            "evidence": {
+              "eligible_cases": 29,
+              "unit": "official_span_id",
+              "tp": 18,
+              "fp": 15,
+              "fn": 39,
+              "precision": 0.5454545454545454,
+              "recall": 0.3157894736842105,
+              "f1": 0.4,
+              "exact_match": 0.1724137931034483
+            }
+          },
+          "runtime": {
+            "wall_seconds": 214.48,
+            "response_models": {
+              "ministral-14b-latest": 34
+            },
+            "case_latency_p50_ms": 5913.5,
+            "case_latency_p95_ms": 7250.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 34,
+              "known_usage_attempts": 34,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 269199,
+              "reported_completion_tokens": 4036,
+              "unrecorded_prior_attempts": null,
+              "totals_are_recorded_lower_bounds": true
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates",
+            "recovery_accounting": {
+              "plan_sha256": "70a8f4699398b8c1d7fab4d9034892ddc1e0e4569a92c355463a3d12d004144e",
+              "original_manifest_sha256": "8b700fb624b0964a9cb553d8158ae9ea238fd4e54546bd5dda9c73a87de612c7",
+              "supplement_manifest_sha256": "4dd3c11436ffdc69553ec62870f756d58d6f6f0e53131e63bb316ab6fba1fae7",
+              "accounting": "calls, reserved tokens and duration are recorded lower bounds; one interrupted case has unknown prior work; offline gap excluded",
+              "unknown_prior_calls": null,
+              "unknown_prior_usage": null
+            }
+          },
+          "error_categories": {
+            "label_error": 11,
+            "evidence_extra": 10,
+            "not_completed": 7,
+            "evidence_missing": 14
+          },
+          "provenance": {
+            "run_manifest_sha256": "725cf2df9a0baedebf167f573c6049490b714a86161446f21e345c20345a272b",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "fixed-retrieval-decision-v2",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence_access": {
+          "cases": 34,
+          "documents": 2,
+          "evidence_eligible_cases": 29,
+          "gold_spans": 57,
+          "returned_gold_spans": 23,
+          "submitted_gold_spans": 23,
+          "returned_span_micro_recall": 0.40350877192982454,
+          "submitted_span_micro_recall": 0.40350877192982454,
+          "all_gold_submitted_cases": 14,
+          "all_gold_submitted_rate": 0.4827586206896552,
+          "document_macro_submitted_recall": 0.42803030303030304,
+          "mean_source_character_fraction": 0.23475625537351366,
+          "gold_not_retrieved": 34,
+          "gold_retrieved_not_submitted": 0,
+          "gold_submitted_not_cited": 5,
+          "extra_citations": 18,
+          "completed_label_errors_with_all_gold_submitted": 5,
+          "status_counts": {
+            "completed": 27,
+            "needs_review": 7
+          },
+          "tool_calls": 340,
+          "unsubmitted_tool_calls": 0
+        },
+        "evidence_audit_provenance": {
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "audit_source_sha256": "47b001d6b74ae8dc2f733fc2576069bb2bb97e6bba2e0ca650e9d0be3a97a0ea",
+          "mode": "actual-run",
+          "run_manifest_sha256": "725cf2df9a0baedebf167f573c6049490b714a86161446f21e345c20345a272b",
+          "strategy": "fixed-retrieval-single-model"
+        }
+      },
+      {
+        "mode": "agent",
+        "prompt_version": "bounded-tool-agent-v2",
+        "prompt_sha256": "5baf1b9934f3cab7c58a8537daf91d72a37017e40c2ecb7b2408b7b3d2e9e95c",
+        "outcome": "degraded",
+        "calls": 188,
+        "abort_code": null,
+        "rate_limit_events": 0,
+        "scoring": {
+          "model_quality_evaluation_available": true,
+          "metrics": {
+            "cases": 34,
+            "documents": 2,
+            "completed": 26,
+            "coverage": 0.7647058823529411,
+            "accuracy": 0.5588235294117647,
+            "selective_accuracy": 0.7307692307692307,
+            "macro_f1": 0.35610766045548653,
+            "document_macro_accuracy": 0.5588235294117647,
+            "joint_exact_accuracy": 0.11764705882352941,
+            "status_counts": {
+              "completed": 26,
+              "failed": 2,
+              "needs_review": 6
+            },
+            "by_class": {
+              "Entailment": {
+                "tp": 18,
+                "fp": 1,
+                "fn": 9,
+                "precision": 0.9473684210526315,
+                "recall": 0.6666666666666666,
+                "f1": 0.782608695652174,
+                "support": 27
+              },
+              "Contradiction": {
+                "tp": 1,
+                "fp": 4,
+                "fn": 1,
+                "precision": 0.2,
+                "recall": 0.5,
+                "f1": 0.2857142857142857,
+                "support": 2
+              },
+              "NotMentioned": {
+                "tp": 0,
+                "fp": 2,
+                "fn": 5,
+                "precision": 0.0,
+                "recall": 0.0,
+                "f1": 0.0,
+                "support": 5
+              }
+            },
+            "confusion_matrix": {
+              "Entailment": {
+                "Entailment": 18,
+                "Contradiction": 4,
+                "NotMentioned": 2,
+                "NoDecision": 3
+              },
+              "Contradiction": {
+                "Entailment": 1,
+                "Contradiction": 1,
+                "NotMentioned": 0,
+                "NoDecision": 0
+              },
+              "NotMentioned": {
+                "Entailment": 0,
+                "Contradiction": 0,
+                "NotMentioned": 0,
+                "NoDecision": 5
+              }
+            },
+            "evidence": {
+              "eligible_cases": 29,
+              "unit": "official_span_id",
+              "tp": 21,
+              "fp": 24,
+              "fn": 36,
+              "precision": 0.4666666666666667,
+              "recall": 0.3684210526315789,
+              "f1": 0.4117647058823529,
+              "exact_match": 0.13793103448275862
+            }
+          },
+          "runtime": {
+            "wall_seconds": 1126.24,
+            "response_models": {
+              "ministral-14b-latest": 188
+            },
+            "case_latency_p50_ms": 35367.0,
+            "case_latency_p95_ms": 48750.0,
+            "latency_scope": "case execution including retries, excludes executor queue time",
+            "usage": {
+              "attempts": 188,
+              "known_usage_attempts": 188,
+              "unknown_usage_attempts": 0,
+              "reported_prompt_tokens": 1557047,
+              "reported_completion_tokens": 8204
+            },
+            "cost": null,
+            "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+          },
+          "error_categories": {
+            "label_error": 7,
+            "evidence_missing": 18,
+            "evidence_extra": 16,
+            "not_completed": 8
+          },
+          "provenance": {
+            "run_manifest_sha256": "93e00a27d4cc32e7fe7866a11bce7a7fdaffca844e0a60ba2e9bbdfc0d857702",
+            "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+            "split": "dev",
+            "prompt_version": "bounded-tool-agent-v2",
+            "analysis_sources": {
+              "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+              "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+            }
+          },
+          "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+        },
+        "evidence_access": {
+          "cases": 34,
+          "documents": 2,
+          "evidence_eligible_cases": 29,
+          "gold_spans": 57,
+          "returned_gold_spans": 33,
+          "submitted_gold_spans": 32,
+          "returned_span_micro_recall": 0.5789473684210527,
+          "submitted_span_micro_recall": 0.5614035087719298,
+          "all_gold_submitted_cases": 11,
+          "all_gold_submitted_rate": 0.3793103448275862,
+          "document_macro_submitted_recall": 0.5757575757575757,
+          "mean_source_character_fraction": 0.17023223515890112,
+          "gold_not_retrieved": 24,
+          "gold_retrieved_not_submitted": 1,
+          "gold_submitted_not_cited": 11,
+          "extra_citations": 24,
+          "completed_label_errors_with_all_gold_submitted": 2,
+          "status_counts": {
+            "completed": 26,
+            "failed": 2,
+            "needs_review": 6
+          },
+          "tool_calls": 160,
+          "unsubmitted_tool_calls": 6
+        },
+        "evidence_audit_provenance": {
+          "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+          "audit_source_sha256": "47b001d6b74ae8dc2f733fc2576069bb2bb97e6bba2e0ca650e9d0be3a97a0ea",
+          "mode": "actual-run",
+          "run_manifest_sha256": "93e00a27d4cc32e7fe7866a11bce7a7fdaffca844e0a60ba2e9bbdfc0d857702",
+          "strategy": "single-agent-tools"
+        }
+      }
+    ],
+    "note": "Development comparison, one sequential run per strategy, not held-out or a causal ablation. Shared cohort/model/output/context/global ceilings, different prompts and per-case call patterns. Failures/refusals stay in denominator. No significance or multi-agent benefit claim."
+  },
+  "agent_stop_counts": {
+    "INVALID_AGENT_ACTION": 2,
+    "STEP_BUDGET": 6
+  },
+  "original_experiment": "p3-compare-dev2-site1-20261004",
+  "recovered_experiment": "p3-compare-dev2-recovered-20261005",
+  "inference_policy_changed": false,
+  "scope": "Two previously observed development documents, 34 hypotheses. No independent test or multi-agent benefit claim. Fixed costs have unknown pre-interruption work; reported totals are lower bounds."
+}

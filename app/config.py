@@ -72,6 +72,22 @@ class Settings(BaseSettings):
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-chat"
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    llm_model: str = ""
+    embedding_api_key: str = ""
+    embedding_base_url: str = ""
+    embedding_model: str = ""
+    milvus_uri: str = ""
+    milvus_token: str = ""
+    rag_enabled: bool = False
+    rag_llm_enabled: bool = False
+    rag_collection_name: str = "contract_knowledge"
+    rag_top_k: int = 3
+    rag_max_clauses: int = 50
+    redis_url: str = ""
+    ocr_enabled: bool = False
+    ocr_timeout_seconds: int = 120
 
     # App
     log_level: str = "INFO"
@@ -97,6 +113,10 @@ class Settings(BaseSettings):
     llm_tenant_max_concurrency: int = 8  # 单进程内同一租户的 LLM 调用上限
     llm_max_review_clauses: int = 200
     llm_cache_max_entries: int = 1024
+    # 同步审查的进程内并发上限；0 表示不限制（生产不建议）。
+    # 超限时 API 返回 429 + Retry-After，而不是让请求无限排队。
+    review_max_concurrency: int = 4
+    llm_cache_ttl_seconds: int = 3600
     llm_tenant_policies_json: str = ""
     agent_cache_max_tenants: int = 128
     app_api_key: str = ""
@@ -117,6 +137,7 @@ class Settings(BaseSettings):
     trusted_proxy_networks: str = "127.0.0.1/32,::1/128"
     readiness_cache_seconds: int = 10
     report_store_dir: str = "data/reports"
+    contract_store_dir: str = "data/contracts"
     database_url: str = ""
     database_pool_min_size: int = 2
     database_pool_max_size: int = 20
@@ -128,6 +149,9 @@ class Settings(BaseSettings):
     worker_metrics_port: int = 0
     worker_metrics_bind: str = "127.0.0.1"
     job_max_attempts: int = 3
+    # Per-tenant persisted queued + running limit; 0 preserves unrestricted admission.
+    job_tenant_max_inflight: int = 0
+    job_admission_retry_after_seconds: int = 5
     job_retry_base_seconds: float = 5.0
     job_retry_max_seconds: float = 300.0
     job_retry_jitter_ratio: float = 0.2
@@ -138,6 +162,19 @@ class Settings(BaseSettings):
     rule_artifact_signing_public_key_base64: str = ""
     rule_artifact_signing_private_key_file: str = ""
     rule_artifact_signing_public_key_file: str = ""
+
+    @property
+    def effective_llm_api_key(self) -> str:
+        key = (self.llm_api_key or self.deepseek_api_key).strip()
+        return "" if key.startswith("sk-your-") else key
+
+    @property
+    def effective_llm_base_url(self) -> str:
+        return self.llm_base_url.strip() or self.deepseek_base_url
+
+    @property
+    def effective_llm_model(self) -> str:
+        return self.llm_model.strip() or self.deepseek_model
 
     @property
     def is_production(self) -> bool:
@@ -236,12 +273,18 @@ class Settings(BaseSettings):
             raise RuntimeError("READINESS_CACHE_SECONDS must be >= 0")
         if self.job_max_attempts < 1:
             raise RuntimeError("JOB_MAX_ATTEMPTS must be >= 1")
+        if self.job_tenant_max_inflight < 0:
+            raise RuntimeError("JOB_TENANT_MAX_INFLIGHT must be >= 0")
+        if self.job_admission_retry_after_seconds < 1:
+            raise RuntimeError("JOB_ADMISSION_RETRY_AFTER_SECONDS must be >= 1")
         if not 0 <= self.worker_metrics_port <= 65_535:
             raise RuntimeError("WORKER_METRICS_PORT must be between 0 and 65535")
         if self.job_dead_letter_retention_days < 1:
             raise RuntimeError("JOB_DEAD_LETTER_RETENTION_DAYS must be >= 1")
         if self.llm_cache_max_entries < 0:
             raise RuntimeError("LLM_CACHE_MAX_ENTRIES must be >= 0")
+        if self.llm_cache_ttl_seconds < 0:
+            raise RuntimeError("LLM_CACHE_TTL_SECONDS must be >= 0")
         if self.llm_max_concurrency < 1:
             raise RuntimeError("LLM_MAX_CONCURRENCY must be >= 1")
         if self.llm_global_max_concurrency < 1:
@@ -250,10 +293,20 @@ class Settings(BaseSettings):
             raise RuntimeError("LLM_TENANT_MAX_CONCURRENCY must be >= 1")
         if self.llm_max_review_clauses < 0:
             raise RuntimeError("LLM_MAX_REVIEW_CLAUSES must be >= 0")
+        if self.review_max_concurrency < 0:
+            raise RuntimeError("REVIEW_MAX_CONCURRENCY must be >= 0")
+        if not self.rag_collection_name.isidentifier():
+            raise RuntimeError("RAG_COLLECTION_NAME must be an identifier")
+        if self.rag_top_k < 1 or self.rag_top_k > 20:
+            raise RuntimeError("RAG_TOP_K must be between 1 and 20")
+        if self.rag_max_clauses < 0 or self.rag_max_clauses > 1000:
+            raise RuntimeError("RAG_MAX_CLAUSES must be between 0 and 1000")
         if self.llm_max_output_tokens < 128:
             raise RuntimeError("LLM_MAX_OUTPUT_TOKENS must be >= 128")
         if self.max_pdf_pages < 1:
             raise RuntimeError("MAX_PDF_PAGES must be >= 1")
+        if self.ocr_timeout_seconds < 1:
+            raise RuntimeError("OCR_TIMEOUT_SECONDS must be >= 1")
         if self.pdf_parse_timeout_seconds < 1:
             raise RuntimeError("PDF_PARSE_TIMEOUT_SECONDS must be >= 1")
         if self.parser_memory_limit_mb < 64:

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
 from app.models import Finding
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.schemas import CursorPage, RuleListItem, RuleTestRequest, RuleUpdate, RuleVersionSaveRequest
 from app.services import rules as rule_service
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError

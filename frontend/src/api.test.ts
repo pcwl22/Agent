@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiClient } from "./api";
+import { ApiClient, ApiError } from "./api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -8,6 +8,41 @@ afterEach(() => {
 });
 
 describe("ApiClient unified requests", () => {
+  it("preserves queue capacity codes and Retry-After without resubmitting", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ code: "job_queue_full", detail: "队列已满，文件保留" }), {
+      status: 429, headers: { "Retry-After": "5", "X-Request-ID": "quota-request" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("http://api");
+    await expect(client.reviewContract("saved", "neutral", undefined, "same-intent")).rejects.toMatchObject({
+      status: 429, code: "job_queue_full", retryAfterSeconds: 5, requestId: "quota-request",
+      message: expect.stringContaining("5 秒后手动重试"),
+    } satisfies Partial<ApiError>);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Idempotency-Key")).toBe("same-intent");
+  });
+  it("encodes contract/task identifiers and carries authentication and cancellation into exports", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(new Headers(init?.headers).get("X-API-Key")).toBe("test-key");
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new ApiClient("http://api", "test-key");
+    const controller = new AbortController();
+    await api.listContracts(20, "cursor+value", controller.signal);
+    await api.uploadContract(new File(["text"], "contract.txt"), controller.signal);
+    await api.reviewContract("contract/id", "party_a", controller.signal);
+    await api.getTask("task/id", controller.signal);
+    await api.getContractReport("contract/id", controller.signal);
+    await api.downloadReport("report/id", "docx", controller.signal);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://api/contracts?limit=20&cursor=cursor%2Bvalue", "http://api/contracts/upload",
+      "http://api/contracts/contract%2Fid/review?review_perspective=party_a",
+      "http://api/tasks/task%2Fid", "http://api/contracts/contract%2Fid/report",
+      "http://api/report/report%2Fid/export?format=docx",
+    ]);
+  });
   it("rejects list failures instead of silently returning an empty collection", async () => {
     vi.stubGlobal(
       "fetch",

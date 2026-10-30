@@ -1,6 +1,8 @@
 """TDD tests for autonomous iteration quality gates."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import base64
 import os
 import uuid
@@ -149,6 +151,9 @@ def test_non_deployable_candidate_actions_are_rejected_before_iteration_creation
     from app.services.iterations import IterationError, start_iteration
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def list_rule_candidates(self, status):
             assert status == "all"
             return [
@@ -194,6 +199,9 @@ def test_approval_rejects_historical_iteration_with_weakened_policy_before_side_
     from app.services.iterations import IterationError, approve_iteration
 
     class HistoricalWeakStore:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def create_iteration_run(self):
             raise AssertionError("must not create")
 
@@ -241,7 +249,7 @@ def postgres_store():
     for index in range(40):
         sample_id = f"real-service-{uuid.uuid4().hex[:10]}-{index:02d}"
         sample_ids.append(sample_id)
-        store.create_real_sample(
+        store.views.samples.create_real_sample(
             {
                 "sample_id": sample_id,
                 "name": sample_id,
@@ -271,7 +279,7 @@ def postgres_store():
         yield store
     finally:
         for sample_id in sample_ids:
-            store.delete_real_sample(sample_id)
+            store.views.samples.delete_real_sample(sample_id)
         store.close()
 
 
@@ -281,9 +289,9 @@ def test_shadow_iteration_does_not_mutate_production_runtime(postgres_store):
 
     agent = ContractReviewAgent()
     base_snapshot = agent.rule_engine.snapshot()
-    current = postgres_store.get_rule_runtime_state()
+    current = postgres_store.views.rules.get_rule_runtime_state()
     expected_revision = current["revision"] if current else 0
-    saved = postgres_store.save_rule_runtime_state(
+    saved = postgres_store.views.rules.save_rule_runtime_state(
         base_snapshot,
         expected_revision=expected_revision,
         active_version_id=None,
@@ -292,7 +300,7 @@ def test_shadow_iteration_does_not_mutate_production_runtime(postgres_store):
     agent.rule_engine._shared_revision = None
     before = agent.rule_engine.snapshot()
     candidate_id = f"cand-shadow-{uuid.uuid4().hex[:10]}"
-    postgres_store.create_rule_candidate(
+    postgres_store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-PATTERN-PAYMENT-CYCLE",
@@ -318,7 +326,7 @@ def test_shadow_iteration_does_not_mutate_production_runtime(postgres_store):
     assert run["result"]["quality_gate"]["passed"] is True
     assert agent.rule_engine.snapshot() == before
     candidate = next(
-        item for item in postgres_store.list_rule_candidates("all")
+        item for item in postgres_store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == candidate_id
     )
     assert candidate["status"] == "open"
@@ -333,8 +341,8 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
 
     agent = ContractReviewAgent()
     base_snapshot = agent.rule_engine.snapshot()
-    current = postgres_store.get_rule_runtime_state()
-    saved = postgres_store.save_rule_runtime_state(
+    current = postgres_store.views.rules.get_rule_runtime_state()
+    saved = postgres_store.views.rules.save_rule_runtime_state(
         base_snapshot,
         expected_revision=current["revision"] if current else 0,
         active_version_id=None,
@@ -342,7 +350,7 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
     assert saved is not None
     agent.rule_engine._shared_revision = None
     candidate_id = f"cand-manual-{uuid.uuid4().hex[:10]}"
-    postgres_store.create_rule_candidate(
+    postgres_store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-PATTERN-PAYMENT-CYCLE",
@@ -388,7 +396,7 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
             agent=agent,
             store=postgres_store,
         )
-    assert postgres_store.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
+    assert postgres_store.views.iterations.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
 
     _configure_rule_artifact_signing(monkeypatch)
 
@@ -405,13 +413,13 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
     assert promoted["artifact_key_id"] == "rules-test-2026-01"
     assert len(promoted["artifact_manifest_sha256"]) == 64
     assert len(run["result"]["evaluation_artifact_sha256"]) == 64
-    promoted_version = postgres_store.get_rule_version_record(promoted["target_version_id"])
+    promoted_version = postgres_store.views.rules.get_rule_version_record(promoted["target_version_id"])
     assert promoted_version["artifact_attestation"]["status"] == "signed"
     assert (
         promoted_version["artifact_attestation"]["manifest_sha256"]
         == promoted["artifact_manifest_sha256"]
     )
-    approvals = postgres_store.list_iteration_approvals(run["iteration_id"])
+    approvals = postgres_store.views.iterations.list_iteration_approvals(run["iteration_id"])
     assert approvals[-1]["actor_id"] == "legal-approver"
     assert approvals[-1]["artifact_sha256"] == run["result"]["artifact_sha256"]
     with pytest.raises(IterationError, match="不可审批"):
@@ -425,10 +433,10 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
     from app.services.iterations import rollback_iteration
     from app.postgres_store import AuditWriteError
 
-    promoted_runtime = postgres_store.get_rule_runtime_state()
-    promoted_run = postgres_store.get_iteration_run(run["iteration_id"])
+    promoted_runtime = postgres_store.views.rules.get_rule_runtime_state()
+    promoted_run = postgres_store.views.iterations.get_iteration_run(run["iteration_id"])
     promoted_agent_snapshot = agent.rule_engine.snapshot()
-    audit_chain_before_failure = postgres_store.verify_audit_chain()
+    audit_chain_before_failure = postgres_store.views.audit.verify_audit_chain()
     with postgres_store._connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM rule_versions")
@@ -452,11 +460,11 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
                 store=postgres_store,
             )
 
-    assert postgres_store.get_iteration_run(run["iteration_id"]) == promoted_run
-    assert postgres_store.get_rule_runtime_state() == promoted_runtime
-    assert postgres_store.list_iteration_approvals(run["iteration_id"]) == approvals
+    assert postgres_store.views.iterations.get_iteration_run(run["iteration_id"]) == promoted_run
+    assert postgres_store.views.rules.get_rule_runtime_state() == promoted_runtime
+    assert postgres_store.views.iterations.list_iteration_approvals(run["iteration_id"]) == approvals
     assert agent.rule_engine.snapshot() == promoted_agent_snapshot
-    assert postgres_store.verify_audit_chain() == audit_chain_before_failure
+    assert postgres_store.views.audit.verify_audit_chain() == audit_chain_before_failure
     with postgres_store._connect() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT count(*) FROM rule_versions")
@@ -476,7 +484,7 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
     assert len(rolled_back["rollback_artifact_manifest_sha256"]) == 64
     assert agent.rule_engine.snapshot()["rules"] == base_snapshot["rules"]
     rollback_audits = [
-        entry for entry in postgres_store.list_audit_logs(limit=500)
+        entry for entry in postgres_store.views.audit.list_audit_logs(limit=500)
         if entry.action == "iteration.rollback"
         and entry.resource_id == run["iteration_id"]
     ]
@@ -485,4 +493,4 @@ def test_manual_iteration_requires_approval_then_promotes_atomically(
     assert rollback_audit.actor_id == "release-manager"
     assert rollback_audit.credential_id == "credential-release-manager"
     assert rollback_audit.detail["reason"] == "canary regression"
-    assert postgres_store.verify_audit_chain()["valid"] is True
+    assert postgres_store.views.audit.verify_audit_chain()["valid"] is True

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, TypeVar
 
 from app.contract_taxonomy import infer_contract_type
-from app.dependencies import get_agent
+from app.runtime import get_agent
 from app.models import ReviewPerspective
 from app.schemas import EvaluationCaseResult, EvaluationSummary
 from app.services import dlp

@@ -1,0 +1,11 @@
+{
+  "categories": {
+    "company_policy/payment.md": "付款",
+    "company_policy/approval.md": "通用",
+    "templates/payment.md": "付款",
+    "law/civil_code.md": "通用"
+  },
+  "source_rules": {
+    "company_policy/payment.md": ["R-PATTERN-PAYMENT-CYCLE"]
+  }
+}

@@ -2,6 +2,9 @@
 # manifests hash raw source bytes, so checkout-time CRLF conversion is unsafe.
 * text=auto eol=lf
 
+# A unified patch encodes blank context lines with a required single space.
+security/nltk_backport/backport.patch whitespace=-blank-at-eol
+
 # Binary fixtures and visual assets must never pass through text filters.
 *.docx binary
 *.pdf binary

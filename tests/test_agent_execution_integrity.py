@@ -79,12 +79,12 @@ def test_new_report_insert_conflict_never_overwrites_existing_report():
         summary=RiskSummary(),
     )
     replacement = original.model_copy(update={"contract_name": "replacement.txt"})
-    store.save_report(original)
+    store.views.reports.save_report(original)
 
     with pytest.raises(ConflictError):
-        store.save_report(replacement)
+        store.views.reports.save_report(replacement)
 
-    assert store.get_report(original.report_id).contract_name == "original.txt"
+    assert store.views.reports.get_report(original.report_id).contract_name == "original.txt"
 
 
 def test_review_uses_one_immutable_rule_identity_even_if_live_engine_changes():

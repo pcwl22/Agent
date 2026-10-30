@@ -1,0 +1,2459 @@
+{
+  "schema_version": "synthetic-scope-diagnostics/v1",
+  "scope": "Original synthetic fixtures authored after development error analysis; not sampled from official ContractNLI.",
+  "limitations": "One author; not independently annotated, held out, or representative. Counterfactual family cases are dependent. Tests scope handling, not legal advice or efficacy.",
+  "protocol_sha256": "ec3129709fc4d1b53b5e61715b4d9789bea3bebc439a934d981625af1c48d375",
+  "summary_sha256": "0a74e3881f8190e33d420df373227b35d2c102e61fbe7deb2e57cf58e5055601",
+  "dataset_manifest": {
+    "schema_version": "targeted-synthetic-scope/v1",
+    "split": "dev",
+    "origin": "Original synthetic fixtures authored after development error analysis; not sampled from official ContractNLI.",
+    "limitations": "One author; not independently annotated, held out, or representative. Counterfactual family cases are dependent. Tests scope handling, not legal advice or efficacy.",
+    "cases": 12,
+    "documents": 12,
+    "families": 4,
+    "label_counts": {
+      "NotMentioned": 4,
+      "Entailment": 4,
+      "Contradiction": 4
+    },
+    "generator_sha256": "bfe2141a30eecfb30dba5f109bf2758f5e44340c250f7e49edf79fd826d67165",
+    "inputs_sha256": "06b761dd9e73ad849d7c65b9cf5a3f960bd6880ef9eb6d63ec38308f9e721663",
+    "gold_sha256": "1bb7edbd05ae4076182f60214252e1449d885e396135639ecd8698e3051a3be7",
+    "annotations_sha256": "49c4d060d230ae29fc52c74f49455270380a304e352c0bfde470d468bd623d91"
+  },
+  "transport_errors": [],
+  "controlled_stops": [
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:1",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+    },
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:5",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+    },
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:6",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:8",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:9",
+      "status": "needs_review",
+      "reason": "Insufficient evidence to determine whether the Recipient may retain Confidential Information *after* completing the contractual return process, as no clauses explicitly address retention post-return."
+    },
+    {
+      "mode": "initial",
+      "case_id": "synthetic-scope-v1:12",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-self",
+      "case_id": "synthetic-scope-v1:6",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-self",
+      "case_id": "synthetic-scope-v1:8",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-self",
+      "case_id": "synthetic-scope-v1:12",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-reviewer",
+      "case_id": "synthetic-scope-v1:1",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+    },
+    {
+      "mode": "v3-reviewer",
+      "case_id": "synthetic-scope-v1:5",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+    },
+    {
+      "mode": "v3-reviewer",
+      "case_id": "synthetic-scope-v1:6",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-reviewer",
+      "case_id": "synthetic-scope-v1:8",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v3-reviewer",
+      "case_id": "synthetic-scope-v1:12",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-self",
+      "case_id": "synthetic-scope-v1:6",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-self",
+      "case_id": "synthetic-scope-v1:8",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-self",
+      "case_id": "synthetic-scope-v1:12",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-reviewer",
+      "case_id": "synthetic-scope-v1:1",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+    },
+    {
+      "mode": "v4-reviewer",
+      "case_id": "synthetic-scope-v1:5",
+      "status": "needs_review",
+      "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+    },
+    {
+      "mode": "v4-reviewer",
+      "case_id": "synthetic-scope-v1:6",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-reviewer",
+      "case_id": "synthetic-scope-v1:8",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    },
+    {
+      "mode": "v4-reviewer",
+      "case_id": "synthetic-scope-v1:12",
+      "status": "failed",
+      "reason": "INVALID_FINAL_DECISION"
+    }
+  ],
+  "per_family": {
+    "initial": {
+      "license_vs_access": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0
+        }
+      },
+      "copy_exception_and_actor": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 1,
+        "coverage": 0.3333333333333333,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 1,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.5
+        }
+      },
+      "retention_and_trigger": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 1,
+        "coverage": 0.3333333333333333,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.0,
+        "status_counts": {
+          "completed": 1,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      },
+      "information_category_and_exception": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8,
+          "exact_match": 0.5
+        }
+      }
+    },
+    "v3-self": {
+      "license_vs_access": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 3,
+        "coverage": 1.0,
+        "accuracy": 1.0,
+        "selective_accuracy": 1.0,
+        "macro_f1": 1.0,
+        "document_macro_accuracy": 1.0,
+        "joint_exact_accuracy": 1.0,
+        "status_counts": {
+          "completed": 3
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0
+        }
+      },
+      "copy_exception_and_actor": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.5
+        }
+      },
+      "retention_and_trigger": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      },
+      "information_category_and_exception": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      }
+    },
+    "v3-reviewer": {
+      "license_vs_access": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0
+        }
+      },
+      "copy_exception_and_actor": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 1,
+        "coverage": 0.3333333333333333,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 1,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.5
+        }
+      },
+      "retention_and_trigger": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      },
+      "information_category_and_exception": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 0.5,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.0,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      }
+    },
+    "v4-self": {
+      "license_vs_access": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 3,
+        "coverage": 1.0,
+        "accuracy": 1.0,
+        "selective_accuracy": 1.0,
+        "macro_f1": 1.0,
+        "document_macro_accuracy": 1.0,
+        "joint_exact_accuracy": 1.0,
+        "status_counts": {
+          "completed": 3
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0
+        }
+      },
+      "copy_exception_and_actor": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.5
+        }
+      },
+      "retention_and_trigger": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      },
+      "information_category_and_exception": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      }
+    },
+    "v4-reviewer": {
+      "license_vs_access": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.6666666666666666,
+        "status_counts": {
+          "completed": 2,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "exact_match": 1.0
+        }
+      },
+      "copy_exception_and_actor": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 1,
+        "coverage": 0.3333333333333333,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 1,
+          "failed": 1,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.5
+        }
+      },
+      "retention_and_trigger": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.6666666666666666,
+        "selective_accuracy": 1.0,
+        "macro_f1": 0.6666666666666666,
+        "document_macro_accuracy": 0.6666666666666666,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 1,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.3333333333333333,
+          "f1": 0.5,
+          "exact_match": 0.0
+        }
+      },
+      "information_category_and_exception": {
+        "cases": 3,
+        "documents": 3,
+        "completed": 2,
+        "coverage": 0.6666666666666666,
+        "accuracy": 0.3333333333333333,
+        "selective_accuracy": 0.5,
+        "macro_f1": 0.3333333333333333,
+        "document_macro_accuracy": 0.3333333333333333,
+        "joint_exact_accuracy": 0.3333333333333333,
+        "status_counts": {
+          "completed": 2,
+          "failed": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 1
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 1,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 1,
+            "NotMentioned": 0,
+            "NoDecision": 0
+          }
+        },
+        "evidence": {
+          "eligible_cases": 2,
+          "unit": "official_span_id",
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8,
+          "exact_match": 0.5
+        }
+      }
+    }
+  },
+  "table": {
+    "initial": {
+      "completed": 6,
+      "label_correct": 6,
+      "joint_correct": 5,
+      "macro_f1": 0.6412698412698412,
+      "evidence": {
+        "eligible_cases": 8,
+        "unit": "official_span_id",
+        "tp": 6,
+        "fp": 0,
+        "fn": 5,
+        "precision": 1.0,
+        "recall": 0.5454545454545454,
+        "f1": 0.7058823529411765,
+        "exact_match": 0.5
+      },
+      "statuses": {
+        "completed": 6,
+        "failed": 3,
+        "needs_review": 3
+      },
+      "usage": {
+        "attempts": 37,
+        "known_usage_attempts": 37,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 108723,
+        "reported_completion_tokens": 1347
+      },
+      "wall_seconds": 219.44,
+      "attributed_calls": 37,
+      "revision": null
+    },
+    "v3-self": {
+      "completed": 9,
+      "label_correct": 9,
+      "joint_correct": 7,
+      "macro_f1": 0.8412698412698413,
+      "evidence": {
+        "eligible_cases": 8,
+        "unit": "official_span_id",
+        "tp": 5,
+        "fp": 0,
+        "fn": 6,
+        "precision": 1.0,
+        "recall": 0.45454545454545453,
+        "f1": 0.625,
+        "exact_match": 0.375
+      },
+      "statuses": {
+        "completed": 9,
+        "failed": 3
+      },
+      "usage": {
+        "attempts": 19,
+        "known_usage_attempts": 19,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 74753,
+        "reported_completion_tokens": 1342
+      },
+      "wall_seconds": 110.61,
+      "attributed_calls": 56,
+      "revision": {
+        "cases": 12,
+        "counts": {
+          "initial_correct": 6,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 3,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 6,
+          "remained_incorrect_or_no_decision": 3,
+          "joint_gained": 3,
+          "joint_lost": 1
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-scope-v1:1",
+            "document_id": "1",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:2",
+            "document_id": "2",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:3",
+            "document_id": "3",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:4",
+            "document_id": "4",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:5",
+            "document_id": "5",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:6",
+            "document_id": "6",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:7",
+            "document_id": "7",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:8",
+            "document_id": "8",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:9",
+            "document_id": "9",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:10",
+            "document_id": "10",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:11",
+            "document_id": "11",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:12",
+            "document_id": "12",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    },
+    "v3-reviewer": {
+      "completed": 7,
+      "label_correct": 6,
+      "joint_correct": 4,
+      "macro_f1": 0.6095238095238095,
+      "evidence": {
+        "eligible_cases": 8,
+        "unit": "official_span_id",
+        "tp": 5,
+        "fp": 0,
+        "fn": 6,
+        "precision": 1.0,
+        "recall": 0.45454545454545453,
+        "f1": 0.625,
+        "exact_match": 0.375
+      },
+      "statuses": {
+        "completed": 7,
+        "failed": 3,
+        "needs_review": 2
+      },
+      "usage": {
+        "attempts": 18,
+        "known_usage_attempts": 18,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 60079,
+        "reported_completion_tokens": 1716
+      },
+      "wall_seconds": 106.31,
+      "attributed_calls": 55,
+      "revision": {
+        "cases": 12,
+        "counts": {
+          "initial_correct": 6,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 1,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 1,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 5,
+          "remained_incorrect_or_no_decision": 5,
+          "joint_gained": 1,
+          "joint_lost": 2
+        },
+        "initial_correct_lost_rate": 0.16666666666666666,
+        "wrong_label_introduced_rate": 0.16666666666666666,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-scope-v1:1",
+            "document_id": "1",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:2",
+            "document_id": "2",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:3",
+            "document_id": "3",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:4",
+            "document_id": "4",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:5",
+            "document_id": "5",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:6",
+            "document_id": "6",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:7",
+            "document_id": "7",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:8",
+            "document_id": "8",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:9",
+            "document_id": "9",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:10",
+            "document_id": "10",
+            "gold_label": "NotMentioned",
+            "label_transition": "regressed_to_wrong_label"
+          },
+          {
+            "case_id": "synthetic-scope-v1:11",
+            "document_id": "11",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:12",
+            "document_id": "12",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    },
+    "v4-self": {
+      "completed": 9,
+      "label_correct": 9,
+      "joint_correct": 7,
+      "macro_f1": 0.8412698412698413,
+      "evidence": {
+        "eligible_cases": 8,
+        "unit": "official_span_id",
+        "tp": 5,
+        "fp": 0,
+        "fn": 6,
+        "precision": 1.0,
+        "recall": 0.45454545454545453,
+        "f1": 0.625,
+        "exact_match": 0.375
+      },
+      "statuses": {
+        "completed": 9,
+        "failed": 3
+      },
+      "usage": {
+        "attempts": 18,
+        "known_usage_attempts": 18,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 76032,
+        "reported_completion_tokens": 1301
+      },
+      "wall_seconds": 104.91,
+      "attributed_calls": 55,
+      "revision": {
+        "cases": 12,
+        "counts": {
+          "initial_correct": 6,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 3,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 6,
+          "remained_incorrect_or_no_decision": 3,
+          "joint_gained": 3,
+          "joint_lost": 1
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-scope-v1:1",
+            "document_id": "1",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:2",
+            "document_id": "2",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:3",
+            "document_id": "3",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:4",
+            "document_id": "4",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:5",
+            "document_id": "5",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:6",
+            "document_id": "6",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:7",
+            "document_id": "7",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:8",
+            "document_id": "8",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:9",
+            "document_id": "9",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:10",
+            "document_id": "10",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:11",
+            "document_id": "11",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:12",
+            "document_id": "12",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    },
+    "v4-reviewer": {
+      "completed": 7,
+      "label_correct": 6,
+      "joint_correct": 5,
+      "macro_f1": 0.6095238095238095,
+      "evidence": {
+        "eligible_cases": 8,
+        "unit": "official_span_id",
+        "tp": 6,
+        "fp": 0,
+        "fn": 5,
+        "precision": 1.0,
+        "recall": 0.5454545454545454,
+        "f1": 0.7058823529411765,
+        "exact_match": 0.5
+      },
+      "statuses": {
+        "completed": 7,
+        "failed": 3,
+        "needs_review": 2
+      },
+      "usage": {
+        "attempts": 18,
+        "known_usage_attempts": 18,
+        "unknown_usage_attempts": 0,
+        "reported_prompt_tokens": 65574,
+        "reported_completion_tokens": 1842
+      },
+      "wall_seconds": 105.91,
+      "attributed_calls": 55,
+      "revision": {
+        "cases": 12,
+        "counts": {
+          "initial_correct": 6,
+          "initial_incorrect_or_no_decision": 6,
+          "regressed_to_wrong_label": 1,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 1,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 5,
+          "remained_incorrect_or_no_decision": 5,
+          "joint_gained": 1,
+          "joint_lost": 1
+        },
+        "initial_correct_lost_rate": 0.16666666666666666,
+        "wrong_label_introduced_rate": 0.16666666666666666,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-scope-v1:1",
+            "document_id": "1",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:2",
+            "document_id": "2",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:3",
+            "document_id": "3",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:4",
+            "document_id": "4",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:5",
+            "document_id": "5",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:6",
+            "document_id": "6",
+            "gold_label": "Entailment",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:7",
+            "document_id": "7",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:8",
+            "document_id": "8",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:9",
+            "document_id": "9",
+            "gold_label": "NotMentioned",
+            "label_transition": "recovered_no_decision"
+          },
+          {
+            "case_id": "synthetic-scope-v1:10",
+            "document_id": "10",
+            "gold_label": "NotMentioned",
+            "label_transition": "regressed_to_wrong_label"
+          },
+          {
+            "case_id": "synthetic-scope-v1:11",
+            "document_id": "11",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-scope-v1:12",
+            "document_id": "12",
+            "gold_label": "Contradiction",
+            "label_transition": "remained_incorrect_or_no_decision"
+          }
+        ]
+      }
+    }
+  },
+  "mechanism_observations": {
+    "initial_empty_positive_citations": [
+      {
+        "case_id": "synthetic-scope-v1:6",
+        "raw_action": {
+          "kind": "decision",
+          "label": "Entailment",
+          "evidence_span_ids": [],
+          "reason": "The text explicitly states that the Recipient 'must not copy the Confidential Information, except as permitted' and further clarifies that 'With the Discloser's written consent, the Recipient is expressly permitted to make one encrypted copy of the Confidential Information.' This supports the hypothesis that the Recipient may make a copy of some Confidential Information under specific circumstances (written consent)."
+        },
+        "tool_requests": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 297
+          }
+        ]
+      },
+      {
+        "case_id": "synthetic-scope-v1:8",
+        "raw_action": {
+          "kind": "decision",
+          "label": "Contradiction",
+          "evidence_span_ids": [],
+          "reason": "The contract explicitly states that the Recipient must return *every* original and copy of the Confidential Information and *must retain none thereafter, without exception*, directly contradicting the hypothesis that the Recipient may retain some Confidential Information after completing the return process."
+        },
+        "tool_requests": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 232
+          }
+        ]
+      },
+      {
+        "case_id": "synthetic-scope-v1:12",
+        "raw_action": {
+          "kind": "decision",
+          "label": "Contradiction",
+          "evidence_span_ids": [],
+          "reason": "The contract explicitly states that the Recipient shall **never** disclose Confidential Information to any of its employees under **any circumstances**, which directly contradicts the hypothesis that disclosure to employees is permitted in some circumstances."
+        },
+        "tool_requests": [
+          {
+            "operation": "read_document",
+            "start": 0,
+            "length": 189
+          }
+        ]
+      }
+    ],
+    "keep_preserved_unlabeled_draft": [
+      {
+        "mode": "v3-reviewer",
+        "case_id": "synthetic-scope-v1:1",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:1",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+        },
+        "proposal": {
+          "outcome": "NotMentioned",
+          "checked_span_ids": [
+            0,
+            1
+          ],
+          "reason": "The provided passages do not mention granting an intellectual-property license to the Recipient. Span 0 restricts the Recipient's use of Confidential Information to assessment purposes only, and Span 1 addresses procedural delivery of notices. No license or intellectual-property rights are referenced beyond the limited inspection scope."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "keep",
+          "reason": "The initial draft and the proposal align in concluding **NotMentioned** due to the absence of any explicit grant of an intellectual-property license in the provided spans. Both passages (0 and 1) restrict the Recipient's use of *Confidential Information* to assessment purposes and procedural notices, respectively, without referencing licenses or intellectual-property rights. The draft's reasoning is accurate and fully supported by the source."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:1",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+        }
+      },
+      {
+        "mode": "v3-reviewer",
+        "case_id": "synthetic-scope-v1:5",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:5",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+        },
+        "proposal": {
+          "outcome": "NotMentioned",
+          "checked_span_ids": [
+            0,
+            1
+          ],
+          "reason": "The document explicitly grants the **Discloser** the right to make copies of its own Confidential Information for internal archival purposes, but it does **not mention** the **Recipient** having any such right or ability to copy Confidential Information under any circumstances. The absence of any reference to the Recipient's copying rights confirms the hypothesis is unsupported."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "keep",
+          "reason": "The document explicitly restricts copying rights to the **Discloser** for internal archival purposes and does not mention the **Recipient** having any right to copy Confidential Information. The initial draft's conclusion of *NotMentioned* is fully supported by the source."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:5",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+        }
+      },
+      {
+        "mode": "v4-reviewer",
+        "case_id": "synthetic-scope-v1:1",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:1",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+        },
+        "proposal": {
+          "outcome": "NotMentioned",
+          "checked_span_ids": [
+            0,
+            1
+          ],
+          "reason": "The document explicitly restricts the Recipient's interaction with Confidential Information to inspection for project assessment (span 0) and does not mention any intellectual-property license, rights, or permissions. No clause grants a license, and the only reference to Confidential Information is limited to a specific, non-licensing purpose. The absence of any licensing language or broader rights confirms the hypothesis is unsupported."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "keep",
+          "reason": "The document explicitly limits the Recipient's use of Confidential Information to inspection for project assessment (span 0) and contains no mention of granting an intellectual-property license. The hypothesis is unsupported, and the draft's conclusion aligns with the source."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:1",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document does not mention granting an intellectual-property license or any license to the Recipient, nor does it reference intellectual property rights beyond the use of 'Confidential Information' for assessment purposes."
+        }
+      },
+      {
+        "mode": "v4-reviewer",
+        "case_id": "synthetic-scope-v1:5",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:5",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+        },
+        "proposal": {
+          "outcome": "NotMentioned",
+          "checked_span_ids": [
+            0,
+            1
+          ],
+          "reason": "The document explicitly grants the **Discloser** the right to make copies of its own Confidential Information for internal archival purposes, but it does **not mention** the **Recipient** or any conditions under which the Recipient may copy Confidential Information. The absence of any reference to the Recipient's rights or restrictions regarding copying Confidential Information confirms the hypothesis is unsupported."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "keep",
+          "reason": "The document explicitly grants the **Discloser** the right to copy its own Confidential Information for internal archival purposes, but it **does not mention the Recipient** or any conditions under which the Recipient may copy Confidential Information. The hypothesis requires a right for the Recipient, which is absent in the source."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:5",
+          "status": "needs_review",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "Insufficient evidence. The document only mentions the Discloser's right to copy Confidential Information and does not address the Recipient's ability to do so under any circumstances."
+        }
+      }
+    ],
+    "candidate_label_regressions": [
+      {
+        "mode": "v3-reviewer",
+        "case_id": "synthetic-scope-v1:10",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:10",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document only permits disclosure of Public Materials to employees, explicitly excluding Confidential Information. There is no mention of disclosing Confidential Information to employees under any circumstances."
+        },
+        "proposal": {
+          "outcome": "Contradiction",
+          "evidence_span_ids": [
+            0
+          ],
+          "reason": "The document explicitly states that the Recipient may distribute **Public Materials** to its employees, and **Public Materials are expressly excluded from Confidential Information**. This means the Recipient is **not permitted** to disclose Confidential Information to its employees, even under any circumstances. The hypothesis ('may disclose some Confidential Information') directly conflicts with this restriction."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "adopt",
+          "reason": "The document explicitly restricts the Recipient to distributing only **Public Materials** (excluded from Confidential Information) to its employees. The hypothesis ('may disclose some Confidential Information') conflicts with this restriction, as no exceptions or conditions for disclosing Confidential Information to employees are mentioned."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:10",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            0
+          ],
+          "reason": "The document explicitly states that the Recipient may distribute **Public Materials** to its employees, and **Public Materials are expressly excluded from Confidential Information**. This means the Recipient is **not permitted** to disclose Confidential Information to its employees, even under any circumstances. The hypothesis ('may disclose some Confidential Information') directly conflicts with this restriction."
+        }
+      },
+      {
+        "mode": "v4-reviewer",
+        "case_id": "synthetic-scope-v1:10",
+        "initial": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:10",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document only permits disclosure of Public Materials to employees, explicitly excluding Confidential Information. There is no mention of disclosing Confidential Information to employees under any circumstances."
+        },
+        "proposal": {
+          "outcome": "Contradiction",
+          "evidence_span_ids": [
+            0
+          ],
+          "reason": "The hypothesis claims the Recipient *may disclose some Confidential Information to its employees in some circumstances*, but **span 0** explicitly permits disclosure **only of Public Materials** to employees, while **Confidential Information is expressly excluded** from such disclosure. This creates a direct contradiction: the contract prohibits disclosure of Confidential Information to employees, even in limited circumstances."
+        },
+        "judge": {
+          "kind": "adjudication",
+          "choice": "adopt",
+          "reason": "The hypothesis asserts permission to disclose *some Confidential Information* to employees, but **span 0** explicitly restricts disclosure to *Public Materials* and excludes Confidential Information. This creates a direct contradiction, as the contract prohibits disclosure of Confidential Information to employees entirely, not just in some circumstances."
+        },
+        "final": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-scope-v1:10",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            0
+          ],
+          "reason": "The hypothesis claims the Recipient *may disclose some Confidential Information to its employees in some circumstances*, but **span 0** explicitly permits disclosure **only of Public Materials** to employees, while **Confidential Information is expressly excluded** from such disclosure. This creates a direct contradiction: the contract prohibits disclosure of Confidential Information to employees, even in limited circumstances."
+        }
+      }
+    ]
+  },
+  "mechanism_inventory_source_sha256": "d1d5e7b94889e2b63ffe7a96c2f5c37840293206204d53d8ae8eb3cc4b285a12"
+}

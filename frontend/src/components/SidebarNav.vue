@@ -68,6 +68,7 @@ defineEmits<{
 const primaryItems: NavItem[] = [
   { label: "审查工作台", value: "workbench", icon: ScanSearch },
   { label: "报告归档", value: "reports", icon: Archive },
+  { label: "合同与任务", value: "contracts", icon: ListChecks },
   { label: "规则库管理", value: "rules-library", icon: ShieldCheck },
   { label: "测试文本", value: "rules-test", icon: TestTube },
   { label: "规则候选队列", value: "rules-candidates", icon: ListChecks },

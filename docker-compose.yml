@@ -1,4 +1,76 @@
 services:
+  milvus-etcd:
+    image: quay.io/coreos/etcd@sha256:52f17f7e56e4f7239f0320dbfcbcc24721163d7d78ae710b466af3254ccf6366
+    profiles: [rag]
+    restart: unless-stopped
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    command: [etcd, --advertise-client-urls=http://milvus-etcd:2379, --listen-client-urls=http://0.0.0.0:2379, --data-dir=/etcd]
+    volumes:
+      - contract_agent_etcd:/etcd
+    healthcheck:
+      test: [CMD, etcdctl, endpoint, health]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  milvus-minio:
+    image: ${MINIO_IMAGE:-contract-agent-minio:7aac2a2}
+    build:
+      context: ./deploy/minio
+    profiles: [rag]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MILVUS_MINIO_USER:-contract-agent}
+      MINIO_ROOT_PASSWORD: ${MILVUS_MINIO_PASSWORD:-}
+    entrypoint: [/bin/sh, -c]
+    command: ['test -n "$${MINIO_ROOT_PASSWORD}" || { echo "Set MILVUS_MINIO_PASSWORD" >&2; exit 1; }; exec minio server /minio_data']
+    volumes:
+      - contract_agent_minio:/minio_data
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:9000/minio/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  milvus-standalone:
+    image: milvusdb/milvus@sha256:61d324d674fb9b7d301b4176c235e843cf53de42838b4686ed040e24868f42c2
+    profiles: [rag]
+    restart: unless-stopped
+    command: [milvus, run, standalone]
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+      MINIO_ACCESS_KEY_ID: ${MILVUS_MINIO_USER:-contract-agent}
+      MINIO_SECRET_ACCESS_KEY: ${MILVUS_MINIO_PASSWORD:-}
+      MQ_TYPE: woodpecker
+    volumes:
+      - contract_agent_milvus:/var/lib/milvus
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:9091/healthz]
+      interval: 10s
+      start_period: 90s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   postgres:
     image: postgres@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
     container_name: contract-agent-postgres
@@ -25,7 +97,7 @@ services:
     restart: unless-stopped
     environment: &backend-environment
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
-      APP_VERSION: ${APP_VERSION:-0.1.2}
+      APP_VERSION: ${APP_VERSION:-0.2.0}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-json}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
@@ -57,11 +129,29 @@ services:
       TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12,127.0.0.1/32,::1/128}
       READINESS_CACHE_SECONDS: ${READINESS_CACHE_SECONDS:-10}
       REPORT_STORE_DIR: /app/data/reports
+      CONTRACT_STORE_DIR: /app/data/contracts
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      MILVUS_URI: ${MILVUS_URI:-http://milvus-standalone:19530}
+      MILVUS_TOKEN: ${MILVUS_TOKEN:-}
+      RAG_ENABLED: ${RAG_ENABLED:-false}
+      RAG_LLM_ENABLED: ${RAG_LLM_ENABLED:-false}
+      RAG_COLLECTION_NAME: ${RAG_COLLECTION_NAME:-contract_knowledge}
+      RAG_TOP_K: ${RAG_TOP_K:-3}
+      RAG_MAX_CLAUSES: ${RAG_MAX_CLAUSES:-50}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      OCR_ENABLED: ${OCR_ENABLED:-false}
+      OCR_TIMEOUT_SECONDS: ${OCR_TIMEOUT_SECONDS:-120}
       LLM_TENANT_POLICIES_JSON: ${LLM_TENANT_POLICIES_JSON:-{}}
       LLM_CACHE_MAX_ENTRIES: ${LLM_CACHE_MAX_ENTRIES:-1024}
+      LLM_CACHE_TTL_SECONDS: ${LLM_CACHE_TTL_SECONDS:-3600}
       AGENT_CACHE_MAX_TENANTS: ${AGENT_CACHE_MAX_TENANTS:-128}
       LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
       LLM_TRANSPORT_RETRIES: ${LLM_TRANSPORT_RETRIES:-2}
@@ -75,6 +165,8 @@ services:
       WORKER_TENANT_IDS: ${WORKER_TENANT_IDS:-default}
       JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-300}
       JOB_MAX_ATTEMPTS: ${JOB_MAX_ATTEMPTS:-3}
+      JOB_TENANT_MAX_INFLIGHT: ${JOB_TENANT_MAX_INFLIGHT:-0}
+      JOB_ADMISSION_RETRY_AFTER_SECONDS: ${JOB_ADMISSION_RETRY_AFTER_SECONDS:-5}
       JOB_RETRY_BASE_SECONDS: ${JOB_RETRY_BASE_SECONDS:-5}
       JOB_RETRY_MAX_SECONDS: ${JOB_RETRY_MAX_SECONDS:-300}
       JOB_RETRY_JITTER_RATIO: ${JOB_RETRY_JITTER_RATIO:-0.2}
@@ -133,7 +225,7 @@ services:
     user: "0:0"
     volumes:
       - contract_agent_data:/app/data
-    command: ["sh", "-c", "mkdir -p /app/data/secrets /app/data/reports && chown -R 10001:10001 /app/data"]
+    command: ["sh", "-c", "mkdir -p /app/data/secrets /app/data/reports /app/data/contracts && chown -R 10001:10001 /app/data"]
 
   worker:
     restart: unless-stopped
@@ -169,5 +261,8 @@ services:
         condition: service_healthy
 
 volumes:
+  contract_agent_etcd:
+  contract_agent_minio:
+  contract_agent_milvus:
   contract_agent_pgdata:
   contract_agent_data:

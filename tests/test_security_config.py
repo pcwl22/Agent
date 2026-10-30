@@ -175,16 +175,25 @@ def test_frontend_runtime_upload_limit_and_rule_page_errors_are_wired():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
     nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
-    rules_page = (ROOT / "frontend" / "src" / "components" / "RulesModelPage.vue").read_text(
+    # The rules page is split into section components and composables; the page
+    # owns the bindings, the composables own the load-more implementations.
+    page = (ROOT / "frontend" / "src" / "components" / "RulesModelPage.vue").read_text(
         encoding="utf-8"
+    )
+    composables = "\n".join(
+        (ROOT / "frontend" / "src" / "components" / "rules" / name).read_text(encoding="utf-8")
+        for name in ("useRuleLibrary.ts", "useRuleCandidates.ts", "useRealSamples.ts")
     )
 
     assert "MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}" in compose
     assert "/etc/nginx/templates/default.conf.template" in dockerfile
     assert "client_max_body_size ${MAX_UPLOAD_MB}m;" in nginx
-    assert '@click="loadMoreRuleVersionsFromUi"' in rules_page
-    assert '@load-more="loadMoreRuleCandidatesFromUi"' in rules_page
-    assert '@click="loadMoreRealSamplesFromUi"' in rules_page
+    assert '@load-more-versions="loadMoreRuleVersionsFromUi"' in page
+    assert '@load-more="loadMoreRuleCandidatesFromUi"' in page
+    assert '@load-more="loadMoreRealSamplesFromUi"' in page
+    assert "function loadMoreRuleVersionsFromUi" in composables
+    assert "function loadMoreRuleCandidatesFromUi" in composables
+    assert "function loadMoreRealSamplesFromUi" in composables
 
 
 def test_production_requires_user_or_api_credential():
@@ -417,6 +426,15 @@ def test_invalid_tenant_agent_cache_capacity_is_rejected():
 def test_dead_letter_retention_must_be_positive():
     with pytest.raises(RuntimeError, match="JOB_DEAD_LETTER_RETENTION_DAYS"):
         Settings(job_dead_letter_retention_days=0).validate_security()
+
+
+@pytest.mark.parametrize("options, name", [
+    ({"job_tenant_max_inflight": -1}, "JOB_TENANT_MAX_INFLIGHT"),
+    ({"job_admission_retry_after_seconds": 0}, "JOB_ADMISSION_RETRY_AFTER_SECONDS"),
+])
+def test_async_admission_configuration_is_validated(options, name):
+    with pytest.raises(RuntimeError, match=name):
+        Settings(**options).validate_security()
 
 
 @pytest.mark.parametrize(

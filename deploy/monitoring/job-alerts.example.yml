@@ -1,0 +1,114 @@
+# Example thresholds, not production SLOs. Configure one monitoring environment
+# per rule set; scrape each worker at job=contract-worker, with unique instance.
+groups:
+- name: contract-agent-jobs
+  interval: 30s
+  rules:
+  - record: contract_agent:queue_age_limit_seconds
+    expr: vector(300)
+  - record: contract_agent:snapshot_freshness_limit_seconds
+    expr: vector(120)
+  - record: contract_agent:poll_idle_limit_seconds
+    expr: vector(120)
+  - record: contract_agent:lease_stall_limit_seconds
+    expr: vector(120)
+
+  # Each exporter sees the same tenant queue: max of fresh live snapshots, not sum.
+  - record: contract_agent:queue_eligible:max
+    expr: |
+      max by (tenant_id) (
+        job_queue_eligible{job="contract-worker"}
+        and on (job, instance, tenant_id)
+          (time() - job_queue_snapshot_timestamp_seconds{job="contract-worker"}
+            < scalar(contract_agent:snapshot_freshness_limit_seconds))
+        and on (job, instance) (up{job="contract-worker"} == 1)
+      )
+  - record: contract_agent:queue_oldest_eligible_age_seconds:max
+    expr: |
+      max by (tenant_id) (
+        job_queue_oldest_eligible_age_seconds{job="contract-worker"}
+        and on (job, instance, tenant_id)
+          (time() - job_queue_snapshot_timestamp_seconds{job="contract-worker"}
+            < scalar(contract_agent:snapshot_freshness_limit_seconds))
+        and on (job, instance) (up{job="contract-worker"} == 1)
+      )
+  - record: contract_agent:dead_letters:max
+    expr: |
+      max by (tenant_id) (
+        job_queue_size{job="contract-worker",status="dead_letter"}
+        and on (job, instance, tenant_id)
+          (time() - job_queue_snapshot_timestamp_seconds{job="contract-worker"}
+            < scalar(contract_agent:snapshot_freshness_limit_seconds))
+        and on (job, instance) (up{job="contract-worker"} == 1)
+      )
+  - record: contract_agent:worker_inflight:sum
+    expr: sum by (job, instance) (worker_inflight_jobs{job="contract-worker"})
+
+  - alert: ContractQueueWaitingTooLong
+    expr: contract_agent:queue_oldest_eligible_age_seconds:max > scalar(contract_agent:queue_age_limit_seconds)
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: Eligible queue age exceeds the configured limit
+      runbook: docs/job_observability.md#queue-waiting
+  - alert: ContractQueueSnapshotStale
+    expr: |
+      time() - max by (tenant_id) (
+        job_queue_snapshot_timestamp_seconds{job="contract-worker"}
+        and on (job, instance) (up{job="contract-worker"} == 1)
+      ) > scalar(contract_agent:snapshot_freshness_limit_seconds)
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: No fresh queue census from live workers
+      runbook: docs/job_observability.md#snapshot-stale
+  - alert: ContractWorkerNotPolling
+    expr: |
+      (time() - max by (job, instance) (worker_last_poll_timestamp_seconds{job="contract-worker"})
+        > scalar(contract_agent:poll_idle_limit_seconds))
+      and on (job, instance) (contract_agent:worker_inflight:sum == 0)
+      and on (job, instance) (up{job="contract-worker"} == 1)
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: Idle worker is not polling
+      runbook: docs/job_observability.md#worker-stalled
+  - alert: ContractWorkerLeaseStalled
+    expr: |
+      (time() - max by (job, instance) (worker_lease_heartbeat_timestamp_seconds{job="contract-worker"})
+        > scalar(contract_agent:lease_stall_limit_seconds))
+      and on (job, instance) (contract_agent:worker_inflight:sum > 0)
+      and on (job, instance) (up{job="contract-worker"} == 1)
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: Running worker has no recent confirmed lease heartbeat
+      runbook: docs/job_observability.md#worker-stalled
+  - alert: ContractWorkerUnavailable
+    expr: up{job="contract-worker"} == 0
+    for: 1m
+    labels:
+      severity: warning
+    annotations:
+      summary: Worker metrics target is unavailable
+      runbook: docs/job_observability.md#worker-stalled
+  - alert: ContractDeadLettersGrowing
+    expr: delta(contract_agent:dead_letters:max[10m]) > 0
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: Tenant dead-letter backlog is growing
+      runbook: docs/job_observability.md#dead-letters
+  - alert: ContractDatabasePoolTimeouts
+    expr: sum by (job) (rate(db_pool_timeouts_total{job="contract-worker"}[5m])) > 0
+    for: 2m
+    labels:
+      severity: warning
+    annotations:
+      summary: Worker database connection acquisition is timing out
+      runbook: docs/job_observability.md#database-timeouts

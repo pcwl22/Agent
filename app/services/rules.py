@@ -4,9 +4,12 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
-from app.api_helpers import audit
+from app.ports.review import RuleEngineOwner
+from app.ports.views import StoreWithViews
+
+from app.services.store_access import audit
 from app.auth import ActorContext
 from app.config import settings
 from app.contract_taxonomy import CONTRACT_TYPE_CODES, infer_contract_type
@@ -22,10 +25,18 @@ from app.rule_artifacts import (
 )
 from app.rule_engine import RuleEngine
 from app.schemas import RuleListItem, RuleTestRequest, RuleUpdate
+from app.ports.views import AggregateView
+from app.ports.view_protocols import RuleStoreView
 from app.services.exceptions import ConflictError, NotFoundError, ValidationError
 
 
-def list_rules(agent: Any, store: Any | None = None) -> list[RuleListItem]:
+
+def _rules_view(store: StoreWithViews | None) -> RuleStoreView:
+    """Return the rules aggregate view, tolerating a missing store."""
+    return store.views.rules if store is not None else cast(RuleStoreView, AggregateView(None, "rules"))
+
+
+def list_rules(agent: RuleEngineOwner, store: StoreWithViews | None = None) -> list[RuleListItem]:
     """Return runtime rules for management UI."""
     if store is not None:
         sync_rule_state(agent, store)
@@ -35,8 +46,8 @@ def list_rules(agent: Any, store: Any | None = None) -> list[RuleListItem]:
 def update_rule(
     rule_id: str,
     body: RuleUpdate,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> RuleListItem:
@@ -62,7 +73,7 @@ def update_rule(
         audit_detail=updates,
         actor=actor,
     )
-    if not hasattr(store, "save_rule_runtime_state"):
+    if not hasattr(_rules_view(store), "save_rule_runtime_state"):
         agent.rule_engine.apply_snapshot(shadow.snapshot())
     if not audited:
         audit("rule.update", "rule", rule_id, updates, store=store, actor=actor)
@@ -71,8 +82,8 @@ def update_rule(
 
 def delete_rule(
     rule_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict[str, str]:
@@ -94,7 +105,7 @@ def delete_rule(
         audit_detail=deleted,
         actor=actor,
     )
-    if not hasattr(store, "save_rule_runtime_state"):
+    if not hasattr(_rules_view(store), "save_rule_runtime_state"):
         agent.rule_engine.apply_snapshot(shadow.snapshot())
     if not audited:
         audit("rule.delete", "rule", rule_id, deleted, store=store, actor=actor)
@@ -103,13 +114,13 @@ def delete_rule(
 
 def save_rule_version(
     message: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict:
     """Persist the current runtime rules as a rollback version."""
-    if hasattr(store, "save_rule_version_and_activate"):
+    if hasattr(_rules_view(store), "save_rule_version_and_activate"):
         revision = sync_rule_state(agent, store)
         return persist_current_rule_version(message, agent, store, revision, actor=actor)
     version = agent.rule_engine.save_version(message)
@@ -125,17 +136,17 @@ def save_rule_version(
 
 
 def list_rule_versions(
-    agent: Any,
-    store: Any | None = None,
+    agent: RuleEngineOwner,
+    store: StoreWithViews | None = None,
     *,
     limit: int | None = None,
     offset: int = 0,
 ) -> list[dict]:
-    if store is not None and hasattr(store, "list_rule_version_records"):
+    if store is not None and hasattr(_rules_view(store), "list_rule_version_records"):
         try:
-            return store.list_rule_version_records(limit=limit, offset=offset)
+            return _rules_view(store).list_rule_version_records(limit=limit, offset=offset)
         except TypeError:
-            versions = store.list_rule_version_records()
+            versions = _rules_view(store).list_rule_version_records()
     else:
         versions = agent.rule_engine.list_versions()
     if limit is None:
@@ -144,16 +155,16 @@ def list_rule_versions(
 
 
 def list_rule_versions_page(
-    agent: Any,
-    store: Any | None = None,
+    agent: RuleEngineOwner,
+    store: StoreWithViews | None = None,
     *,
     limit: int,
     cursor: str | None = None,
 ) -> dict[str, Any]:
-    if store is not None and hasattr(store, "list_rule_version_records_page"):
-        return store.list_rule_version_records_page(limit=limit, cursor=cursor)
-    if store is not None and hasattr(store, "list_rule_version_records"):
-        versions = store.list_rule_version_records()
+    if store is not None and hasattr(_rules_view(store), "list_rule_version_records_page"):
+        return _rules_view(store).list_rule_version_records_page(limit=limit, cursor=cursor)
+    if store is not None and hasattr(_rules_view(store), "list_rule_version_records"):
+        versions = _rules_view(store).list_rule_version_records()
     else:
         versions = agent.rule_engine.list_versions()
     return paginate_items(
@@ -165,31 +176,31 @@ def list_rule_versions_page(
     )
 
 
-def latest_rule_version_diff(agent: Any, store: Any | None = None) -> dict:
-    if store is not None and hasattr(store, "list_rule_version_records"):
+def latest_rule_version_diff(agent: RuleEngineOwner, store: StoreWithViews | None = None) -> dict:
+    if store is not None and hasattr(_rules_view(store), "list_rule_version_records"):
         try:
-            versions = store.list_rule_version_records(limit=2, offset=0)
+            versions = _rules_view(store).list_rule_version_records(limit=2, offset=0)
         except TypeError:
-            versions = store.list_rule_version_records()[:2]
+            versions = _rules_view(store).list_rule_version_records()[:2]
         return _latest_shared_version_diff(versions)
     return agent.rule_engine.latest_version_diff()
 
 
 def delete_rule_version(
     version_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict[str, str]:
-    if hasattr(store, "get_rule_version_record"):
-        existing = store.get_rule_version_record(version_id)
+    if hasattr(_rules_view(store), "get_rule_version_record"):
+        existing = _rules_view(store).get_rule_version_record(version_id)
         if existing is None:
             raise NotFoundError("规则版本不存在")
-        state = store.get_rule_runtime_state()
+        state = _rules_view(store).get_rule_runtime_state()
         if state and state.get("active_version_id") == version_id:
             raise ConflictError("当前激活规则版本不能删除")
-        atomic = getattr(store, "delete_rule_version_record_with_audit", None)
+        atomic = getattr(_rules_view(store), "delete_rule_version_record_with_audit", None)
         if callable(atomic):
             deleted_ok = atomic(
                 version_id,
@@ -201,7 +212,7 @@ def delete_rule_version(
                 credential_id=actor.credential_id if actor else None,
             )
         else:
-            deleted_ok = store.delete_rule_version_record(version_id)
+            deleted_ok = _rules_view(store).delete_rule_version_record(version_id)
         if not deleted_ok:
             raise ConflictError("规则版本删除冲突")
         if not callable(atomic):
@@ -230,23 +241,23 @@ def delete_rule_version(
 
 def rollback_rule_version(
     version_id: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     actor: ActorContext | None = None,
 ) -> dict:
-    if hasattr(store, "get_rule_version_record"):
-        version = store.get_rule_version_record(version_id)
+    if hasattr(_rules_view(store), "get_rule_version_record"):
+        version = _rules_view(store).get_rule_version_record(version_id)
         if version is None:
             raise NotFoundError("规则版本不存在")
         revision = sync_rule_state(agent, store)
         snapshot = version.get("snapshot") or {}
-        result = {
+        result: dict[str, Any] = {
             "version_id": version_id,
             "rule_count": len(snapshot.get("rules", [])),
             "message": "已回滚到指定规则版本",
         }
-        atomic = getattr(store, "rollback_rule_runtime_with_audit", None)
+        atomic = getattr(_rules_view(store), "rollback_rule_runtime_with_audit", None)
         if callable(atomic):
             saved = atomic(
                 version_id,
@@ -259,7 +270,7 @@ def rollback_rule_version(
                 credential_id=actor.credential_id if actor else None,
             )
         else:
-            saved = store.save_rule_runtime_state(
+            saved = _rules_view(store).save_rule_runtime_state(
                 snapshot,
                 expected_revision=revision,
                 active_version_id=version_id,
@@ -280,21 +291,21 @@ def rollback_rule_version(
                 actor=actor,
             )
         return result
-    result = agent.rule_engine.rollback_version(version_id)
-    if result is None:
+    local_result = agent.rule_engine.rollback_version(version_id)
+    if local_result is None:
         raise NotFoundError("规则版本不存在")
     audit(
         "rule.version.rollback",
         "rule_version",
         version_id,
-        result,
+        local_result,
         store=store,
         actor=actor,
     )
-    return result
+    return local_result
 
 
-def test_rules(body: RuleTestRequest, agent: Any, store: Any) -> list[Finding]:
+def test_rules(body: RuleTestRequest, agent: RuleEngineOwner, store: StoreWithViews) -> list[Finding]:
     """Run the current rule configuration against ad hoc text."""
     sync_rule_state(agent, store)
     if not body.text.strip():
@@ -327,25 +338,25 @@ def test_rules(body: RuleTestRequest, agent: Any, store: Any) -> list[Finding]:
 
 
 def sync_rule_state(
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     *,
     force: bool = False,
     allow_initialize: bool = True,
 ) -> int:
-    if not hasattr(store, "get_rule_runtime_state"):
+    if not hasattr(_rules_view(store), "get_rule_runtime_state"):
         return 0
     engine_revision = getattr(agent.rule_engine, "_shared_revision", None)
     if not force and engine_revision is not None:
         # 热路径短路:revision 未变化时跳过全量快照拉取与 Ed25519 验签。
         # 每次 /review、每个任务、/health 都会走到这里;规则库不变时
         # 全量同步是纯浪费(两次大 JSONB 读 + 一次验签)。
-        peek = getattr(store, "get_rule_runtime_revision", None)
+        peek = getattr(_rules_view(store), "get_rule_runtime_revision", None)
         if callable(peek):
             current = peek()
             if current is not None and int(current) == int(engine_revision):
                 return int(current)
-    state = store.get_rule_runtime_state()
+    state = _rules_view(store).get_rule_runtime_state()
     if state is None:
         if settings.is_production:
             raise ConflictError("生产规则 runtime 尚未初始化签名基线")
@@ -353,8 +364,8 @@ def sync_rule_state(
             # 只读调用(如 /health)不因状态未初始化而写库;按本地引擎回答
             return int(engine_revision or 0)
         snapshot = agent.rule_engine.snapshot()
-        saved = store.save_rule_runtime_state(snapshot, expected_revision=0)
-        state = saved or store.get_rule_runtime_state()
+        saved = _rules_view(store).save_rule_runtime_state(snapshot, expected_revision=0)
+        state = saved or _rules_view(store).get_rule_runtime_state()
     if state is None:
         raise ConflictError("规则共享状态初始化失败")
     revision = int(state["revision"])
@@ -376,9 +387,9 @@ def sync_rule_state(
             "version_id": str(snapshot.get("version") or ""),
         }
     else:
-        if not hasattr(store, "get_rule_version_record"):
+        if not hasattr(_rules_view(store), "get_rule_version_record"):
             raise ConflictError("激活规则版本无法读取，拒绝应用未验证 runtime")
-        version = store.get_rule_version_record(str(active_version_id))
+        version = _rules_view(store).get_rule_version_record(str(active_version_id))
         if version is None:
             raise ConflictError("激活规则版本不存在，拒绝应用 runtime")
         try:
@@ -402,7 +413,7 @@ def sync_rule_state(
     return revision
 
 
-def active_rule_artifact_identity(agent: Any) -> dict[str, Any]:
+def active_rule_artifact_identity(agent: RuleEngineOwner) -> dict[str, Any]:
     rule_engine = getattr(agent, "rule_engine", None)
     if rule_engine is None:
         return {}
@@ -412,13 +423,13 @@ def active_rule_artifact_identity(agent: Any) -> dict[str, Any]:
 
 def persist_current_rule_version(
     message: str,
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     expected_revision: int,
     *,
     actor: ActorContext | None = None,
 ) -> dict:
-    state = store.get_rule_runtime_state() if hasattr(store, "get_rule_runtime_state") else None
+    state = _rules_view(store).get_rule_runtime_state() if hasattr(_rules_view(store), "get_rule_runtime_state") else None
     try:
         version, snapshot = build_rule_version(
             message,
@@ -429,7 +440,7 @@ def persist_current_rule_version(
     except RuleArtifactError as exc:
         raise ConflictError(f"规则 artifact 签名失败: {exc}") from exc
     version_id = version["version_id"]
-    atomic = getattr(store, "save_rule_version_and_activate_with_audit", None)
+    atomic = getattr(_rules_view(store), "save_rule_version_and_activate_with_audit", None)
     if callable(atomic):
         saved = atomic(
             version,
@@ -443,7 +454,7 @@ def persist_current_rule_version(
             credential_id=actor.credential_id if actor else None,
         )
     else:
-        saved = store.save_rule_version_and_activate(
+        saved = _rules_view(store).save_rule_version_and_activate(
             version,
             snapshot,
             expected_revision=expected_revision,
@@ -466,7 +477,7 @@ def persist_current_rule_version(
 
 def build_rule_version(
     message: str,
-    agent: Any,
+    agent: RuleEngineOwner,
     *,
     base_revision: int,
     parent_version_id: str | None,
@@ -498,8 +509,8 @@ def build_rule_version(
 
 
 def _persist_runtime_state(
-    agent: Any,
-    store: Any,
+    agent: RuleEngineOwner,
+    store: StoreWithViews,
     expected_revision: int,
     candidate_snapshot: dict,
     *,
@@ -509,9 +520,9 @@ def _persist_runtime_state(
     audit_detail: dict[str, Any],
     actor: ActorContext | None,
 ) -> bool:
-    if not hasattr(store, "save_rule_runtime_state"):
+    if not hasattr(_rules_view(store), "save_rule_runtime_state"):
         return False
-    atomic = getattr(store, "save_rule_runtime_state_with_audit", None)
+    atomic = getattr(_rules_view(store), "save_rule_runtime_state_with_audit", None)
     try:
         if callable(atomic):
             saved = atomic(
@@ -525,7 +536,7 @@ def _persist_runtime_state(
                 credential_id=actor.credential_id if actor else None,
             )
         else:
-            saved = store.save_rule_runtime_state(
+            saved = _rules_view(store).save_rule_runtime_state(
                 candidate_snapshot,
                 expected_revision=expected_revision,
             )

@@ -10,6 +10,7 @@ export type ReviewPerspective = "neutral" | "party_a" | "party_b";
 export type SidebarMenuKey =
   | "workbench"
   | "reports"
+  | "contracts"
   | "rules-library"
   | "rules-test"
   | "rules-candidates"
@@ -189,6 +190,7 @@ export interface Finding {
   };
   metadata?: Record<string, unknown>;
   review_status: ReviewStatus;
+  legal_basis?: Array<{ source: string; section: string; excerpt: string }>;
 }
 
 export interface ManualFindingPayload {
@@ -212,6 +214,7 @@ export interface ReportModificationHistoryItem {
 
 export interface ReviewReport {
   report_id: string;
+  risk_score?: number | null;
   schema_version: string;
   revision: number;
   contract_name: string;
@@ -274,6 +277,29 @@ export interface ReviewJob {
   heartbeat_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ContractItem {
+  contract_id: string;
+  filename: string;
+  contract_type: string;
+  status: "uploaded" | "reviewing" | "completed" | "failed";
+  created_at: string;
+  latest_task_id?: string | null;
+  task_status?: JobStatus | null;
+  report_id?: string | null;
+}
+
+export interface AgentTask {
+  task_id: string;
+  status: JobStatus;
+  current_agent: string | null;
+  report_id: string | null;
+  agents: Array<{
+    name: string;
+    status: "waiting" | "running" | "completed" | "failed";
+    duration_ms: number | null;
+  }>;
 }
 
 export interface RuleItem {

@@ -1,0 +1,393 @@
+/*
+ * frontend/src/styles/review.css
+ * Review workspace: detail header, summary band and document pane.
+ */
+
+.detail-header,
+.summary-main,
+.metric,
+.document-pane,
+.findings-pane,
+.trace,
+.empty-state {
+  border: 1px solid #e7e7e7;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(31, 35, 41, 0.04);
+}
+
+.detail-header {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.detail-title {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.detail-title h2 {
+  color: #1f2329;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.detail-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  border-top: 1px solid #e7e7e7;
+  padding-top: 14px;
+}
+
+.detail-meta div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border-right: 1px solid #eef0f3;
+  padding: 0 16px;
+}
+
+.detail-meta div:first-child {
+  padding-left: 0;
+}
+
+.detail-meta div:last-child {
+  border-right: 0;
+  padding-right: 0;
+}
+
+.detail-meta dt {
+  color: #86909c;
+  font-size: 12px;
+}
+
+.detail-meta dd {
+  overflow: hidden;
+  color: #1f2329;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice {
+  border: 1px solid #bed7ff;
+  border-radius: 4px;
+  background: #edf4ff;
+  color: #0052d9;
+  padding: 10px 12px;
+}
+
+.summary-band {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.25fr) repeat(4, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.summary-main,
+.metric {
+  min-height: 96px;
+  padding: 16px;
+}
+
+.summary-main {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.summary-main div,
+.metric {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+}
+
+.summary-main span,
+.metric span {
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.summary-main strong {
+  color: #1f2329;
+  font-size: 42px;
+  line-height: 1;
+}
+
+.metric strong {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.risk-high strong,
+.risk-dot.high {
+  color: #c9353f;
+}
+
+.risk-medium strong,
+.risk-dot.medium {
+  color: #d77b00;
+}
+
+.risk-low strong,
+.risk-dot.low {
+  color: #008858;
+}
+
+.risk-info strong,
+.risk-dot.info {
+  color: #0052d9;
+}
+
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.05fr) minmax(440px, 0.95fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+.document-pane,
+.findings-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 590px;
+  overflow: hidden;
+}
+
+.findings-pane {
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+
+.rule-picker-search {
+  display: grid;
+  gap: 6px;
+}
+
+.rule-picker-search > span {
+  color: #1f2329;
+  font-weight: 600;
+}
+
+.rule-picker-search small,
+.rule-pick-count {
+  color: #86909c;
+  font-size: 12px;
+}
+
+.rule-pick-count {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: #eef3ff;
+  color: #315efb;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.rule-pick-empty {
+  margin: 0;
+  border-top: 1px solid #e7e7e7;
+  color: #86909c;
+  padding: 14px 12px;
+  text-align: center;
+}
+
+.pane-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid #e7e7e7;
+  padding: 14px 16px;
+}
+
+.pane-head h3 {
+  color: #1f2329;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pane-head span {
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #606266;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.document,
+.finding-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.document {
+  padding: 14px 16px;
+}
+
+.clause {
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  line-height: 1.78;
+}
+
+.clause.active-clause {
+  outline: 2px solid rgba(0, 82, 217, 0.22);
+  outline-offset: 2px;
+}
+
+.clause strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #1f2329;
+}
+
+.clause p {
+  white-space: pre-wrap;
+}
+
+.span-highlight {
+  border-radius: 3px;
+  background: #ffe58f;
+  color: #1f2329;
+  padding: 1px 2px;
+}
+
+.clause-rule-hits {
+  margin-top: 8px;
+  border: 1px solid #e5e6eb;
+  border-radius: 5px;
+  background: #fbfcfd;
+}
+
+.clause-rule-hits > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  padding: 7px 10px;
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.clause-rule-hits > summary small {
+  color: #86909c;
+  font-weight: 500;
+}
+
+.clause-rule-item {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #e5e6eb;
+  cursor: pointer;
+  padding: 8px 10px;
+}
+
+.clause-rule-item.active {
+  background: #edf4ff;
+}
+
+.clause-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.clause-rule-head strong {
+  min-width: min(100%, 160px);
+  color: #1f2329;
+  font-size: 13px;
+}
+
+.clause-finding-section {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #eef0f3;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 8px 9px;
+}
+
+.clause-finding-section strong {
+  color: #4e5969;
+  font-size: 12px;
+}
+
+.clause-finding-section.suggestion {
+  border-color: #bcebdc;
+  background: #f0fbf7;
+}
+
+.clause-finding-section.rewrite {
+  border-color: #bed7ff;
+  background: #f7fbff;
+}
+
+.clause-finding-section.evidence {
+  background: #fbfcfd;
+}
+
+.clause-finding-section blockquote {
+  margin: 0;
+}
+
+.source-chip {
+  border: 1px solid #d7e4ff;
+  border-radius: 999px;
+  background: #edf4ff;
+  color: #0052d9;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.clause-rule-item p {
+  color: #4e5969;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: normal;
+}
+
+.clause-rule-suggestion {
+  color: #0052d9;
+}
+
+.clause-rule-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  color: #86909c;
+  font-size: 12px;
+}
+
+.mark-high {
+  border-left-color: #c9353f;
+  background: #fff6f5;
+}
+
+.mark-medium {
+  border-left-color: #d77b00;
+  background: #fff8eb;
+}
+
+.mark-low {
+  border-left-color: #008858;
+  background: #f0fbf7;
+}
+
+.mark-info {
+  border-left-color: #0052d9;
+  background: #edf4ff;
+}

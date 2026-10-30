@@ -1,6 +1,8 @@
 """TDD contracts for observation-only canary execution."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -50,6 +52,7 @@ def test_observation_records_diff_without_mutating_user_report():
     class Store:
         def __init__(self):
             self.observations = []
+            attach_aggregate_views(self)
 
         def list_active_canary_deployments(self):
             return [deployment]
@@ -114,6 +117,7 @@ def test_observation_store_outage_never_changes_or_fails_user_report():
         ),
         record_shadow_observation=lambda *_args: None,
     )
+    attach_aggregate_views(store)
 
     observe_report(report=report, agent=agent, store=store)
 
@@ -126,6 +130,7 @@ def test_degraded_report_is_not_used_as_canary_baseline():
     class Store:
         def __init__(self):
             self.list_called = False
+            attach_aggregate_views(self)
 
         def list_active_canary_deployments(self):
             self.list_called = True
@@ -161,6 +166,7 @@ def test_non_ready_canary_blocks_full_promotion(status):
             "statuses": [status],
         }
     )
+    attach_aggregate_views(store)
 
     with pytest.raises(CanaryError, match="Canary"):
         require_canary_promotion_ready("iter-blocked", store)
@@ -183,6 +189,9 @@ def test_canary_store_conflict_is_exposed_as_domain_conflict():
     }
 
     class Store:
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_iteration_run(self, _iteration_id):
             return run
 
@@ -223,6 +232,7 @@ def test_canary_creation_prefers_atomic_deployment_event_and_audit_write():
     class Store:
         def __init__(self):
             self.atomic_call = None
+            attach_aggregate_views(self)
 
         def get_iteration_run(self, _iteration_id):
             return run

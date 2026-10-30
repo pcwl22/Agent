@@ -49,7 +49,7 @@ def test_review_job_records_retry_and_processing_duration(monkeypatch, tmp_path:
         b"contract",
         tenant_id=store.tenant_id,
     )
-    store.save_job(
+    store.views.jobs.save_job(
         ReviewJob(
             job_id="job-metrics",
             status=JobStatus.QUEUED,
@@ -80,9 +80,9 @@ def test_worker_batch_refreshes_queue_depth_metrics(monkeypatch):
     queue_depth = _MetricRecorder()
     store = InMemoryStore()
     store.tenant_id = "tenant-queue"
-    store.save_job(ReviewJob(job_id="queued", status=JobStatus.QUEUED, filename="q.txt"))
-    store.save_job(ReviewJob(job_id="running", status=JobStatus.RUNNING, filename="r.txt"))
-    store.save_job(ReviewJob(job_id="dead", status=JobStatus.DEAD_LETTER, filename="d.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id="queued", status=JobStatus.QUEUED, filename="q.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id="running", status=JobStatus.RUNNING, filename="r.txt"))
+    store.views.jobs.save_job(ReviewJob(job_id="dead", status=JobStatus.DEAD_LETTER, filename="d.txt"))
     monkeypatch.setattr(jobs, "job_queue_size", queue_depth)
 
     assert jobs.run_queued_jobs_once(limit=0, store=store, agent=object()) == 0
@@ -118,9 +118,11 @@ def test_worker_metrics_port_must_be_valid(port):
 
 def test_postgres_pool_metrics_report_idle_and_active_connections(monkeypatch):
     from app import postgres_store
+    from app.repositories.postgres import base as postgres_base
 
     recorder = _MetricRecorder()
-    monkeypatch.setattr(postgres_store, "db_pool_connections_total", recorder)
+    # _record_pool_metrics lives in the base mixin module; patch it where used.
+    monkeypatch.setattr(postgres_base, "db_pool_connections_total", recorder)
     store = object.__new__(postgres_store.PostgresStore)
 
     class Pool:

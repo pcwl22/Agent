@@ -10,20 +10,38 @@
 
 ## 当前版本
 
-当前稳定发布为 [`v0.1.2`](https://github.com/pcwl22/Agent/releases/tag/v0.1.2)，上一版为
-[`v0.1.0`](https://github.com/pcwl22/Agent/releases/tag/v0.1.0)。`main` 分支的 CI、Release Quality、
-PostgreSQL 集成测试、前端构建、Docker 镜像构建和真实双账号流程均已通过。
+本分支开发版本为 **0.2.0**，完成四个 Agent 的编排、LlamaIndex/Milvus 检索、合同任务界面和报告导出。
+最近的稳定发布仍为 [`v0.1.2`](https://github.com/pcwl22/Agent/releases/tag/v0.1.2)。
+0.2.0 尚未发布：缺少真实人工标注并独立复核的私有 holdout，正式发布门禁保持关闭。
+公开评估及合成合同测试不能替代真实 holdout，准备方式见 [私有 holdout 文档](docs/private_holdout.md)。
 
-版本号统一由根目录 `VERSION` 提供，API 和 Docker 构建读取同一来源；前端 package 元数据与稳定发布同步。
+版本号由根目录 `VERSION` 提供，API、Docker 默认配置及前端 package 元数据同步更新。
+
+仓库状态（2026-10-28）：验证实验子系统已迁至顶层 `verification/`，使用独立依赖锁与 CI job；持久层已按聚合拆分，规则页面与样式已拆分，视觉回归和覆盖率门槛已接入 CI。当前任务与验收进度见 [分阶段优化执行计划](docs/optimization_execution_20261028.md)；此前的整理与重构记录见 [历史优化计划](docs/optimization_plan_20261026.md)。
+
+## 快速开始
+
+Docker 路线（推荐，自带 PostgreSQL、Redis、Milvus 与后端 worker）：
+
+```powershell
+Copy-Item .env.example .env
+python -m scripts.bootstrap_local_users
+docker compose up --build
+```
+
+浏览器打开 `http://127.0.0.1:5173`，在“系统设置”用 `data/secrets/users/` 下的账号登录。
+不使用 Docker 的本地开发步骤见[本地开发](#本地开发)，容器细节见 [Docker Compose](#docker-compose)。
 
 ## 核心能力
 
 - **中文合同审查**：支持 PDF、DOCX、TXT，校验文件类型、真实签名、DOCX 条目数、解压体积、压缩比和上传大小；解析层与 API 上传层共用安全边界。
 - **甲乙方双视角**：中立、甲方、乙方是贯穿审查流水线的输入，不只是 Prompt 开关；角色会影响规则适用性、LLM 上下文、风险评分和整改建议。
 - **规则与 LLM 协同**：先运行可解释的中文规则，再按条款并发调用可选 DeepSeek LLM，最后去重、合并并保留来源。
+- **可选知识检索**：LlamaIndex + Milvus 按租户检索制度、法规和模板，可附加可核验的依据，并通过独立开关启用依据辅助判断；配置、导入和验证见 [RAG 文档](docs/rag.md)。
 - **条款级证据定位**：命中的发现显示在对应原文条款下方，包含问题说明、处理建议、整改建议文本和依据；未定位或人工补充的发现保留在补充发现区。
 - **人工审查闭环**：审查人员可确认风险、标记误报、直接修改合同原文，并补充机器未识别的风险。
-- **报告与合同导出**：持久化历史报告，导出 PDF 审查报告或修改后的 DOCX 合同文本。
+- **合同与任务**：上传并保存合同，查看最新任务和四个 Agent 的状态、耗时；刷新页面后可从任务链接继续查看。
+- **报告与合同导出**：导出 JSON、Markdown、PDF、报告 DOCX，以及独立的合同修改稿 DOCX；报告展示法律依据与随人工处理状态更新的风险关注分。
 - **持久化后台任务**：任务支持幂等创建、租约领取、指数退避重试、死信、重新入队和独立 worker；退避 jitter 不会突破最大延迟，过期死信删除与审计原子提交。
 - **真实样本治理**：采用 maker-checker 机制登记、修改、复核和删除真实样本，明确期望命中与禁止命中规则。
 - **规则迭代治理**：人工反馈可转真实样本或规则候选；候选通过隔离评估、质量门禁、审批、签名、灰度和回滚后才能进入运行规则库。
@@ -68,42 +86,70 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 ## 技术架构
 
+交付验证可执行 `python -m scripts.verify_delivery`，自动构建独立镜像并验证审查、导出和配套恢复；
+使用方式与证据说明见[一键隔离交付验证](docs/delivery_verification.md)。
+可选的 BuildKit 缓存、源码/镜像构建凭据及 CI 分工见[构建验证说明](docs/build_verification.md)。
+固定候选的长时负载、延迟故障及工程/正式发布边界见[本地候选验收](docs/local_candidate_verification.md)。
+
+多租户负载验证可执行 `python -m scripts.verify_load`，比较长短合同积压、失败重试和租户等待时间；
+`--tenant-quantum` 可启用 worker 批次内轮转，测量方式见[隔离负载验证](docs/load_verification.md)。
+
+任务轮次时间、排队与完成指标、worker 状态以及可验证的告警示例见[运行观测说明](docs/job_observability.md)。
+
+异步队列支持可选的租户持久化准入、满额幂等重放与手动重试提示，配置和验收见[队列准入说明](docs/job_admission.md)。
+
 | 层 | 技术与职责 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |
 | API | FastAPI、Pydantic；负责 HTTP 协议、鉴权、参数校验和依赖注入 |
 | 应用服务 | `app/services/`；封装报告、反馈、真实样本、规则和迭代用例 |
-| 审查领域 | `agent.py`、`rule_engine.py`、`llm_reviewer.py`、`review_roles.py`；执行角色化审查 |
+| 审查领域 | LangGraph Supervisor 分派 Document、Clause、Risk、Report Agent；沿用规则引擎和角色化审查逻辑 |
+| 检索与缓存 | LlamaIndex + Milvus 按租户过滤知识；Redis 缓存执行进度，PostgreSQL 保存任务和 checkpoint |
 | 持久化 | PostgreSQL/psycopg、Alembic、仓储层；开发模式可回退到本地 JSON 报告存储 |
 | 交付 | Docker、Docker Compose、Nginx、GitHub Actions |
 
-主要目录：
+完整执行链路、报告接口、评分定义及部署步骤见 [多 Agent 架构](docs/multi_agent_architecture.md)。
+
+## 项目结构
 
 ```text
-app/
-  api.py                    FastAPI 应用装配
-  routers/                  reports、jobs、rules、evaluation、iterations、system 等路由
-  services/                 应用服务与治理用例
-  repositories/             PostgreSQL 评估数据仓储
-  agent.py                  审查流水线编排
-  rule_engine.py            中文规则编译与匹配
-  llm_reviewer.py           DeepSeek 结构化审查、并发、重试和有界缓存
-  review_roles.py           中立/甲方/乙方角色画像
-  contract_taxonomy.py      中文合同类型体系与识别
-  postgres_store.py         多租户 PostgreSQL 存储
-  storage.py                本地 JSON 报告存储
-  worker.py                 持久化任务 worker
-frontend/
-  src/components/           Vue 工作台与治理页面
-  e2e/                      Playwright 用户流程测试
-rules/general_commercial/   当前中文运行时规则库
-eval/                       企业评估、smoke 和真实正例标注
-tests/fixtures/contracts/real/
-                             250 份中文合同测试文件
-migrations/                 Alembic 数据库迁移
-docs/                       SDD 规格、生产部署和迭代记录
-scripts/                    评估集构建与生产规则基线修复工具
+.
+├─ app/                       产品后端（FastAPI）。生产镜像只带 app/、rules/、
+│  │                          knowledge/、migrations/、scripts/、security/
+│  ├─ api.py                  应用装配、中间件与生命周期
+│  ├─ runtime.py              API、worker 与服务共用的资源工厂和租户 Agent 缓存
+│  ├─ dependencies.py         HTTP 身份到租户资源的依赖绑定
+│  ├─ routers/                13 个路由模块，66 个端点
+│  ├─ services/               报告、反馈、真实样本、规则、迭代等应用服务
+│  ├─ graph/ agents/          LangGraph Supervisor 图与 Document/Clause/Risk/Report Agent
+│  ├─ review/                 文档、条款、风险、报告阶段实现及发现合并、步骤执行
+│  ├─ llm/ rag/ tools/        LLM 客户端、按租户检索、文档解析工具
+│  ├─ ports/                   持久化端口：无关适配器的异常、Protocol 契约与按聚合的窄视图
+│  ├─ repositories/            PostgreSQL 聚合仓储，以及 local/ 下的 JSON/内存适配器
+│  └─ *.py                    领域模块：rule_engine、llm_reviewer、parser、
+│                             postgres_store（门面）、storage、worker、auth 等
+├─ frontend/                  Vue 3 + Vite 工作台（src/、e2e/、dist/）
+├─ tests/                     后端测试；verification/ 为实验子系统的测试
+├─ verification/              独立验证实验子系统，与产品后端分开管理
+├─ eval/                      LLM 评估套件、smoke 与公开基准适配（contract_nli/）
+├─ rules/general_commercial/  运行时中文规则库（patterns / presence）
+├─ migrations/                19 个 Alembic 迁移
+├─ scripts/                   运维、评估集构建与验证探针
+├─ security/                  NLTK 回补补丁与供应链校验
+├─ knowledge/                 RAG 演示知识库
+├─ samples/                   5 份演示合同
+├─ deploy/                    本地 Compose 覆盖与 MinIO 配置
+├─ docs/                      设计规格、运维 runbook、评审与计划
+│  └─ archive/2026/           一次性 pilot / smoke / verification 运行记录
+└─ data/ artifacts/ backups/  运行时数据与本地归档（均被 Git 忽略）
 ```
+
+结构约定：
+
+- `verification/` 是独立实验子系统（40 个模块，已移出 `app/`）：产品代码不 import 它，`tests/verification/`、`eval/contract_nli/` 与 `scripts/probe_*` 通过它运行离线验证；生产镜像不复制实验模块，`scripts/` 采用[明确的运行脚本清单](docs/production.md#镜像内脚本边界2026-10-28)。
+- 分层方向是 `routers → services → ports / repositories`：服务层不 import FastAPI 或具体适配器，持久化异常与契约放在 `app/ports/`，由 `tests/test_store_ports.py` 做一致性校验。详见[分层解耦规格](docs/specs/spec_layered_decoupling.md)。
+- `docs/` 顶层只放仍然有效的规格与 runbook，带日期的一次性运行记录进 `docs/archive/<年份>/`；分类索引见 [docs/README.md](docs/README.md)。
+- 根目录不存放一次性实验输出。跑测试、pilot 或 release candidate 请落在 `data/`、`backups/` 或系统临时目录，相关命名已由 `.gitignore` 覆盖。
 
 ## 环境要求
 
@@ -124,6 +170,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install "pip==25.1"
 python -m pip install --require-hashes -r requirements-dev.lock.txt
+python scripts/apply_nltk_patch.py
+python -m unittest security.nltk_backport.regression -q
 npm.cmd ci --prefix frontend
 Copy-Item .env.example .env
 python -m scripts.bootstrap_local_users
@@ -165,7 +213,7 @@ npm.cmd run dev --prefix frontend
 
 ## Docker Compose
 
-先从模板创建本地配置，并至少修改 PostgreSQL 密码：
+先从模板创建本地配置，并修改 PostgreSQL 与 Redis 密码：
 
 ```powershell
 Copy-Item .env.example .env
@@ -226,15 +274,28 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 | `BACKEND_HOST_PORT` | `18081` | 后端宿主机映射端口；Vite 开发代理默认连接该端口 |
 | `DATABASE_URL` | 空 | 非 Compose 部署的 PostgreSQL 连接；Compose 自动为 API/worker 配置受限账号 |
 | `REPORT_STORE_DIR` | `data/reports` | 本地报告和任务载荷目录 |
+| `CONTRACT_STORE_DIR` | `data/contracts` | 已上传合同原文件目录；Compose 与 worker 共用数据卷 |
 | `MAX_PDF_PAGES` | `300` | 单个 PDF 最大页数 |
+| `REVIEW_MAX_CONCURRENCY` | `4` | 同步审查的进程内并发上限；超限返回 429 + Retry-After，`0` 表示不限制 |
 | `PDF_PARSE_TIMEOUT_SECONDS` | `30` | 隔离 PDF 解析进程的最大执行时间 |
 | `DEEPSEEK_API_KEY` | 空 | 启用真实 LLM 审查 |
+| `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` | 空 | 覆盖 `DEEPSEEK_*`，接入其他 OpenAI 兼容模型 |
+| `EMBEDDING_*`、`MILVUS_*` | 见 `.env.example` | 向量服务与 Milvus 连接；按 [RAG 文档](docs/rag.md) 配置 |
+| `RAG_ENABLED` | `false` | 启用按租户检索并附加法律/制度依据 |
+| `RAG_LLM_ENABLED` | `false` | 在检索基础上启用依据辅助模型判断；遵循租户外发策略 |
+| `RAG_TOP_K` / `RAG_MAX_CLAUSES` | `3` / `50` | 单条款检索结果数与单次审查条款上限 |
+| `REDIS_PASSWORD` | 需设置 | Compose 内 Redis 的密码，使用 URL-safe 字符 |
+| `REDIS_URL` | 空 | 源码模式可选 Redis 地址；配置后共享合同审查结果缓存，未设置时使用进程内缓存 |
 | `LLM_TENANT_POLICIES_JSON` | 空 | 按租户控制是否允许原文发往外部 LLM |
 | `LLM_MAX_CONCURRENCY` | `8` | 单次合同条款并发数 |
 | `LLM_GLOBAL_MAX_CONCURRENCY` | `16` | 单进程全租户 LLM 全局并发上限 |
 | `LLM_TENANT_MAX_CONCURRENCY` | `8` | 单租户 LLM 并发上限 |
+| `LLM_MAX_REVIEW_CLAUSES` | `200` | 每份合同最多发送给模型审查和分类的条款数；超出部分使用关键词分类 |
 | `LLM_MAX_OUTPUT_TOKENS` | `1200` | 单条款 LLM 输出 token 上限 |
-| `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 有界 LLM 缓存 |
+| `LLM_CACHE_MAX_ENTRIES` | `1024` | 单 Agent 进程内有界 LLM 审查结果缓存 |
+| `LLM_CACHE_TTL_SECONDS` | `3600` | Redis 中合同审查结果的过期秒数；设为 `0` 关闭共享结果缓存 |
+| `OCR_ENABLED` | `false` | 扫描版 PDF 文本层为空时启用可选 PaddleOCR 回退；需安装 `requirements-ocr.txt` |
+| `OCR_TIMEOUT_SECONDS` | `120` | OCR 子进程最长运行秒数 |
 | `JOB_RUN_INLINE` | `false` | `false` 时由独立 worker 消费任务；生产禁止设为 `true` |
 | `WORKER_TENANT_IDS` | `default` | worker 可轮询的租户白名单 |
 | `WORKER_METRICS_PORT` | `9101`（Compose） | Worker Prometheus 私网端口；不映射宿主，源码运行默认关闭 |
@@ -246,6 +307,8 @@ API 和 worker 必须连接同一 PostgreSQL，并共享 `REPORT_STORE_DIR` 下�
 ```env
 LLM_TENANT_POLICIES_JSON={"tenant-a":"allow_raw","tenant-b":"deny"}
 ```
+
+启用模型且租户策略为 `allow_raw` 时，Clause Agent 使用 `clause_classify` 提示词批量分类条款；模型不可用、输出无效或超过条款上限时使用关键词分类。每批最多 8 条，单条发送前最多取 4000 字符。
 
 生产还必须设置明确的 `CORS_ALLOW_ORIGINS`、`TRUSTED_HOSTS` 和认证配置。完整部署检查表见 `docs/production.md`。
 
@@ -284,6 +347,8 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 | 领域 | 端点示例 |
 | --- | --- |
 | 系统与身份 | `POST /auth/login`、`POST /auth/logout`、`GET /auth/me`、`GET /health`、`GET /security/policy` |
+| 合同上传与列表 | `POST /contracts/upload`、`GET /contracts` |
+| 合同审查与 Agent 状态 | `POST /contracts/{id}/review`、`GET /tasks/{id}` |
 | 同步审查 | `POST /review`、`GET /reports`、`GET /report/{id}` |
 | 人工复核 | `PATCH /report/{id}/finding/{finding_id}`、`POST /report/{id}/findings` |
 | 合同修改与导出 | `PATCH /report/{id}/clause/{clause_id}`、`GET /report/{id}/contract-docx`、`GET /report/{id}/pdf` |
@@ -295,6 +360,11 @@ PostgreSQL 模式按 `tenant_id` 隔离业务数据，并通过 RLS 和事务上
 | 迭代 | `POST /iterations`、`POST /iterations/{id}/approve`、`POST /iterations/{id}/canary`、`POST /iterations/{id}/rollback` |
 
 `POST /review` 和 `POST /review-jobs` 使用 `multipart/form-data`，其中 `file` 为合同文件，`review_perspective` 可取 `neutral`、`party_a` 或 `party_b`。历史字段 `span_extraction` 仅用于兼容旧请求，不会启动 CUAD 或外部 Span 模型。
+
+`POST /contracts/upload` 同样使用 `multipart/form-data` 的 `file` 字段，返回合同元数据；上传本身不会启动审查。`GET /contracts` 返回按创建时间倒序的游标分页列表，不暴露服务器文件路径或文件摘要。
+
+上传后调用 `POST /contracts/{id}/review` 创建异步任务，返回 `task_id`。`GET /tasks/{id}` 返回任务状态、当前 Agent 和四个 Agent 的状态与耗时。任务重试复用同一 `task_id` 的 LangGraph checkpoint，从上一个已完成的 Agent 继续执行。配置 PostgreSQL 时 checkpoint 持久保存；本地 JSON 模式使用进程内 checkpoint。
+新合同任务的 Agent 执行记录保存在 PostgreSQL；旧 `/review-jobs` 任务的逐 Agent 状态来自 Redis，保留一小时。
 
 `GET /rules/versions`、`GET /evaluation/real-samples` 和 `GET /feedback/rule-candidates` 使用游标分页，统一返回 `{items, next_cursor, has_more}`。继续加载时原样传回 `next_cursor`；游标由服务端按 `(created_at, id)` 生成，客户端不应解析或自行拼接。
 
@@ -336,6 +406,12 @@ python -m pytest -q
 ```
 
 默认测试命令要求显式提供隔离的 `TEST_DATABASE_URL`，避免集成测试被静默跳过。
+本机没有现成数据库时，用脚本起一个一次性容器（自动迁移、跑完即删）：
+
+```powershell
+pwsh scripts/run_postgres_tests.ps1
+pwsh scripts/run_postgres_tests.ps1 -TestPath "tests/test_postgres_*.py"
+```
 只运行不依赖 PostgreSQL 的单元/API 测试时，必须明确使用：
 
 ```powershell
@@ -360,6 +436,8 @@ Locust 压测使用独立依赖，压测工具不会安装进生产镜像：
 
 ```powershell
 python -m pip install --require-hashes -r requirements-performance.lock.txt
+python scripts/apply_nltk_patch.py
+python -m unittest security.nltk_backport.regression -q
 locust -f tests/performance/locustfile.py --host=http://127.0.0.1:18081
 ```
 
@@ -374,17 +452,26 @@ python -m compileall app
 docker compose config --quiet
 ```
 
+验证实验子系统（顶层 `verification/`）使用独立锁文件与独立 CI job，不混入生产依赖：
+
+```powershell
+python -m pip install --require-hashes -r requirements-verification.lock.txt
+python -m pytest tests/verification -q
+```
+
 GitHub Actions 的 `Release Quality` 工作流执行 Python 测试、Vue 测试与构建、Playwright、Compose 校验以及 backend、worker 和 frontend 镜像构建。backend、worker、迁移和数据卷初始化服务共用同一个 Python 镜像，避免发布时不同服务运行不同代码版本。手动触发的 `governed-release-gate` 还要求私有 holdout，并以 `--fail-on-gate` 阻止未达标版本发布。
 
+NLTK 使用[经完整性校验的本地安全补丁](security/nltk_backport/README.md)，保留 LlamaIndex。当前尚无真实标注 holdout，正式验收仍被拦截；数据准备完成后按[私有 holdout 流程](docs/private_holdout.md)导出、校验并配置 Secret。
+
 每次提交的实际通过数量、镜像构建结果和浏览器报告以 GitHub Actions 对应运行产物为准，
-README 不维护容易失真的固定计数。数据库迁移 head 为 `20260817_0016`；该版本包含
-Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
+README 不维护容易失真的固定计数。数据库迁移 head 为 `20261029_0020`；该版本新增任务轮次时间字段。
+此前的 `20260817_0016` 使用 Alembic autocommit block 并发创建 `(tenant_id, created_at DESC, report_id DESC)` 报告分页索引。
 runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据，不获得 canary 表级 DELETE 权限。
 
 ## 安全与可靠性约定
 
 - `.env`、`data/secrets/`、报告、日志、Playwright 产物和临时探针均被 `.gitignore` 排除。
-- 数据库迁移当前位于 Alembic `20260817_0016`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引、会话撤销表和向 `contract_agent_runtime` 授权的权限。
+- 数据库迁移当前位于 Alembic `20261029_0020`；生产环境升级前应先确认迁移账号具备创建表、并发创建索引、会话撤销表和向 `contract_agent_runtime` 授权的权限。
 - 登录失败预算在 PostgreSQL 部署中写入共享 `login_rate_limits` 表，多个 backend/worker 副本共同使用同一预算；JSON Store 仅作为开发回退，不能提供跨副本限流。
 - 任务载荷删除采用租户隔离的持久化清理队列；报告/死信删除先入队，文件删除成功后确认，失败会按退避策略重试。
 - PostgreSQL 备份和隔离恢复演练见 `docs/backup_restore.md`；生产备份必须进入加密对象存储，禁止把密钥或未加密 dump 放入仓库。
@@ -415,19 +502,12 @@ runtime 角色通过租户约束的安全函数清理终态迭代 canary 数据�
 - DOCX 修改稿以当前解析后的条款文本重新生成，可继续编辑，但不保证还原原文件的复杂排版、批注或修订痕迹。
 - 本地 JSON 模式仅适合单进程开发体验，不具备 PostgreSQL 多租户、审计链和完整治理能力。
 
-## 设计文档
+## 文档索引
 
-- 生产部署：`docs/production.md`
-- 分层解耦：`docs/spec_layered_decoupling.md`
-- 身份与 RBAC：`docs/spec_enterprise_identity_rbac.md`
-- 租户隔离：`docs/spec_enterprise_tenant_isolation.md`
-- 真实样本治理：`docs/spec_enterprise_real_sample_label_governance.md`
-- 自主迭代：`docs/spec_enterprise_autonomous_iteration.md`
-- 规则制品签名：`docs/spec_enterprise_artifact_signing.md`
-- 可靠性与安全加固：`docs/spec_reliability_hardening.md`
-- 企业发布加固补充：`docs/spec_enterprise_hardening_followup.md`
-- 修改后合同导出：`docs/spec_modified_contract_export.md`
-- 生产规则基线修复：`docs/spec_production_rule_baseline_repair.md`
+- 完整分类索引：[docs/README.md](docs/README.md)（架构、安全与治理、评估与迭代、交付与运维、归档）。
+- 常用入口：[生产化说明](docs/production.md)、[多 Agent 架构](docs/multi_agent_architecture.md)、[RAG 检索](docs/rag.md)、[私有 holdout](docs/private_holdout.md)、[备份恢复 runbook](docs/backup_restore.md)、[合同命题核验契约](docs/specs/spec_contract_verification_v1.md)。
+- 计划与评审：[项目结构与优化计划](docs/optimization_plan_20261026.md)、[项目全面审查报告](docs/project_review_20260903.md)、[作品集方向建议](docs/agent_portfolio_job_alignment_2026-10-14.md)。
+- 历史运行记录（provider 探针、pilot、streaming、verification 阶段报告）统一归档在 [docs/archive/2026/](docs/archive/2026/)，不再随代码更新。
 
 ## License
 

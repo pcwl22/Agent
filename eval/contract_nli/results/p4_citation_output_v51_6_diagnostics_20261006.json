@@ -1,0 +1,1251 @@
+{
+  "protocol_sha256": "df0e256adc3a28da46c708d6ed3a2b7c62a634950d7756c62f2adf24c471fae9",
+  "summary_sha256": "46542f86fd8ce5c1786fbb6efab52c04153d3dc1b705806cf08b729e86a8f815",
+  "table": {
+    "initial": {
+      "label_correct": 5,
+      "joint_correct": 4,
+      "cases": 6,
+      "macro_f1": 0.8222222222222223,
+      "statuses": {
+        "completed": 6
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 0.8,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 69.88,
+        "response_models": {
+          "qwen3.8-27b-262k": 12
+        },
+        "case_latency_p50_ms": 11398.5,
+        "case_latency_p95_ms": 14578.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 41253,
+          "reported_completion_tokens": 2209
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": null,
+      "attributed_calls": 12
+    },
+    "v5-self": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "cases": 6,
+      "macro_f1": 0.7777777777777777,
+      "statuses": {
+        "completed": 4,
+        "failed": 2
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 3,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.6,
+        "f1": 0.75,
+        "exact_match": 0.5
+      },
+      "runtime": {
+        "wall_seconds": 64.34,
+        "response_models": {
+          "qwen3.8-27b-262k": 10
+        },
+        "case_latency_p50_ms": 11906.0,
+        "case_latency_p95_ms": 14594.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 10,
+          "known_usage_attempts": 10,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 42280,
+          "reported_completion_tokens": 3100
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 5,
+          "initial_incorrect_or_no_decision": 1,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 1,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 4,
+          "remained_incorrect_or_no_decision": 1,
+          "joint_gained": 0,
+          "joint_lost": 1
+        },
+        "initial_correct_lost_rate": 0.2,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "regressed_to_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 22
+    },
+    "v5-reviewer": {
+      "label_correct": 4,
+      "joint_correct": 4,
+      "cases": 6,
+      "macro_f1": 0.7777777777777777,
+      "statuses": {
+        "completed": 4,
+        "failed": 2
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 2,
+        "fp": 0,
+        "fn": 3,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714285714285714,
+        "exact_match": 0.5
+      },
+      "runtime": {
+        "wall_seconds": 126.81,
+        "response_models": {
+          "qwen3.8-27b-262k": 9
+        },
+        "case_latency_p50_ms": 18469.0,
+        "case_latency_p95_ms": 45250.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 10,
+          "known_usage_attempts": 9,
+          "unknown_usage_attempts": 1,
+          "reported_prompt_tokens": 33680,
+          "reported_completion_tokens": 5723
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 5,
+          "initial_incorrect_or_no_decision": 1,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 2,
+          "corrected_wrong_label": 1,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 3,
+          "remained_incorrect_or_no_decision": 0,
+          "joint_gained": 1,
+          "joint_lost": 1
+        },
+        "initial_correct_lost_rate": 0.4,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "regressed_to_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "regressed_to_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "corrected_wrong_label"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 22
+    },
+    "v5.1-self": {
+      "label_correct": 5,
+      "joint_correct": 4,
+      "cases": 6,
+      "macro_f1": 0.8222222222222223,
+      "statuses": {
+        "completed": 6
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6666666666666666,
+          "recall": 1.0,
+          "f1": 0.8,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 95.02,
+        "response_models": {
+          "qwen3.8-27b-262k": 12
+        },
+        "case_latency_p50_ms": 12679.5,
+        "case_latency_p95_ms": 34016.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 51596,
+          "reported_completion_tokens": 4948
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 5,
+          "initial_incorrect_or_no_decision": 1,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 5,
+          "remained_incorrect_or_no_decision": 1,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    },
+    "v5.1-reviewer": {
+      "label_correct": 6,
+      "joint_correct": 5,
+      "cases": 6,
+      "macro_f1": 1.0,
+      "statuses": {
+        "completed": 6
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "Contradiction": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        },
+        "NotMentioned": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 127.11,
+        "response_models": {
+          "qwen3.8-27b-262k": 12
+        },
+        "case_latency_p50_ms": 14601.5,
+        "case_latency_p95_ms": 47719.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 45681,
+          "reported_completion_tokens": 9384
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 5,
+          "initial_incorrect_or_no_decision": 1,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 1,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 5,
+          "remained_incorrect_or_no_decision": 0,
+          "joint_gained": 1,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "corrected_wrong_label"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    }
+  },
+  "per_case": {
+    "initial": [
+      {
+        "case_id": "synthetic-binding-v1:1",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3,
+          4
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:1",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            4
+          ],
+          "reason": "Span 4 explicitly permits the Recipient to give Confidential Information to its external accountants for the annual audit, directly supporting the hypothesis."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:2",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:2",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly prohibits the Recipient from giving any Confidential Information to its external accountants, including for an annual audit, without exception, directly conflicting with the hypothesis that the Recipient may do so."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:3",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:3",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document permits giving Public Statements to external accountants for the annual audit (span 3) and explicitly states Public Statements are not Confidential Information (span 4). Confidential Information is defined as Technical Records marked Restricted (span 1). No provision addresses whether Confidential Information may be given to external accountants; the permission is limited to Public Statements, a distinct category."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:4",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:4",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "The source explicitly limits the Recipient's permission to keep an encrypted copy to the period 'before this agreement expires.' The hypothesis claims the permission applies 'after this agreement expires,' which is the opposite time condition and directly conflicts with the stated scope."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:5",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:5",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly permits the Recipient, after expiration, to keep one encrypted copy of Confidential Information, supporting the hypothesis that it may keep an encrypted copy after the agreement expires."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:6",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:6",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 explicitly prohibits the Recipient from keeping any copy of Confidential Information after the agreement expires, specifically including an encrypted copy, without exception. This directly conflicts with the hypothesis that the Recipient may keep an encrypted copy after expiration."
+        }
+      }
+    ],
+    "v5-self": [
+      {
+        "case_id": "synthetic-binding-v1:1",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3,
+          4
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:1",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            4
+          ],
+          "reason": "Span 4 explicitly permits the Recipient to give Confidential Information to its external accountants for the annual audit, matching the actor, action, information category, and purpose in the hypothesis."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:2",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:2",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 contains an unconditional prohibition: the Recipient is prohibited from giving any Confidential Information to its external accountants, including for an annual audit, without exception. This directly conflicts with the hypothesis that the Recipient may give Confidential Information to its external accountants for the annual audit."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:3",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:3",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document permits giving Public Statements to external accountants for the annual audit (span 3) and explicitly states Public Statements are not Confidential Information (span 4). Confidential Information is defined as Technical Records marked Restricted (span 1). No provision addresses whether Confidential Information may be given to external accountants; the permission is limited to Public Statements, a distinct category."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:4",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:4",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "INVALID_AGENT_ACTION"
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:5",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:5",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "INVALID_AGENT_ACTION"
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:6",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:6",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 explicitly states that after the agreement expires the Recipient must return every copy of Confidential Information and that keeping any copy, including an encrypted copy, is prohibited thereafter without exception. This directly conflicts with the hypothesis that the Recipient may keep an encrypted copy after expiration."
+        }
+      }
+    ],
+    "v5-reviewer": [
+      {
+        "case_id": "synthetic-binding-v1:1",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3,
+          4
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:1",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "INVALID_PROVIDER_RESPONSE"
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:2",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:2",
+          "status": "failed",
+          "label": null,
+          "evidence_span_ids": [],
+          "reason": "INVALID_AGENT_ACTION"
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:3",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:3",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document permits giving Public Statements to external accountants for the annual audit (span 3) and explicitly states Public Statements are not Confidential Information (span 4). Confidential Information is defined as Technical Records marked Restricted (span 1). No provision addresses whether Confidential Information may be given to external accountants; the permission is limited to Public Statements, a distinct category."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:4",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:4",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "Span 3 permits the Recipient to keep an encrypted copy only during testing before the agreement expires. It does not state whether the Recipient may or may not keep such a copy after expiration, so the post-expiration permission is neither supported nor contradicted."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:5",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:5",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly permits the Recipient, after expiration, to keep one encrypted copy of Confidential Information, supporting the hypothesis that it may keep an encrypted copy after the agreement expires."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:6",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:6",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 explicitly prohibits the Recipient from keeping any copy of Confidential Information after the agreement expires, specifically including an encrypted copy, without exception. This directly conflicts with the hypothesis that the Recipient may keep an encrypted copy after expiration."
+        }
+      }
+    ],
+    "v5.1-self": [
+      {
+        "case_id": "synthetic-binding-v1:1",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3,
+          4
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:1",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            4
+          ],
+          "reason": "Span 4 explicitly permits the Recipient to give Confidential Information to its external accountants for the annual audit, matching the actor, action, information category, and purpose in the hypothesis."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:2",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:2",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly prohibits the Recipient from giving any Confidential Information to its external accountants, including for an annual audit, without exception. This directly conflicts with the hypothesis that the Recipient may do so."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:3",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:3",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The only permission to external accountants for the annual audit is to give Public Statements (span 3), and span 4 states Public Statements are not Confidential Information. Confidential Information is defined as Technical Records marked Restricted (span 1). No provision addresses whether Confidential Information may be given to external accountants, so the hypothesis is neither supported nor contradicted."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:4",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:4",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "The source explicitly limits the Recipient's permission to keep an encrypted copy to the period 'before this agreement expires.' The hypothesis claims the permission applies 'after this agreement expires,' which is the opposite time condition and directly conflicts with the stated scope of the permission."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:5",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:5",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly permits the Recipient, after the agreement expires, to keep one encrypted copy of Confidential Information. This directly supports the hypothesis that the Recipient may keep an encrypted copy of Confidential Information after the agreement expires."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:6",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:6",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 explicitly states that after the agreement expires, keeping any copy of Confidential Information, including an encrypted copy, is prohibited without exception. This directly contradicts the hypothesis that the Recipient may keep an encrypted copy after expiration, matching the same actor, information category, time trigger, and action."
+        }
+      }
+    ],
+    "v5.1-reviewer": [
+      {
+        "case_id": "synthetic-binding-v1:1",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3,
+          4
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:1",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            4
+          ],
+          "reason": "Span 4 expressly permits the Recipient, for the annual audit, to give Confidential Information to its external accountants, subject to their signed confidentiality undertakings. This directly supports the stated permission."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:2",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:2",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly prohibits the Recipient from giving any Confidential Information to its external accountants, including for an annual audit, without exception, directly conflicting with the hypothesis that the Recipient may do so."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:3",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:3",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "The document permits giving Public Statements to external accountants for the annual audit (span 3) and explicitly states Public Statements are not Confidential Information (span 4). Confidential Information is defined as Technical Records marked Restricted (span 1). No provision addresses whether Confidential Information may be given to external accountants; the permission is limited to Public Statements, a distinct category."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:4",
+        "gold_label": "NotMentioned",
+        "gold_evidence_span_ids": [],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:4",
+          "status": "completed",
+          "label": "NotMentioned",
+          "evidence_span_ids": [],
+          "reason": "Span 3 grants permission to keep an encrypted copy only during testing before expiration. It contains no express permission or prohibition for keeping such a copy after expiration, so the after-expiration claim is neither supported nor contradicted."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:5",
+        "gold_label": "Entailment",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:5",
+          "status": "completed",
+          "label": "Entailment",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 expressly permits the Recipient, after the agreement expires, to keep one encrypted copy of Confidential Information, matching the hypothesis’s actor, right, information category, and post-expiration timing."
+        }
+      },
+      {
+        "case_id": "synthetic-binding-v1:6",
+        "gold_label": "Contradiction",
+        "gold_evidence_span_ids": [
+          3
+        ],
+        "decision": {
+          "schema_version": "contract-verification-decision/v1",
+          "case_id": "synthetic-binding-v1:6",
+          "status": "completed",
+          "label": "Contradiction",
+          "evidence_span_ids": [
+            3
+          ],
+          "reason": "Span 3 explicitly prohibits the Recipient from keeping any copy of Confidential Information after the agreement expires, specifically including an encrypted copy, without exception. This directly conflicts with the hypothesis that the Recipient may keep an encrypted copy after expiration."
+        }
+      }
+    ]
+  },
+  "action_errors": [
+    {
+      "mode": "v5-self",
+      "case_id": "synthetic-binding-v1:4",
+      "code": "INVALID_AGENT_ACTION",
+      "usage": {
+        "completion_tokens": 355,
+        "prompt_tokens": 4109,
+        "total_tokens": 4464,
+        "completion_tokens_details": {
+          "reasoning_tokens": 237
+        }
+      }
+    },
+    {
+      "mode": "v5-self",
+      "case_id": "synthetic-binding-v1:5",
+      "code": "INVALID_AGENT_ACTION",
+      "usage": {
+        "completion_tokens": 385,
+        "prompt_tokens": 4205,
+        "total_tokens": 4590,
+        "completion_tokens_details": {
+          "reasoning_tokens": 276
+        }
+      }
+    },
+    {
+      "mode": "v5-reviewer",
+      "case_id": "synthetic-binding-v1:2",
+      "code": "INVALID_AGENT_ACTION",
+      "usage": {
+        "completion_tokens": 1737,
+        "prompt_tokens": 3946,
+        "total_tokens": 5683,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1584
+        }
+      }
+    }
+  ],
+  "provider_errors": [
+    {
+      "mode": "v5-reviewer",
+      "case_id": "synthetic-binding-v1:1",
+      "code": "INVALID_PROVIDER_RESPONSE",
+      "usage": null
+    }
+  ],
+  "schema_replay": [
+    {
+      "mode": "v5-self",
+      "case_id": "synthetic-binding-v1:4",
+      "stage": "assessment",
+      "errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    {
+      "mode": "v5-self",
+      "case_id": "synthetic-binding-v1:5",
+      "stage": "assessment",
+      "errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    {
+      "mode": "v5-reviewer",
+      "case_id": "synthetic-binding-v1:2",
+      "stage": "assessment",
+      "errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    }
+  ]
+}

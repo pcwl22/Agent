@@ -24,6 +24,7 @@ export interface NavigationScope {
 const MENU_ORDER: SidebarMenuKey[] = [
   "workbench",
   "reports",
+  "contracts",
   "rules-library",
   "rules-test",
   "rules-candidates",
@@ -39,7 +40,7 @@ export function canAccessMenu(identity: AuthMeResponse | null, menu: SidebarMenu
   if (menu === "settings") return true;
   const capabilities = identity?.capabilities;
   if (!capabilities) return false;
-  if (menu === "workbench" || menu === "reports") return capabilities.contract_review;
+  if (menu === "workbench" || menu === "reports" || menu === "contracts") return capabilities.contract_review;
   if (menu === "rules-library") return capabilities.rules_read;
   if (menu === "rules-test") return capabilities.rules_test;
   if (menu === "rules-coverage") return capabilities.evaluation_read && capabilities.rules_read;

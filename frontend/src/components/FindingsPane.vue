@@ -160,6 +160,7 @@
             <span>范围：{{ finding.metadata?.answer_start ?? "-" }} - {{ finding.metadata?.answer_end ?? "-" }}</span>
           </div>
           <blockquote v-if="finding.evidence.quote">{{ finding.evidence.quote }}</blockquote>
+          <LegalBasisList :basis="finding.legal_basis" />
           <div v-if="finding.evidence.reference || finding.evidence.rule_id" class="evidence-line">
             <span v-if="finding.evidence.reference">依据：{{ finding.evidence.reference }}</span>
             <span v-if="finding.evidence.rule_id">规则：{{ finding.evidence.rule_id }}</span>
@@ -210,6 +211,7 @@
 </template>
 
 <script setup lang="ts">
+import LegalBasisList from "./LegalBasisList.vue";
 import { computed, ref } from "vue";
 import { riskLabel, riskOptions, sourceText, statusLabel, statusOptions } from "../labels";
 import type { Clause, Finding, ManualFindingPayload, ReviewStatus, RiskLevel } from "../types";

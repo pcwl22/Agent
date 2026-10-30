@@ -32,6 +32,8 @@
           <FilePenLine :size="16" aria-hidden="true" />
           导出修改稿
         </button>
+        <button class="ghost-button" :disabled="!report" @click="$emit('downloadReport', 'markdown')">导出 Markdown</button>
+        <button class="ghost-button" :disabled="!report" @click="$emit('downloadReport', 'docx')">导出报告 DOCX</button>
       </div>
     </div>
 
@@ -70,6 +72,7 @@ defineProps<{
 }>();
 
 defineEmits<{
+  downloadReport: [format: "markdown" | "docx"];
   newReview: [];
   downloadPdf: [];
   downloadModifiedContract: [];

@@ -1,0 +1,56 @@
+# Local release candidate. Use with the root compose file and a separate project.
+services:
+  postgres:
+    container_name: agent-local-rc-postgres
+    ports: !override
+      - "127.0.0.1:15440:5432"
+  backend:
+    ports: !override
+      - "127.0.0.1:18082:18080"
+    volumes: !override
+      - contract_agent_data:/app/data
+      - ./data/secrets/local-rc-20261001:/run/secrets/contract-agent:ro
+    depends_on:
+      rule-baseline-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  worker:
+    environment:
+      RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE: ""
+    volumes: !override
+      - contract_agent_data:/app/data
+      - ./data/secrets/local-rc-20261001/session-secret.txt:/run/secrets/contract-agent/session-secret.txt:ro
+      - ./data/secrets/local-rc-20261001/rules-public.pem:/run/secrets/contract-agent/rules-public.pem:ro
+  frontend:
+    image: contract-agent-frontend:local-rc-20261001
+    ports: !override
+      - "127.0.0.1:18083:8080"
+  rule-baseline-init:
+    image: ${BACKEND_IMAGE}
+    restart: "no"
+    environment:
+      APP_ENVIRONMENT: production
+      JOB_RUN_INLINE: "false"
+      APP_USERS_JSON: ${APP_USERS_JSON}
+      APP_SESSION_SECRET_FILE: /run/secrets/contract-agent/session-secret.txt
+      CORS_ALLOW_ORIGINS: http://127.0.0.1:18083,http://localhost:18083
+      TRUSTED_HOSTS: localhost,127.0.0.1,testserver
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: contract_agent
+      POSTGRES_RUNTIME_USER: contract_agent_app
+      POSTGRES_RUNTIME_PASSWORD_FILE: /app/data/secrets/runtime-db-password
+      RULE_ARTIFACT_SIGNING_KEY_ID: local-rc-20261001
+      RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE: /run/secrets/contract-agent/rules-private.pem
+      RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE: /run/secrets/contract-agent/rules-public.pem
+      RAG_ENABLED: "false"
+      DEEPSEEK_API_KEY: ""
+      LLM_API_KEY: ""
+    volumes:
+      - contract_agent_data:/app/data
+      - ./data/secrets/local-rc-20261001:/run/secrets/contract-agent:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: [python, -m, scripts.runtime_database, exec, python, -m, scripts.repair_production_rule_baseline, --apply, --if-needed, --expected-rule-count, "40", --message, "Local RC signed baseline; quality release gate pending"]

@@ -7,6 +7,8 @@ param(
     [string]$RestoreDatabaseUrl,
 
     [string]$TargetDatabase = "contract_agent_restore_drill",
+    [string]$ContainerName = "contract-agent-postgres",
+    [string]$DatabaseUser = "contract_agent",
     [string]$Python = "python",
     [string]$EvidenceDirectory = "backups/postgres/restore-evidence"
 )
@@ -20,7 +22,7 @@ if ($RestoreDatabaseUrl -notmatch "/contract_agent_restore_[A-Za-z0-9_?=&%-]+$")
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $root
-$evidenceRoot = [System.IO.Path]::GetFullPath((Join-Path $root $EvidenceDirectory))
+$evidenceRoot = [System.IO.Path]::GetFullPath($EvidenceDirectory, $root)
 New-Item -ItemType Directory -Force -Path $evidenceRoot | Out-Null
 $startedAt = (Get-Date).ToUniversalTime()
 
@@ -28,6 +30,8 @@ try {
     & pwsh -NoProfile -File (Join-Path $PSScriptRoot "restore_postgres_drill.ps1") `
         -BackupFile $BackupFile `
         -TargetDatabase $TargetDatabase `
+        -ContainerName $ContainerName `
+        -DatabaseUser $DatabaseUser `
         -ConfirmRestore
     if ($LASTEXITCODE -ne 0) { throw "restore_postgres_drill.ps1 failed" }
 

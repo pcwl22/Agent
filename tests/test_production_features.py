@@ -60,7 +60,7 @@ def test_api_can_read_report_from_persistent_store(monkeypatch, tmp_path: Path):
     report = _report("rpt-from-disk")
     store.save(report)
 
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -68,14 +68,14 @@ def test_api_can_read_report_from_persistent_store(monkeypatch, tmp_path: Path):
 
     assert resp.status_code == 200
     assert resp.json()["report_id"] == "rpt-from-disk"
-    assert store.get_report("rpt-from-disk") is not None
+    assert store.views.reports.get_report("rpt-from-disk") is not None
 
 
 def test_api_auth_disabled_by_default(monkeypatch):
     import app.api as api
 
     store = _deps.get_store()
-    store.save_report(_report("rpt-auth"))
+    store.views.reports.save_report(_report("rpt-auth"))
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -86,7 +86,7 @@ def test_api_auth_required_when_configured(monkeypatch):
     import app.api as api
 
     store = _deps.get_store()
-    store.save_report(_report("rpt-auth"))
+    store.views.reports.save_report(_report("rpt-auth"))
     monkeypatch.setattr(settings, "app_api_key", "secret")
 
     client = TestClient(api.app)

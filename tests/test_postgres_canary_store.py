@@ -126,14 +126,14 @@ def test_regression_threshold_recommends_rollback_and_emits_iteration_event(root
     suffix = uuid.uuid4().hex[:12]
     iteration_id = f"iter-canary-threshold-{suffix}"
     deployment_id = f"dep-canary-threshold-{suffix}"
-    root_store.create_iteration_run(_iteration(iteration_id))
-    root_store.create_canary_deployment(_deployment(deployment_id, iteration_id))
+    root_store.views.iterations.create_iteration_run(_iteration(iteration_id))
+    root_store.views.canary.create_canary_deployment(_deployment(deployment_id, iteration_id))
 
-    first = root_store.record_shadow_observation(
+    first = root_store.views.canary.record_shadow_observation(
         deployment_id,
         _observation(f"rpt-1-{suffix}", f"route-1-{suffix}", regression=True),
     )
-    second = root_store.record_shadow_observation(
+    second = root_store.views.canary.record_shadow_observation(
         deployment_id,
         _observation(f"rpt-2-{suffix}", f"route-2-{suffix}", regression=True),
     )
@@ -141,9 +141,9 @@ def test_regression_threshold_recommends_rollback_and_emits_iteration_event(root
     assert first["deployment"]["status"] == "observing"
     assert second["deployment"]["status"] == "rollback_recommended"
     assert second["deployment"]["regression_rate"] == 1.0
-    events = root_store.list_iteration_events(iteration_id)
+    events = root_store.views.iterations.list_iteration_events(iteration_id)
     assert events[-1]["event_type"] == "iteration.canary.rollback_recommended"
-    gate = root_store.get_iteration_canary_gate(iteration_id)
+    gate = root_store.views.canary.get_iteration_canary_gate(iteration_id)
     assert gate == {
         "has_canary": True,
         "passed": False,
@@ -160,7 +160,7 @@ def test_canary_creation_rolls_back_deployment_and_event_when_audit_fails(
     suffix = uuid.uuid4().hex[:12]
     iteration_id = f"iter-canary-atomic-{suffix}"
     deployment_id = f"dep-canary-atomic-{suffix}"
-    root_store.create_iteration_run(_iteration(iteration_id))
+    root_store.views.iterations.create_iteration_run(_iteration(iteration_id))
 
     def fail_audit(_cur, _audit):
         raise AuditWriteError("forced audit failure")
@@ -168,7 +168,7 @@ def test_canary_creation_rolls_back_deployment_and_event_when_audit_fails(
     monkeypatch.setattr(root_store, "_append_audit_record_with_cursor", fail_audit)
 
     with pytest.raises(AuditWriteError, match="forced audit failure"):
-        root_store.create_canary_deployment_with_event_and_audit(
+        root_store.views.canary.create_canary_deployment_with_event_and_audit(
             _deployment(deployment_id, iteration_id),
             "iteration.canary.created",
             {"deployment_id": deployment_id},
@@ -182,8 +182,8 @@ def test_canary_creation_rolls_back_deployment_and_event_when_audit_fails(
             },
         )
 
-    assert root_store.get_canary_deployment(deployment_id) is None
-    assert root_store.list_iteration_events(iteration_id) == []
+    assert root_store.views.canary.get_canary_deployment(deployment_id) is None
+    assert root_store.views.iterations.list_iteration_events(iteration_id) == []
 
 
 def test_canary_deployments_and_observations_are_tenant_isolated(root_store):
@@ -207,24 +207,24 @@ def test_canary_deployments_and_observations_are_tenant_isolated(root_store):
     deployment_a = f"dep-canary-a-{suffix}"
     deployment_b = f"dep-canary-b-{suffix}"
     try:
-        tenant_a.create_iteration_run(_iteration(iteration_a))
-        tenant_b.create_iteration_run(_iteration(iteration_b))
-        tenant_a.create_canary_deployment(_deployment(deployment_a, iteration_a))
-        tenant_b.create_canary_deployment(_deployment(deployment_b, iteration_b))
-        tenant_a.record_shadow_observation(
+        tenant_a.views.iterations.create_iteration_run(_iteration(iteration_a))
+        tenant_b.views.iterations.create_iteration_run(_iteration(iteration_b))
+        tenant_a.views.canary.create_canary_deployment(_deployment(deployment_a, iteration_a))
+        tenant_b.views.canary.create_canary_deployment(_deployment(deployment_b, iteration_b))
+        tenant_a.views.canary.record_shadow_observation(
             deployment_a,
             _observation(f"rpt-a-{suffix}", f"route-a-{suffix}", regression=False),
         )
 
-        assert {item["deployment_id"] for item in tenant_a.list_canary_deployments()} == {
+        assert {item["deployment_id"] for item in tenant_a.views.canary.list_canary_deployments()} == {
             deployment_a
         }
-        assert {item["deployment_id"] for item in tenant_b.list_canary_deployments()} == {
+        assert {item["deployment_id"] for item in tenant_b.views.canary.list_canary_deployments()} == {
             deployment_b
         }
-        assert len(tenant_a.list_shadow_observations(deployment_a)) == 1
-        assert tenant_b.list_shadow_observations(deployment_a) == []
-        assert tenant_b.get_canary_deployment(deployment_a) is None
+        assert len(tenant_a.views.canary.list_shadow_observations(deployment_a)) == 1
+        assert tenant_b.views.canary.list_shadow_observations(deployment_a) == []
+        assert tenant_b.views.canary.get_canary_deployment(deployment_a) is None
     finally:
         tenant_a.close()
         tenant_b.close()

@@ -7,21 +7,40 @@ or service-level tests.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import TypedDict
 
+from app.ports.views import StoreWithViews
 from app import evaluation
-from app.api_helpers import audit, audit_record
+from app.services.store_access import audit, audit_record
 from app.auth import ActorContext
-from app.api_helpers import list_stored_reports
-from app.schemas import RealSampleItem, RealSampleLabelProvenance, RuleCandidateItem, RuleImprovementItem
+from app.services.store_access import list_stored_reports
+from app.schemas import (
+    RealSampleItem, RealSampleLabelProvenance, RuleCandidateItem,
+    RuleFeedbackAction, RuleFeedbackPriority, RuleImprovementItem,
+)
 from app.services import dlp
 from app.services.exceptions import ValidationError
 from app.services.real_sample_labels import real_sample_label_fingerprint
 
 
-def rule_improvements(store: Any) -> list[RuleImprovementItem]:
-    buckets: dict[str, dict[str, Any]] = {}
+@dataclass
+class _RuleFeedbackBucket:
+    rule_id: str
+    title: str
+    confirmed: int = 0
+    dismissed: int = 0
+    pending: int = 0
+
+
+class FeedbackEvidence(TypedDict):
+    text: str
+    source_ref: str
+
+
+def rule_improvements(store: StoreWithViews) -> list[RuleImprovementItem]:
+    buckets: dict[str, _RuleFeedbackBucket] = {}
     for report in list_stored_reports(store=store):
         for finding in report.findings:
             rule_id = finding.evidence.rule_id
@@ -31,21 +50,20 @@ def rule_improvements(store: Any) -> list[RuleImprovementItem]:
                 continue
             bucket = buckets.setdefault(
                 rule_id,
-                {
-                    "rule_id": rule_id,
-                    "title": finding.title,
-                    "confirmed": 0,
-                    "dismissed": 0,
-                    "pending": 0,
-                },
+                _RuleFeedbackBucket(rule_id=rule_id, title=finding.title),
             )
-            bucket[finding.review_status.value] = bucket.get(finding.review_status.value, 0) + 1
+            if finding.review_status.value == "confirmed":
+                bucket.confirmed += 1
+            elif finding.review_status.value == "dismissed":
+                bucket.dismissed += 1
+            else:
+                bucket.pending += 1
 
     items: list[RuleImprovementItem] = []
     for bucket in buckets.values():
-        dismissed = int(bucket.get("dismissed", 0))
-        confirmed = int(bucket.get("confirmed", 0))
-        pending = int(bucket.get("pending", 0))
+        dismissed = bucket.dismissed
+        confirmed = bucket.confirmed
+        pending = bucket.pending
         total = confirmed + dismissed + pending
         if total == 0:
             continue
@@ -57,8 +75,8 @@ def rule_improvements(store: Any) -> list[RuleImprovementItem]:
         )
         items.append(
             RuleImprovementItem(
-                rule_id=str(bucket["rule_id"]),
-                title=str(bucket["title"]),
+                rule_id=bucket.rule_id,
+                title=bucket.title,
                 total=total,
                 confirmed=confirmed,
                 dismissed=dismissed,
@@ -85,13 +103,13 @@ def rule_improvements(store: Any) -> list[RuleImprovementItem]:
     )[:20]
 
 
-def feedback_examples_for_rule(rule_id: str, action: str, store: Any) -> list[str]:
+def feedback_examples_for_rule(rule_id: str, action: str, store: StoreWithViews) -> list[str]:
     return unique_examples(
         [item["text"] for item in feedback_evidence_for_rule(rule_id, action, store)]
     )
 
 
-def feedback_evidence_for_rule(rule_id: str, action: str, store: Any) -> list[dict[str, str]]:
+def feedback_evidence_for_rule(rule_id: str, action: str, store: StoreWithViews) -> list[FeedbackEvidence]:
     """Return raw in-memory evidence plus content-free provenance references.
 
     Callers must pass ``text`` through the DLP persistence gate.  Keeping the
@@ -99,7 +117,7 @@ def feedback_evidence_for_rule(rule_id: str, action: str, store: Any) -> list[di
     context while making the write boundary explicit.
     """
     target_statuses = {"dismissed"} if action == "narrow" else {"confirmed"}
-    evidence: list[dict[str, str]] = []
+    evidence: list[FeedbackEvidence] = []
     for report in list_stored_reports(store=store):
         clauses = {clause.id: clause.text for clause in report.clauses}
         for finding in report.findings:
@@ -128,11 +146,11 @@ def rate(part: int, total: int) -> float:
 
 def rule_feedback_decision(
     *, total: int, confirmed: int, dismissed: int, pending: int
-) -> tuple[str, str, str]:
+) -> tuple[RuleFeedbackPriority, RuleFeedbackAction, str]:
     confirmed_rate = rate(confirmed, total)
     dismissed_rate = rate(dismissed, total)
     if dismissed >= 2 and dismissed_rate >= 0.5:
-        priority = "high" if total >= 3 else "medium"
+        priority: RuleFeedbackPriority = "high" if total >= 3 else "medium"
         return priority, "narrow", "误报占比较高，建议收窄触发条件、补充排除词或降低风险等级"
     if confirmed >= 2 and confirmed_rate >= 0.6:
         priority = "high" if confirmed >= 3 else "medium"
@@ -160,7 +178,7 @@ def convert_to_real_sample(
     item: RuleImprovementItem,
     action: str,
     actor: ActorContext,
-    store: Any,
+    store: StoreWithViews,
 ) -> RealSampleItem:
     """Convert reviewed rule evidence into isolated training data."""
     evidence = feedback_evidence_for_rule(rule_id, action, store)
@@ -206,12 +224,16 @@ def convert_to_real_sample(
         {"sample_id": sample.sample_id, "action": action, "examples": len(protected.examples)},
         actor=actor,
     )
-    atomic_create = getattr(store, "create_real_sample_with_audit", None)
+    atomic_create = (
+        store.views.samples.create_real_sample_with_audit
+        if callable(getattr(store.views.samples, "create_real_sample_with_audit", None))
+        else None
+    )
     if callable(atomic_create):
         persisted = atomic_create(sample.model_dump(), audit_entry)
         sample = RealSampleItem.model_validate(persisted)
-    elif hasattr(store, "create_real_sample"):
-        store.create_real_sample(sample.model_dump())
+    elif hasattr(store.views.samples, "create_real_sample"):
+        store.views.samples.create_real_sample(sample.model_dump())
     else:
         evaluation.mutate_real_samples(lambda samples: samples.append(sample.model_dump()))
     if not callable(atomic_create):
@@ -230,9 +252,9 @@ def convert_to_rule_candidate(
     *,
     rule_id: str,
     item: RuleImprovementItem,
-    action: str,
+    action: RuleFeedbackAction,
     actor: ActorContext,
-    store: Any,
+    store: StoreWithViews,
 ) -> RuleCandidateItem:
     """Create a governed rule candidate from reviewed evidence."""
     evidence = feedback_evidence_for_rule(rule_id, action, store)
@@ -263,12 +285,16 @@ def convert_to_rule_candidate(
         {"candidate_id": candidate.candidate_id, "action": action, "examples": len(candidate.examples)},
         actor=actor,
     )
-    atomic_create = getattr(store, "create_rule_candidate_with_audit", None)
+    atomic_create = (
+        store.views.rules.create_rule_candidate_with_audit
+        if callable(getattr(store.views.rules, "create_rule_candidate_with_audit", None))
+        else None
+    )
     if callable(atomic_create):
         persisted = atomic_create(candidate.model_dump(), audit_entry)
         return RuleCandidateItem.model_validate(persisted)
-    if hasattr(store, "create_rule_candidate"):
-        store.create_rule_candidate(candidate.model_dump())
+    if hasattr(store.views.rules, "create_rule_candidate"):
+        store.views.rules.create_rule_candidate(candidate.model_dump())
     else:
         evaluation.mutate_rule_candidates(lambda candidates: candidates.append(candidate.model_dump()))
     audit(

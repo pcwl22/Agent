@@ -1,0 +1,402 @@
+{
+  "schema_version": "coordinate-contract-development-pilot/v1/audit",
+  "plan_sha256": "8161a1ebbe9350351c1daa8ca286fccac5863ab74e099c3c29d9d922799bf003",
+  "status": "finished",
+  "stop": null,
+  "planned_cases": 6,
+  "collected_cases": 6,
+  "unrun_case_ids": [],
+  "accounting": {
+    "recorded_requests": 13,
+    "known_usage_requests": 11,
+    "unknown_usage_requests": 2,
+    "unknown_inflight": 0,
+    "known_prompt_tokens": 127932,
+    "known_completion_tokens": 1039
+  },
+  "metadata_calls": 0,
+  "amount": null,
+  "protocol_completed": 0,
+  "full_source_coverage_cases": 0,
+  "metrics": {
+    "cases": 6,
+    "documents": 1,
+    "completed": 0,
+    "coverage": 0.0,
+    "accuracy": 0.0,
+    "selective_accuracy": null,
+    "macro_f1": 0.0,
+    "document_macro_accuracy": 0.0,
+    "joint_exact_accuracy": 0.0,
+    "status_counts": {
+      "failed": 2,
+      "needs_review": 4
+    },
+    "by_class": {
+      "Entailment": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 4,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "Contradiction": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 0
+      },
+      "NotMentioned": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 2
+      }
+    },
+    "confusion_matrix": {
+      "Entailment": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 4
+      },
+      "Contradiction": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 0
+      },
+      "NotMentioned": {
+        "Entailment": 0,
+        "Contradiction": 0,
+        "NotMentioned": 0,
+        "NoDecision": 2
+      }
+    },
+    "evidence": {
+      "eligible_cases": 4,
+      "unit": "official_span_id",
+      "tp": 0,
+      "fp": 0,
+      "fn": 12,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "exact_match": 0.0
+    }
+  },
+  "role_effect_evaluation_available": false,
+  "api_calls_in_audit": 0,
+  "limitations": "One previously observed development document; fixed source-order cohort, no holdout or comparative gain. Default application protocol unchanged. No reviewer/adjudicator calls or multi-Agent effect claim.",
+  "date": "2026-10-10",
+  "provider": {
+    "endpoint": "https://x666.me/v1/chat/completions",
+    "requested_model": "mistral-small-latest",
+    "transport": {
+      "version": "native-bound-actions/v1",
+      "schema_registry": {
+        "42ab6bc524ad339ad67d27dd2365d014bfa396cc8157c9b18b2656a0d96fef41": "580d268c6909146ccbc2c91ef7c2479dd6f89a7ebd1188e872301a83d566c230",
+        "53139f35d55019366a94bc12fadb75e4dcd22875b4ab344c95189ecad6a60267": "9e6d2435e0a73a2557e84fe4aa0a85affd16d142e14f2b358b8c5aab7337abd3",
+        "6bfdf9a7f24735bd4c7a4bc360ac9a4899d3f35497a42f8b1da234f1b182487a": "f462a179306fcde318c3a4f8f4d375cc54ab5d7b8ceec0cd71da36febcd69293",
+        "7ec93c62eb28130c478e9105797c190fb1c37eb7456cb6db1fb0c340c15090d8": "f462a179306fcde318c3a4f8f4d375cc54ab5d7b8ceec0cd71da36febcd69293",
+        "a0c9bc2cc7194e684c92b2e3dfcfa4bdc425957286845142707350b6fe9a64d8": "580d268c6909146ccbc2c91ef7c2479dd6f89a7ebd1188e872301a83d566c230",
+        "b0dfaa2be37b2f6b912a867f15ac034bbcf460a5b4e3311ad27ec8863e3feb62": "580d268c6909146ccbc2c91ef7c2479dd6f89a7ebd1188e872301a83d566c230",
+        "c31f856c4badea22a54929224cb4a5bcb19377b95324f790b3582e08a5a736ce": "bd3efe2116403dcff35593612914d7a4c1d8ddde70040cce469abfe7980f4728",
+        "f9f7eee1b0457c190b66822842f86d0f9065748c3121278b2b6705d2a210f9d0": "580d268c6909146ccbc2c91ef7c2479dd6f89a7ebd1188e872301a83d566c230"
+      },
+      "context_byte_limit": 131072,
+      "messages_unchanged": true,
+      "fallback": false,
+      "mode": "forced_single_function",
+      "function_name": "submit_contract_action",
+      "finish_mapping": "tool_calls -> stop only for one exact named call with empty text",
+      "initial_prompt_protocol": "source-staged-coordinate-citations/v1",
+      "initial_prompt_sha256": "53139f35d55019366a94bc12fadb75e4dcd22875b4ab344c95189ecad6a60267",
+      "phase_schema_registry": {
+        "evidence": "9e6d2435e0a73a2557e84fe4aa0a85affd16d142e14f2b358b8c5aab7337abd3",
+        "decision": "9045e4f2e945baef981e4d784815c3831a7ee595db7c77fe78f4091cd8d38b8e"
+      },
+      "transition": "full original source character coverage or final budget response"
+    }
+  },
+  "dataset": {
+    "split": "dev",
+    "document_id": "13",
+    "document_characters": 22109,
+    "selection": "First N cases for the fixed previously observed development document, in prepared input order, without reading gold or selecting observed errors.",
+    "manifest_sha256": "b07e101d1132bd26347356a114d9f17c29479b6e2a898bbe82cd6f6010b80b0e",
+    "inputs_sha256": "6a5c0f61eeee39205069d8df78f3f7d770c6c73a8bf44edc2f5cd7a0d64e01c2",
+    "gold_sha256": "067516cffa87b2909c1a0b750c695b4d40e3332a5d6c53fe1be24ee89fbfbb33"
+  },
+  "diagnostics": [
+    {
+      "case_id": "contractnli:13:nda-1",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-1",
+        "status": "failed",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "NATIVE_ACTION_REJECTED"
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    },
+    {
+      "case_id": "contractnli:13:nda-10",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-10",
+        "status": "needs_review",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "The hypothesis requires verifying whether the Receiving Party is prohibited from disclosing the fact that the Agreement was agreed or negotiated. The initial read covered only the first 8,000 characters, which include definitions, recitals, and general non-disclosure provisions but do not explicitly address disclosure of the existence or negotiation of the Agreement itself. A full document review is required to locate any clause addressing whether the fact of the Agreement’s existence or its negotiation may be disclosed."
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    },
+    {
+      "case_id": "contractnli:13:nda-11",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-11",
+        "status": "failed",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "NATIVE_ACTION_REJECTED"
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        },
+        {
+          "operation": "read_document",
+          "start": 8000,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    },
+    {
+      "case_id": "contractnli:13:nda-12",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-12",
+        "status": "needs_review",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "The hypothesis requires evidence about whether the Receiving Party is permitted to independently develop information similar to Confidential Information. The initial read covered only the preamble, definitions, and the first two substantive sections (up to section B.2). The relevant clause about independent development may lie in later sections (e.g., B.3–B.6, C, or D) that were not retrieved. To resolve this, the remaining document must be read to locate any provision addressing independent development, derivation, or creation of similar information by the Receiving Party."
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    },
+    {
+      "case_id": "contractnli:13:nda-13",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-13",
+        "status": "needs_review",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "The hypothesis concerns whether the Receiving Party may acquire information similar to Confidential Information from a third party. The reviewed passages define 'Confidential Information' narrowly as a Party’s energy management system model data provided by a Disclosing Party, and restrict its disclosure to Reviewing Representatives for Transmission Functions. There is no contractual text addressing whether the Receiving Party may lawfully obtain similar information from third parties outside the Agreement’s disclosure framework. The relevant spans checked include the definition of Confidential Information (spans 25-26), the scope of disclosure (span 26), and the definition of Reviewing Representative (span 31). These do not address acquisition from third parties. Therefore, the evidence gap is an unresolved interpretation: the Agreement neither permits nor prohibits such acquisition, and no external duty is incorporated by reference in the reviewed text."
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    },
+    {
+      "case_id": "contractnli:13:nda-15",
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:13:nda-15",
+        "status": "needs_review",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "The hypothesis asserts a blanket prohibition: 'Agreement shall not grant Receiving Party any right to Confidential Information.' The Agreement explicitly defines 'Confidential Information' and permits disclosure to 'Reviewing Representatives' for the purpose of performing 'Transmission Functions,' subject to the Agreement's terms. It also allows 'Reviewing Representatives' to make 'copies or Notes of Confidential Information' under the Agreement. These provisions directly contradict the hypothesis by granting rights to use and handle Confidential Information under specified conditions. Therefore, the outcome is Contradiction. However, the initial read covered only the first 8,000 characters. To ensure completeness and avoid missing any contrary or qualifying provisions, a full document read is required before finalizing the decision."
+      },
+      "chain_gate_passed": false,
+      "full_source_coverage": false,
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 8000
+        }
+      ],
+      "citation_position_checks": []
+    }
+  ],
+  "per_case": [
+    {
+      "case_id": "contractnli:13:nda-1",
+      "document_id": "13",
+      "status": "failed",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        90,
+        93,
+        94
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-10",
+      "document_id": "13",
+      "status": "needs_review",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-11",
+      "document_id": "13",
+      "status": "failed",
+      "error_code": "",
+      "gold_label": "NotMentioned",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [],
+      "predicted_evidence_span_ids": [],
+      "evidence": null,
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-12",
+      "document_id": "13",
+      "status": "needs_review",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        101
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-13",
+      "document_id": "13",
+      "status": "needs_review",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        93,
+        95,
+        96,
+        97,
+        100
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 5,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    },
+    {
+      "case_id": "contractnli:13:nda-15",
+      "document_id": "13",
+      "status": "needs_review",
+      "error_code": "",
+      "gold_label": "Entailment",
+      "predicted_label": null,
+      "label_correct": false,
+      "gold_evidence_span_ids": [
+        113
+      ],
+      "predicted_evidence_span_ids": [],
+      "evidence": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "joint_exact": false
+    }
+  ],
+  "verification": {
+    "targeted_tests_passed": 90,
+    "independent_rechecks_identical": true,
+    "prior_files_unchanged": 1413,
+    "inference_calls_in_audit": 0
+  }
+}

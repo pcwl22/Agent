@@ -72,6 +72,7 @@
                 <span v-if="finding.evidence.rule_id">规则：{{ finding.evidence.rule_id }}</span>
               </div>
             </section>
+            <LegalBasisList :basis="finding.legal_basis" />
             <div v-if="editingFindingId === finding.id" class="clause-edit-panel" @click.stop>
               <label>
                 修改合同内容
@@ -115,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import LegalBasisList from "./LegalBasisList.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { riskLabel, sourceText, statusLabel } from "../labels";
 import { isClauseAnchoredFinding } from "../utils";

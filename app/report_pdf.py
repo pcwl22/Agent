@@ -1,7 +1,7 @@
 """
 PDF 审查报告导出 —— 把 ReviewReport 渲染成可交付的 PDF 字节流。
 
-对应 docs/spec_pdf_export.md。
+对应 docs/specs/spec_pdf_export.md。
 
 设计要点(企业级,非 demo):
   - 输入 ReviewReport,输出 bytes,不落地文件(由上层决定存哪)。
@@ -235,7 +235,10 @@ def _summary_block(report: ReviewReport, styles, font: str) -> list:
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    return [Paragraph("风险概览", styles["h2"]), t, Spacer(1, 4)]
+    score = f"{report.risk_score}/100" if report.risk_score is not None else "暂不评分（执行不完整）"
+    return [Paragraph("风险概览", styles["h2"]),
+            Paragraph(f"风险关注分：{score}。高危 25、中危 10、低危 3，封顶 100；误报及已处理项不计分。", styles["small"]),
+            Spacer(1, 4), t, Spacer(1, 4)]
 
 
 def _findings_block(report: ReviewReport, styles, font: str) -> list:
@@ -277,6 +280,9 @@ def _findings_block(report: ReviewReport, styles, font: str) -> list:
         story.append(Paragraph(" · ".join(parts), styles["small"]))
         if ev.quote:
             story.append(Paragraph(f"原文: 「{_esc(ev.quote)}」", styles["small"]))
+        for basis in f.legal_basis:
+            story.append(Paragraph(f"<b>法律与制度依据:</b> {_esc(basis.source)} / {_esc(basis.section)}", styles["body"]))
+            story.append(Paragraph(_esc(basis.excerpt), styles["body"]))
 
         story.append(Spacer(1, 3))
         story.append(HRFlowable(width="100%", thickness=0.4,

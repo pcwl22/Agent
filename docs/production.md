@@ -2,6 +2,9 @@
 
 状态：已完成生产级基础骨架
 
+本文是部署配置说明；正式发布仍要求真实私有 holdout 和目标环境验收。
+在数据和环境参数尚未准备时，可先执行[本地候选工程验收](local_candidate_verification.md)，结果不替代正式发布资格。
+
 ## 1. 配置
 
 复制仓库根目录 `.env.example` 为 `.env`，生产环境至少配置：
@@ -106,6 +109,51 @@ Compose 不再内置数据库密码：启动前必须通过 gitignored `.env` �
 
 ## 3. 启动应用与 worker
 
+### 镜像内脚本边界（2026-10-28）
+
+后端、worker、迁移和卷初始化使用同一后端镜像。镜像只包含以下脚本：
+
+| 脚本 | 用途 |
+| --- | --- |
+| `apply_nltk_patch.py` | 构建期间应用并验证 NLTK 回补 |
+| `runtime_database.py` | 配置受限登录、向 API/worker 注入运行时连接 |
+| `provision_tenant.py` | 运维人员显式预置租户 |
+| `repair_production_rule_baseline.py` | 受治理的签名规则基线修复；本地 RC override 使用 |
+| `ingest_knowledge.py` | 按租户导入 RAG 知识 |
+
+账号初始化、发布准备、私有 holdout、评估、备份和实验探针从源码工作区及对应依赖环境运行。
+生产镜像不复制整个 `scripts/` 或 `verification/`。新增容器命令时应同步更新 Dockerfile
+的显式文件清单，并运行 `tests/test_runtime_packaging.py`；该测试验证复制后的 Python 布局、
+模块导入与 CLI 帮助入口，实际镜像构建及容器启动仍需独立验收。
+
+### 共享文件与本地存储边界
+
+| 内容 | Compose 路径 | 读写方与用途 |
+| --- | --- | --- |
+| 原合同 | `/app/data/contracts/<tenant>/` | API 保存，后续创建任务时读取 |
+| 任务载荷 | `/app/data/reports/job_payloads/<tenant>/` | API 写入，worker 解析、恢复和清理；checkpoint 保存的是路径 |
+| 运行时数据库密码 | `/app/data/secrets/runtime-db-password` | migrate 配置，API/worker 启动包装器读取 |
+| 本地报告与任务记录 | `REPORT_STORE_DIR` | 仅 JSON 开发模式使用；生产业务记录在 PostgreSQL |
+
+默认 backend、worker 和 migrate 将同一个 `contract_agent_data` 卷挂载至 `/app/data`。
+多主机部署必须使用所有相关进程可访问的共享存储，并维持相同的容器绝对路径、读写权限和
+原子重命名语义；仅共享数据库无法恢复缺少载荷文件的排队或中断任务。
+当前文件访问采用本地路径接口，对象存储需要额外适配，不能直接将 URL 填入目录配置。
+共享目录内可能保留升级前的旧载荷路径，恢复时应保持原相对结构。
+
+前端 Nginx 在共享 upstream zone 中通过 Docker 内置 DNS `127.0.0.11` 解析 `backend`，
+缓存有效期为 5 秒；后端重建并更换 IP 后可自动重新连接，不需人工重载前端。
+这是当前 Docker 自定义网络的配置；将 Nginx 移出 Docker 时应使用对应环境的可信 DNS。
+服务停止与启动期间仍可能短暂返回 502，恢复验收应通过前端 `/api/health/live` 和报告导出确认。
+运行时动态解析依赖 Nginx OSS 1.27.3 或更高版本，当前锁定镜像实测为 1.27.5；
+配置约束见 [Nginx 官方 upstream 文档](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve)，
+Docker DNS 地址见 [Docker 网络文档](https://docs.docker.com/engine/network/#dns-services)。
+
+`app/storage.py` 保留兼容导入，JSON 与内存实现分别位于
+`app/repositories/local/json_store.py` 和 `memory_store.py`。两者均只服务默认租户。
+JSON 原子写入与进程内锁适用于本地单进程体验，不提供跨进程任务领取互斥；需要独立
+API/worker 或多副本时使用 PostgreSQL。备份、恢复与清理顺序见 [运行手册](backup_restore.md)。
+
 Windows 上优先使用 PowerShell 7 (`pwsh`)：
 
 ```powershell
@@ -167,13 +215,23 @@ worker 默认每 5 秒轮询一次，且只轮询 `WORKER_TENANT_IDS` 中显式�
 ```powershell
 python -m app.worker --once --limit 10
 python -m app.worker --poll-seconds 2
+python -m app.worker --limit 10 --tenant-quantum 1 --poll-seconds 2
 ```
+
+多租户共用单个 worker、且长短任务混合时，可用 `--tenant-quantum 1` 在批次内轮转租户，
+每个租户的整批总额度仍由 `--limit` 限制，切换租户之间不增加轮询等待。暂时无任务的
+租户留到下一批次再检查。未提供切片参数时沿用整批调度；单个任务仍串行执行，不能被抢占。
+使用 [隔离负载工具](load_verification.md) 对比等待时间、吞吐与重试，再决定生产参数。
 
 Compose worker 在私有网络监听 `WORKER_METRICS_PORT=9101`，该端口只使用 `expose`，不得映射到
 宿主或公网。它导出队列深度、任务耗时、重试和进程内业务指标。backend 的 `/metrics` 必须
 使用具备 `metrics:read` scope 的 API 凭证；Nginx 对 `/api/metrics` 固定返回 404，因此 Prometheus
 应从受控监控网络直连 backend 内部端口并携带 `X-API-Key`。开发模式的匿名通配身份也不能读取
 Metrics。数据库耗时指标 `db_transaction_duration_seconds` 表示完整连接事务上下文，不代表单条 SQL。
+
+任务时间轮次、队列快照去重、长任务续租与告警配置见[运行观测说明](job_observability.md)。
+升级本阶段代码前迁移至 `20261029_0020`；新增时间字段允许为空，不补造历史时间。
+先迁移数据库，再使用对应版本的 API/worker；降级需配对旧 schema 和应用镜像。
 
 非 Compose 部署中，API 和 worker 必须使用相同的受限 `DATABASE_URL`，并能访问相同的
 `REPORT_STORE_DIR/job_payloads/<tenant_id>`。新任务载荷按租户分目录存放，worker 仍可读取
@@ -353,6 +411,11 @@ POST /review-jobs 支持 Idempotency-Key 请求头。相同键和相同文件/�
 租户 Agent 单例缓存由 `AGENT_CACHE_MAX_TENANTS` 限制，超过上限按最近最少使用顺序回收，
 避免长期 worker 随租户数量无界增长。
 
+同步审查（`POST /review`）在本进程内受 `REVIEW_MAX_CONCURRENCY` 限制（默认 4，设为 `0`
+表示不限制）。超过预算时接口立即返回 `429` 与 `Retry-After: 5`，而不是把请求无限排进线程池；
+`review_inflight` 与 `review_admission_rejections_total` 两个指标可用于告警。该限制是**进程内**
+的，多副本部署仍应在网关层设置总配额。
+
 规则版本快照保存在 `data/rule_versions/`，运行时规则的启停、编辑、删除不会直接改写 `rules/*.yaml`。需要保留某次调整时，应调用 `POST /rules/versions` 或在前端“规则库管理”中保存版本。
 
 ### 生产规则基线修复
@@ -384,6 +447,7 @@ python -m scripts.repair_production_rule_baseline --apply
 ```bash
 python -m pytest -q
 python -m eval.run_eval --fail-on-gate
+python scripts/private_holdout.py validate --input <private-holdout.json>
 python -m eval.run_eval --mode production --private-suite <private-holdout.json> --fail-on-gate
 ALLOW_ONLINE_SMOKE=1 python -m eval.smoke_e2e
 cd frontend
@@ -399,7 +463,7 @@ pytest 在导入应用配置前会强制使用隔离的 development 配置，不
 第一条离线评估命令用于开发回归，保持无需私有数据的兼容入口。发布流水线必须使用
 `--mode release` 或 `--mode production` 并提供至少一个可加载、含人工标签的私有 holdout；
 仓库的 `Release Quality` 手工工作流从 GitHub Secret `PRIVATE_HOLDOUT_B64` 临时还原私有
-holdout，并执行完整 release 门禁。缺少该 secret 时工作流 fail closed，私有样本不会写入仓库或 artifact。
+holdout，先校验来源声明、独立人工复核、完整标签和指纹，再执行完整 release 门禁。缺少该 secret 时工作流 fail closed，私有样本不会写入仓库或 artifact。当前没有合格真实标注样本，导出及 Secret 配置见[私有 holdout 流程](private_holdout.md)。
 缺失、损坏或仅含 unlabeled smoke 时 runner 返回退出码 2。私有 holdout 在 JSON report 中
 只贡献聚合计数和指标，不输出 case/suite 标识、正文、标签、source/artifact 元数据或逐项
 复核队列。
@@ -497,7 +561,7 @@ LLM 限流不属于本版本交付范围。
 
 ## 8. 数据库前置权限
 
-生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20260817_0016`，包含共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列、租户优先的报告键集分页索引和会话撤销表。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
+生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20261029_0020`，包含任务轮次时间字段、租户隔离 checkpoint，以及此前的共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列、租户优先的报告键集分页索引和会话撤销表。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
 
 备份、隔离恢复和 RPO/RTO 约束见 `docs/backup_restore.md`。
 
@@ -509,3 +573,7 @@ LLM 限流不属于本版本交付范围。
 报告归档接口使用 `GET /reports?limit=50&cursor=<opaque>` 键集分页，返回 `items`、`next_cursor` 和 `has_more`，`limit` 范围为 1-200。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。
 
 规则版本、真实样本和规则候选接口使用 `(created_at, id)` 键集游标分页，返回 `items`、`next_cursor` 和 `has_more`。游标是服务端生成的不透明值，客户端只能原样回传；这三类治理列表不再接受 offset 分页。规则候选主键自 Alembic `20260720_0012` 起为 `(tenant_id, candidate_id)`，同一候选 ID 可在不同租户内独立存在。
+
+异步准入可通过 `JOB_TENANT_MAX_INFLIGHT` 显式开启，默认 0 保持兼容。启用前统一所有 API 实例的版本和参数，
+以目标环境容量及排队目标选择值；退避/过期租约持续占额，终态释放，死信重新入队再次检查。
+行为、429/Retry-After、幂等及定位步骤见[队列准入](job_admission.md)。无需新增迁移，沿用 schema `20261029_0020`。

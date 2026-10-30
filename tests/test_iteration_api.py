@@ -20,7 +20,7 @@ def _seed_verified_real_samples(store, label: str) -> list[str]:
     for index in range(40):
         sample_id = f"real-{label}-{uuid.uuid4().hex[:10]}-{index:02d}"
         sample_ids.append(sample_id)
-        store.create_real_sample(
+        store.views.samples.create_real_sample(
             {
                 "sample_id": sample_id,
                 "name": sample_id,
@@ -75,8 +75,8 @@ def postgres_api(inmemory_store):
     store = PostgresStore(database_url)
     agent = ContractReviewAgent()
     base_snapshot = agent.rule_engine.snapshot()
-    current = store.get_rule_runtime_state()
-    saved = store.save_rule_runtime_state(
+    current = store.views.rules.get_rule_runtime_state()
+    saved = store.views.rules.save_rule_runtime_state(
         base_snapshot,
         expected_revision=current["revision"] if current else 0,
         active_version_id=None,
@@ -91,7 +91,7 @@ def postgres_api(inmemory_store):
         yield TestClient(api.app), store, agent
     finally:
         for sample_id in sample_ids:
-            store.delete_real_sample(sample_id)
+            store.views.samples.delete_real_sample(sample_id)
         api.app.dependency_overrides.pop(get_actor_context, None)
         dependencies.reset_overrides()
         store.close()
@@ -99,7 +99,7 @@ def postgres_api(inmemory_store):
 
 def _create_candidate(store, *, label: str) -> str:
     candidate_id = f"cand-api-{label}-{uuid.uuid4().hex[:10]}"
-    store.create_rule_candidate(
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-PATTERN-PAYMENT-CYCLE",
@@ -128,7 +128,7 @@ def _start_manual_iteration(client, store, *, label: str) -> dict:
 def test_shadow_iteration_api_evaluates_without_promoting(postgres_api):
     client, store, _agent = postgres_api
     candidate_id = _create_candidate(store, label="shadow")
-    revision_before = store.get_rule_runtime_state()["revision"]
+    revision_before = store.views.rules.get_rule_runtime_state()["revision"]
 
     response = client.post(
         "/iterations",
@@ -142,9 +142,9 @@ def test_shadow_iteration_api_evaluates_without_promoting(postgres_api):
     assert body["status"] == "evaluated"
     assert body["result"]["quality_gate"]["passed"] is True
     assert "artifacts" not in body
-    assert store.get_rule_runtime_state()["revision"] == revision_before
+    assert store.views.rules.get_rule_runtime_state()["revision"] == revision_before
     candidate = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == candidate_id
     )
     assert candidate["status"] == "open"
@@ -219,13 +219,13 @@ def test_iteration_approval_api_promotes_candidate_and_runtime(postgres_api):
     assert body["approved_by"] == "checker-1"
     assert body["target_version_id"]
     candidate = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == run["candidate_id"]
     )
     assert candidate["status"] == "accepted"
-    assert store.get_rule_runtime_state()["active_version_id"] == body["target_version_id"]
+    assert store.views.rules.get_rule_runtime_state()["active_version_id"] == body["target_version_id"]
     audit_entry = next(
-        entry for entry in store.list_audit_logs()
+        entry for entry in store.views.audit.list_audit_logs()
         if entry.action == "iteration.approve" and entry.resource_id == run["iteration_id"]
     )
     assert audit_entry.detail["claimed_actor"] == "legal-approver"
@@ -236,13 +236,13 @@ def test_iteration_approval_api_promotes_candidate_and_runtime(postgres_api):
 def test_iteration_approval_api_rejects_stale_runtime_revision(postgres_api):
     client, store, _agent = postgres_api
     run = _start_manual_iteration(client, store, label="stale")
-    current = store.get_rule_runtime_state()
+    current = store.views.rules.get_rule_runtime_state()
     snapshot = {
         key: value
         for key, value in current.items()
         if key not in {"revision", "active_version_id"}
     }
-    changed = store.save_rule_runtime_state(
+    changed = store.views.rules.save_rule_runtime_state(
         snapshot,
         expected_revision=current["revision"],
         active_version_id=current.get("active_version_id"),
@@ -257,9 +257,9 @@ def test_iteration_approval_api_rejects_stale_runtime_revision(postgres_api):
 
     assert response.status_code == 409
     assert "revision 已变化" in response.json()["detail"]
-    assert store.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
+    assert store.views.iterations.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
     candidate = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == run["candidate_id"]
     )
     assert candidate["status"] == "open"
@@ -273,7 +273,7 @@ def test_iteration_approval_api_returns_503_and_rolls_back_on_audit_failure(
 
     client, store, agent = postgres_api
     run = _start_manual_iteration(client, store, label="audit-failure")
-    runtime_before = store.get_rule_runtime_state()
+    runtime_before = store.views.rules.get_rule_runtime_state()
     agent_before = agent.rule_engine.snapshot()
     with monkeypatch.context() as patch:
         patch.setattr(
@@ -291,9 +291,9 @@ def test_iteration_approval_api_returns_503_and_rolls_back_on_audit_failure(
 
     assert response.status_code == 503
     assert "审计" in response.json()["detail"]
-    assert store.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
-    assert store.list_iteration_approvals(run["iteration_id"]) == []
-    assert store.get_rule_runtime_state() == runtime_before
+    assert store.views.iterations.get_iteration_run(run["iteration_id"])["status"] == "awaiting_approval"
+    assert store.views.iterations.list_iteration_approvals(run["iteration_id"]) == []
+    assert store.views.rules.get_rule_runtime_state() == runtime_before
     assert agent.rule_engine.snapshot() == agent_before
 
 
@@ -326,8 +326,8 @@ def test_iteration_rollback_api_restores_baseline(postgres_api, monkeypatch):
         )
 
     assert failed_response.status_code == 503
-    assert store.get_iteration_run(run["iteration_id"])["status"] == "promoted"
-    assert store.get_rule_runtime_state()["active_version_id"] == promoted_version
+    assert store.views.iterations.get_iteration_run(run["iteration_id"])["status"] == "promoted"
+    assert store.views.rules.get_rule_runtime_state()["active_version_id"] == promoted_version
     assert agent.rule_engine.snapshot()["version"] == promoted_version
 
     response = client.post(
@@ -341,12 +341,12 @@ def test_iteration_rollback_api_restores_baseline(postgres_api, monkeypatch):
     assert body["status"] == "rolled_back"
     assert body["rollback_actor"] == "release-manager-1"
     assert body["rollback_reason"] == "canary regression"
-    runtime = store.get_rule_runtime_state()
+    runtime = store.views.rules.get_rule_runtime_state()
     assert runtime["active_version_id"] != promoted_version
     assert runtime["rules"] == baseline_rules
     assert agent.rule_engine.snapshot()["rules"] == baseline_rules
     rollback_audits = [
-        entry for entry in store.list_audit_logs(limit=500)
+        entry for entry in store.views.audit.list_audit_logs(limit=500)
         if entry.action == "iteration.rollback"
         and entry.resource_id == run["iteration_id"]
     ]
@@ -365,14 +365,14 @@ def test_iteration_rollback_rejects_when_a_newer_version_is_active(postgres_api)
     )
     assert approved.status_code == 200, approved.text
 
-    runtime = store.get_rule_runtime_state()
+    runtime = store.views.rules.get_rule_runtime_state()
     snapshot = {
         key: value
         for key, value in runtime.items()
         if key not in {"revision", "active_version_id"}
     }
     newer_version = f"rules-newer-{uuid.uuid4().hex[:10]}"
-    changed = store.save_rule_runtime_state(
+    changed = store.views.rules.save_rule_runtime_state(
         snapshot,
         expected_revision=runtime["revision"],
         active_version_id=newer_version,
@@ -387,10 +387,10 @@ def test_iteration_rollback_rejects_when_a_newer_version_is_active(postgres_api)
 
     assert response.status_code == 409
     assert "激活版本已不是该迭代版本" in response.json()["detail"]
-    assert store.get_iteration_run(run["iteration_id"])["status"] == "promoted"
-    assert store.get_rule_runtime_state()["active_version_id"] == newer_version
+    assert store.views.iterations.get_iteration_run(run["iteration_id"])["status"] == "promoted"
+    assert store.views.rules.get_rule_runtime_state()["active_version_id"] == newer_version
     rollback_audits = [
-        entry for entry in store.list_audit_logs(limit=500)
+        entry for entry in store.views.audit.list_audit_logs(limit=500)
         if entry.action == "iteration.rollback"
         and entry.resource_id == run["iteration_id"]
     ]

@@ -1,0 +1,1057 @@
+{
+  "schema_version": "durable-repeated-diagnosis/v1",
+  "report_sha256": "c470bba07cf138bb011a082a9d5638170b3ed38b2f497474b11595e61798d580",
+  "helper_sha256": "d09a21dd73ed8c22e94b9142dc0734f38e0c97521ce1b5d3e01b5174ca3cfe52",
+  "repeats": [
+    {
+      "repeat": "repeat-1",
+      "arms": {
+        "initial": {
+          "failure_reasons": {
+            "TIMEOUT": 4,
+            "INVALID_FINAL_DECISION": 1
+          },
+          "failure_last_roles": {
+            "initial": 5
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "initial",
+              "reason": "INVALID_FINAL_DECISION"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {},
+          "initial_correct_lost_causes": {},
+          "candidate_counts": {},
+          "same_candidate_judgments": []
+        },
+        "self": {
+          "failure_reasons": {
+            "TIMEOUT": 7,
+            "INVALID_FINAL_DECISION": 1,
+            "HTTP_500": 1
+          },
+          "failure_last_roles": {
+            "assessment": 3,
+            "inherited_initial": 5,
+            "adjudication": 1
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-15",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_FINAL_DECISION"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-15",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "last_role": "adjudication",
+              "reason": "HTTP_500"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "failed": 2
+          },
+          "initial_correct_lost_causes": {
+            "TIMEOUT": 1,
+            "HTTP_500": 1
+          },
+          "candidate_counts": {
+            "valid_assessments": 25,
+            "same_business_decision": 24,
+            "same_structured_candidate_except_reason": 18,
+            "same_candidate_judge_requests": 20,
+            "same_candidate_judge_failed": 1
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-10",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "judge_requests": 2,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "judge_requests": 2,
+              "judge_status": "failed"
+            },
+            {
+              "case_id": "contractnli:16:nda-18",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-2",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-5",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        },
+        "reviewer": {
+          "failure_reasons": {
+            "TIMEOUT": 16,
+            "INVALID_FINAL_DECISION": 1,
+            "CONNECTION_ERROR": 1,
+            "HTTP_500": 1
+          },
+          "failure_last_roles": {
+            "assessment": 12,
+            "adjudication": 2,
+            "inherited_initial": 5
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_FINAL_DECISION"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-10",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "last_role": "assessment",
+              "reason": "HTTP_500"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-15",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-18",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-2",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "failed": 11
+          },
+          "initial_correct_lost_causes": {
+            "TIMEOUT": 11
+          },
+          "candidate_counts": {
+            "valid_assessments": 16,
+            "same_business_decision": 13,
+            "same_structured_candidate_except_reason": 4,
+            "same_candidate_judge_requests": 4
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-12",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-8",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "repeat": "repeat-2",
+      "arms": {
+        "initial": {
+          "failure_reasons": {
+            "CONNECTION_ERROR": 3,
+            "TIMEOUT": 2
+          },
+          "failure_last_roles": {
+            "initial": 5
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "last_role": "initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "last_role": "initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {},
+          "initial_correct_lost_causes": {},
+          "candidate_counts": {},
+          "same_candidate_judgments": []
+        },
+        "self": {
+          "failure_reasons": {
+            "CONNECTION_ERROR": 3,
+            "TIMEOUT": 2
+          },
+          "failure_last_roles": {
+            "inherited_initial": 5
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "completed": 1
+          },
+          "initial_correct_lost_causes": {
+            "completed_wrong_label": 1
+          },
+          "candidate_counts": {
+            "valid_assessments": 27,
+            "same_business_decision": 26,
+            "same_structured_candidate_except_reason": 20,
+            "same_candidate_judge_requests": 20
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-11",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-16",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-18",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-2",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-5",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-8",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        },
+        "reviewer": {
+          "failure_reasons": {
+            "CONNECTION_ERROR": 3,
+            "TIMEOUT": 10,
+            "INVALID_PROVIDER_RESPONSE": 2,
+            "OUTPUT_NOT_COMPLETE": 1
+          },
+          "failure_last_roles": {
+            "inherited_initial": 5,
+            "assessment": 7,
+            "adjudication": 4
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "last_role": "assessment",
+              "reason": "INVALID_PROVIDER_RESPONSE"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "adjudication",
+              "reason": "OUTPUT_NOT_COMPLETE"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "last_role": "inherited_initial",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "last_role": "assessment",
+              "reason": "INVALID_PROVIDER_RESPONSE"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "failed": 5
+          },
+          "initial_correct_lost_causes": {
+            "TIMEOUT": 4,
+            "INVALID_PROVIDER_RESPONSE": 1
+          },
+          "candidate_counts": {
+            "valid_assessments": 20,
+            "same_business_decision": 17,
+            "same_structured_candidate_except_reason": 7,
+            "same_candidate_judge_requests": 9,
+            "same_candidate_judge_failed": 1
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-18",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "judge_requests": 2,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "judge_requests": 2,
+              "judge_status": "failed"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "repeat": "repeat-3",
+      "arms": {
+        "initial": {
+          "failure_reasons": {
+            "INVALID_AGENT_ACTION": 2,
+            "TIMEOUT": 1
+          },
+          "failure_last_roles": {
+            "initial": 3
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "last_role": "initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "last_role": "initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {},
+          "initial_correct_lost_causes": {},
+          "candidate_counts": {},
+          "same_candidate_judgments": []
+        },
+        "self": {
+          "failure_reasons": {
+            "CONNECTION_ERROR": 13,
+            "INVALID_AGENT_ACTION": 2,
+            "TIMEOUT": 1
+          },
+          "failure_last_roles": {
+            "assessment": 13,
+            "inherited_initial": 3
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-10",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-11",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "last_role": "assessment",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "failed": 10
+          },
+          "initial_correct_lost_causes": {
+            "CONNECTION_ERROR": 10
+          },
+          "candidate_counts": {
+            "valid_assessments": 15,
+            "same_business_decision": 15,
+            "same_structured_candidate_except_reason": 11,
+            "same_candidate_judge_requests": 11
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-10",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-2",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-5",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        },
+        "reviewer": {
+          "failure_reasons": {
+            "TIMEOUT": 12,
+            "INVALID_AGENT_ACTION": 3,
+            "CONNECTION_ERROR": 1
+          },
+          "failure_last_roles": {
+            "assessment": 8,
+            "adjudication": 5,
+            "inherited_initial": 3
+          },
+          "failure_cases": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "last_role": "assessment",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "last_role": "adjudication",
+              "reason": "CONNECTION_ERROR"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-10",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "last_role": "adjudication",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "last_role": "inherited_initial",
+              "reason": "INVALID_AGENT_ACTION"
+            },
+            {
+              "case_id": "contractnli:16:nda-18",
+              "last_role": "assessment",
+              "reason": "TIMEOUT"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "last_role": "inherited_initial",
+              "reason": "TIMEOUT"
+            }
+          ],
+          "initial_correct_lost_final_statuses": {
+            "failed": 8
+          },
+          "initial_correct_lost_causes": {
+            "TIMEOUT": 8
+          },
+          "candidate_counts": {
+            "valid_assessments": 20,
+            "same_business_decision": 18,
+            "same_structured_candidate_except_reason": 7,
+            "same_candidate_judge_requests": 9,
+            "same_candidate_judge_failed": 2
+          },
+          "same_candidate_judgments": [
+            {
+              "case_id": "contractnli:13:nda-18",
+              "judge_requests": 2,
+              "judge_status": "failed"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "judge_requests": 2,
+              "judge_status": "failed"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "judge_requests": 1,
+              "judge_status": "completed"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "provider_errors": {
+    "TIMEOUT": 121,
+    "HTTP_500": 5,
+    "CONNECTION_ERROR": 36,
+    "INVALID_PROVIDER_RESPONSE": 2
+  },
+  "note": "Post-collection descriptive development diagnosis. Repeated cases are dependent; no counterfactual quality or savings claim. Equal structured candidates ignore reason and citation/check-list order only.",
+  "candidate_totals": {
+    "valid_assessments": 123,
+    "same_business_decision": 113,
+    "same_structured_candidate_except_reason": 67,
+    "same_candidate_judge_requests": 73,
+    "same_candidate_judge_failed": 4
+  }
+}

@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 import hashlib
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.api_helpers import (
+from app.ports.review import ContractReviewer
+from app.ports.views import StoreWithViews
+
+from app import metrics
+from app.services.store_access import (
     audit,
     audit_record,
     delete_jobs_for_report,
@@ -15,6 +21,7 @@ from app.api_helpers import (
     purge_cached_jobs_for_report,
     save_report,
 )
+from app.auth import ActorContext
 from app.config import settings
 from app.models import (
     Clause,
@@ -33,6 +40,7 @@ from app.contract_export import render_modified_contract_docx
 from app.logger import get_logger
 from app.schemas import ClauseUpdate, CursorPage, ManualFindingCreate, ReportListItem, ReviewStatusUpdate
 from app.services.exceptions import (
+    CapacityError,
     ConflictError,
     ManualFindingLimitError,
     NotFoundError,
@@ -48,13 +56,13 @@ logger = get_logger(__name__)
 
 
 def list_reports(
-    store: Any,
+    store: StoreWithViews,
     *,
     limit: int = 100,
     cursor: str | None = None,
 ) -> CursorPage[ReportListItem]:
     """Return persisted reports as archive list items."""
-    summaries = getattr(store, "list_report_summaries", None)
+    summaries = getattr(store.views.reports, "list_report_summaries", None)
     if callable(summaries):
         # 列表页只需汇总字段;summary 投影避免整份 payload(全文+条款+trace)反序列化
         items: list[ReportListItem] = []
@@ -112,15 +120,81 @@ def list_reports(
     )
 
 
+class _ReviewAdmission:
+    """Bound concurrent synchronous reviews in this process.
+
+    A review can hold a request for minutes when an LLM is configured. Without a
+    ceiling, a burst of uploads saturates the threadpool and every other endpoint
+    (health checks, listings, logins) queues behind it. The gate rejects instead
+    of queueing so the API can answer 429 + Retry-After.
+
+    The limit is read from settings on every call so tests and configuration
+    reloads take effect without rebuilding the semaphore owner.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._limit: int | None = None
+        self._semaphore: threading.BoundedSemaphore | None = None
+
+    def _budget(self) -> threading.BoundedSemaphore | None:
+        limit = int(settings.review_max_concurrency)
+        with self._lock:
+            if limit != self._limit:
+                self._limit = limit
+                self._semaphore = threading.BoundedSemaphore(limit) if limit > 0 else None
+            return self._semaphore
+
+    @contextmanager
+    def slot(self):
+        semaphore = self._budget()
+        if semaphore is not None and not semaphore.acquire(blocking=False):
+            metrics.review_admission_rejections_total.inc()
+            raise CapacityError()
+        metrics.review_inflight.inc()
+        try:
+            yield
+        finally:
+            metrics.review_inflight.dec()
+            if semaphore is not None:
+                semaphore.release()
+
+
+review_admission = _ReviewAdmission()
+
+
 def review_contract(
     *,
     data: bytes,
     filename: str,
     span_extraction: bool,
     review_perspective: ReviewPerspective,
-    agent: Any,
-    store: Any,
-    actor: Any | None = None,
+    agent: ContractReviewer,
+    store: StoreWithViews,
+    actor: ActorContext | None = None,
+) -> ReviewReport:
+    """Run the review pipeline under the process-wide admission budget."""
+    with review_admission.slot():
+        return _review_contract(
+            data=data,
+            filename=filename,
+            span_extraction=span_extraction,
+            review_perspective=review_perspective,
+            agent=agent,
+            store=store,
+            actor=actor,
+        )
+
+
+def _review_contract(
+    *,
+    data: bytes,
+    filename: str,
+    span_extraction: bool,
+    review_perspective: ReviewPerspective,
+    agent: ContractReviewer,
+    store: StoreWithViews,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Run the review pipeline and persist the resulting report."""
     rule_service.sync_rule_state(agent, store)
@@ -137,7 +211,7 @@ def review_contract(
         {"filename": filename, "review_perspective": review_perspective.value},
         actor=actor,
     )
-    atomic_create = getattr(store, "save_report_with_audit", None)
+    atomic_create = getattr(store.views.reports, "save_report_with_audit", None)
     if callable(atomic_create):
         atomic_create(report, audit_entry)
     else:
@@ -154,7 +228,7 @@ def review_contract(
     return report
 
 
-def get_report(report_id: str, store: Any, *, actor: Any | None = None) -> ReviewReport:
+def get_report(report_id: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> ReviewReport:
     """Load one persisted report."""
     report = load_report(report_id, store=store)
     if report is None:
@@ -165,12 +239,12 @@ def get_report(report_id: str, store: Any, *, actor: Any | None = None) -> Revie
 
 def delete_report(
     report_id: str,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> dict[str, str]:
     """Delete a persisted report and any jobs that point to it."""
-    atomic_with_payloads = getattr(store, "delete_report_with_jobs_and_payloads", None)
+    atomic_with_payloads = getattr(store.views.reports, "delete_report_with_jobs_and_payloads", None)
     if callable(atomic_with_payloads):
         deleted, payload_paths = atomic_with_payloads(
             report_id,
@@ -199,7 +273,7 @@ def delete_report(
                         )
         return {"status": "deleted", "report_id": report_id}
 
-    atomic = getattr(store, "delete_report_with_jobs", None)
+    atomic = getattr(store.views.reports, "delete_report_with_jobs", None)
     if callable(atomic):
         # 单事务删除 + 原子审计:破坏性动作的审计写入失败时,删除一并回滚,
         # 与 /security/policy 宣称的 append-only 审计承诺保持一致。
@@ -221,7 +295,7 @@ def delete_report(
     return {"status": "deleted", "report_id": report_id}
 
 
-def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
+def _actor_audit_detail(actor: ActorContext | None) -> dict[str, Any]:
     if actor is None:
         return {}
     return {
@@ -234,7 +308,7 @@ def _actor_audit_detail(actor: Any | None) -> dict[str, Any]:
     }
 
 
-def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes:
+def report_pdf(report_id: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> bytes:
     """Render a persisted report to PDF bytes."""
     report = load_report(report_id, store=store)
     if report is None:
@@ -243,11 +317,26 @@ def report_pdf(report_id: str, store: Any, *, actor: Any | None = None) -> bytes
     return render_report_pdf(report)
 
 
+def export_report(report_id: str, format: str, store: StoreWithViews, *, actor: ActorContext | None = None) -> tuple[bytes, str]:
+    from app.tools.export_tools import render_report_docx, render_report_markdown
+    renderers = {
+        "markdown": (lambda report: render_report_markdown(report).encode("utf-8"), "text/markdown; charset=utf-8"),
+        "docx": (render_report_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "pdf": (render_report_pdf, "application/pdf"),
+    }
+    renderer, media_type = renderers[format]
+    report = load_report(report_id, store=store)
+    if report is None:
+        raise NotFoundError("报告不存在或已过期")
+    audit(f"report.download_{format}", "report", report_id, store=store, actor=actor)
+    return renderer(report), media_type
+
+
 def modified_contract_docx(
     report_id: str,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> bytes:
     """Export the current, potentially edited contract text as DOCX."""
     report = load_report(report_id, store=store)
@@ -267,9 +356,9 @@ def update_finding_status(
     report_id: str,
     finding_id: str,
     body: ReviewStatusUpdate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Update the human review status for one finding."""
     report = _load_report_or_raise(report_id, store)
@@ -294,9 +383,9 @@ def update_finding_status(
 def add_manual_finding(
     report_id: str,
     body: ManualFindingCreate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Add a human-recorded finding that the machine review missed."""
     title = body.title.strip()
@@ -327,6 +416,7 @@ def add_manual_finding(
         clause_id=clause_id,
         evidence=Evidence(
             source_type=SourceType.MANUAL,
+            rule_id=None,
             reference="人工补充发现",
             quote=(body.quote.strip() if body.quote else None),
         ),
@@ -356,9 +446,9 @@ def update_clause_text(
     report_id: str,
     clause_id: str,
     body: ClauseUpdate,
-    store: Any,
+    store: StoreWithViews,
     *,
-    actor: Any | None = None,
+    actor: ActorContext | None = None,
 ) -> ReviewReport:
     """Modify report clause text and optionally mark a related finding resolved."""
     new_text = body.text.strip()
@@ -426,7 +516,7 @@ def update_clause_text(
     return report
 
 
-def _load_report_or_raise(report_id: str, store: Any) -> ReviewReport:
+def _load_report_or_raise(report_id: str, store: StoreWithViews) -> ReviewReport:
     report = load_report(report_id, store=store)
     if report is None:
         raise NotFoundError("报告不存在或已过期")
@@ -515,8 +605,8 @@ def _persist_clause_update(
     clause_id: str,
     finding_id: str | None,
     original_revision: int,
-    store: Any,
-    actor: Any | None,
+    store: StoreWithViews,
+    actor: ActorContext | None,
 ) -> None:
     _save_mutation(
         report,
@@ -543,13 +633,13 @@ def _expected_revision(report: ReviewReport, expected_revision: int | None) -> i
 def _save_mutation(
     report: ReviewReport,
     original_revision: int,
-    store: Any,
+    store: StoreWithViews,
     *,
     audit_action: str,
     audit_resource_type: str,
     audit_resource_id: str,
     audit_detail: dict[str, Any],
-    actor: Any | None,
+    actor: ActorContext | None,
 ) -> None:
     serialized_size = len(report.model_dump_json().encode("utf-8"))
     if serialized_size > settings.max_report_serialized_bytes:
@@ -563,7 +653,7 @@ def _save_mutation(
     if previous is not None and now <= previous:
         now = previous + timedelta(microseconds=1)
     report.updated_at = now
-    atomic = getattr(store, "save_report_if_revision_with_audit", None)
+    atomic = getattr(store.views.reports, "save_report_if_revision_with_audit", None)
     if callable(atomic):
         detail = dlp.redact_data({**audit_detail, **_actor_audit_detail(actor)})
         saved = atomic(

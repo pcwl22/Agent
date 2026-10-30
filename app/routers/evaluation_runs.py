@@ -7,10 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import evaluation
-from app.api_helpers import audit, audit_record
+from app.services.store_access import audit, audit_record
 from app.auth import ActorContext, require_api_key, require_roles, require_scopes
 from app.dependencies import get_tenant_agent, get_tenant_store
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.routers.evaluation_support import (
     eligible_verified_real_samples,
     load_evaluation_trend,
@@ -86,14 +86,14 @@ def create_evaluation_run(
         },
         actor=actor_context,
     )
-    atomic_record = getattr(store, "record_evaluation_run_with_audit", None)
+    atomic_record = getattr(store.views.evaluation, "record_evaluation_run_with_audit", None)
     if callable(atomic_record):
         try:
             atomic_record(run, audit_entry)
         except AuditWriteError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-    elif hasattr(store, "record_evaluation_run"):
-        store.record_evaluation_run(run)
+    elif hasattr(store.views.evaluation, "record_evaluation_run"):
+        store.views.evaluation.record_evaluation_run(run)
     else:
         evaluation.record_evaluation_run(summary)
     if not callable(atomic_record):
@@ -153,14 +153,14 @@ def reset_evaluation_runs(
         {},
         actor=actor_context,
     )
-    atomic_reset = getattr(store, "reset_evaluation_runs_with_audit", None)
+    atomic_reset = getattr(store.views.evaluation, "reset_evaluation_runs_with_audit", None)
     if callable(atomic_reset):
         try:
             atomic_reset(audit_entry)
         except AuditWriteError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-    elif hasattr(store, "reset_evaluation_runs"):
-        store.reset_evaluation_runs()
+    elif hasattr(store.views.evaluation, "reset_evaluation_runs"):
+        store.views.evaluation.reset_evaluation_runs()
     else:
         evaluation.reset_evaluation_runs()
     if not callable(atomic_reset):

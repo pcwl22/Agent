@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import threading
+from types import SimpleNamespace
 
 from dotenv import dotenv_values
 
@@ -42,11 +44,11 @@ os.environ["RULE_ARTIFACT_SIGNING_PUBLIC_KEY_BASE64"] = ""
 os.environ["RULE_ARTIFACT_SIGNING_PRIVATE_KEY_FILE"] = ""
 os.environ["RULE_ARTIFACT_SIGNING_PUBLIC_KEY_FILE"] = ""
 
-import pytest
+import pytest  # noqa: E402
 
-from app import dependencies
-from app.config import settings
-from app.storage import InMemoryStore
+from app import dependencies  # noqa: E402
+from app.config import settings  # noqa: E402
+from app.storage import InMemoryStore  # noqa: E402
 
 
 def pytest_addoption(parser):
@@ -74,14 +76,39 @@ def inmemory_store(monkeypatch):
     # 单元/API 回归测试默认禁止访问真实 LLM。需要真实模型的测试必须显式
     # 配置并使用独立的集成测试标记，避免开发机环境变量导致外部调用和费用。
     monkeypatch.setattr(settings, "deepseek_api_key", "")
+    monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "rag_enabled", False)
+    monkeypatch.setattr(settings, "rag_llm_enabled", False)
+    monkeypatch.setattr(settings, "embedding_api_key", "")
     # 外部企业凭证不能改变默认单元测试的鉴权前提；需要鉴权的测试显式配置。
     monkeypatch.setattr(settings, "app_api_credentials_json", "")
     monkeypatch.setattr(settings, "app_users_json", "")
     monkeypatch.setattr(settings, "app_session_secret_file", "")
-    dependencies._agent_singleton = None
+    dependencies.set_agent_override(None)
     dependencies.set_store_override(InMemoryStore())
     try:
         yield
     finally:
         dependencies.reset_overrides()
-        dependencies._agent_singleton = None
+        dependencies.set_agent_override(None)
+
+
+@pytest.fixture(autouse=True)
+def isolated_inline_retry_timers(monkeypatch):
+    """Keep real retry timers from firing against another test's monkeypatches."""
+    from app.services import job_execution
+
+    timers = []
+
+    def tracked_timer(*args, **kwargs):
+        timer = threading.Timer(*args, **kwargs)
+        timers.append(timer)
+        return timer
+
+    # Patch only this module's dependency, not the process-wide threading module.
+    monkeypatch.setattr(job_execution, "threading", SimpleNamespace(Timer=tracked_timer))
+    yield
+    for timer in timers:
+        timer.cancel()
+        if timer.ident is not None:
+            timer.join(timeout=1)

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.models import JobStatus, ReviewJob, ReviewReport
+from app.contract_records import AgentExecutionRecord, ContractRecord
 
 
 @pytest.fixture
@@ -59,6 +60,67 @@ def _report(report_id: str, tenant_label: str) -> ReviewReport:
     )
 
 
+def test_contracts_and_agent_executions_are_tenant_isolated(tenant_stores):
+    tenant_a, tenant_b = tenant_stores
+    a_id = str(uuid.uuid4())
+    b_id = str(uuid.uuid4())
+    tenant_a.views.contracts.create_contract(ContractRecord(
+        contract_id=a_id, tenant_id=tenant_a.tenant_id, user_id="actor-a",
+        filename="a.txt", file_path="/private/a.txt", sha256="a" * 64,
+    ))
+    tenant_b.views.contracts.create_contract(ContractRecord(
+        contract_id=b_id, tenant_id=tenant_b.tenant_id, user_id="actor-b",
+        filename="b.txt", file_path="/private/b.txt", sha256="b" * 64,
+    ))
+    assert tenant_a.views.contracts.get_contract(a_id) is not None
+    assert tenant_a.views.contracts.get_contract(b_id) is None
+    assert tenant_b.views.contracts.get_contract(a_id) is None
+    assert [item["contract_id"] for item in tenant_a.views.contracts.list_contracts()["items"]] == [a_id]
+    assert [item["contract_id"] for item in tenant_b.views.contracts.list_contracts()["items"]] == [b_id]
+
+    task_id = str(uuid.uuid4())
+    tenant_a.views.contracts.save_agent_execution(AgentExecutionRecord(
+        execution_id=str(uuid.uuid4()), tenant_id=tenant_a.tenant_id,
+        contract_id=a_id, task_id=task_id, agent_name="document_agent", status="completed",
+    ))
+    tenant_b.views.contracts.save_agent_execution(AgentExecutionRecord(
+        execution_id=str(uuid.uuid4()), tenant_id=tenant_b.tenant_id,
+        contract_id=b_id, task_id=task_id, agent_name="document_agent", status="failed",
+    ))
+    assert [item.status for item in tenant_a.views.contracts.list_agent_executions(task_id)] == ["completed"]
+    assert [item.status for item in tenant_b.views.contracts.list_agent_executions(task_id)] == ["failed"]
+
+    a_task = f"job-contract-a-{uuid.uuid4().hex}"
+    b_task = f"job-contract-b-{uuid.uuid4().hex}"
+    tenant_a.views.jobs.save_job(ReviewJob(job_id=a_task, status=JobStatus.QUEUED, filename="a.txt"))
+    tenant_b.views.jobs.save_job(ReviewJob(job_id=b_task, status=JobStatus.QUEUED, filename="b.txt"))
+    tenant_a.views.contracts.link_contract_task(a_id, a_task)
+    tenant_b.views.contracts.link_contract_task(b_id, b_task)
+    assert tenant_a.views.contracts.get_contract_for_task(a_task) == a_id
+    assert tenant_a.views.contracts.get_contract_for_task(b_task) is None
+    assert tenant_b.views.contracts.get_contract_for_task(a_task) is None
+    assert tenant_b.views.contracts.get_contract_for_task(b_task) == b_id
+    assert tenant_a.views.contracts.get_latest_contract_task(a_id).job_id == a_task
+    assert tenant_b.views.contracts.get_latest_contract_task(a_id) is None
+    assert tenant_a.views.contracts.get_latest_contract_task(b_id) is None
+    item = tenant_a.views.contracts.list_contracts()["items"][0]
+    assert item["latest_task_id"] == a_task
+    assert item["status"] == "reviewing"
+    assert item["report_id"] is None
+
+    report = _report(f"report-contract-{uuid.uuid4().hex}", "tenant-a")
+    tenant_a.views.reports.save_report(report)
+    newer = ReviewJob(job_id=f"job-latest-{uuid.uuid4().hex}", status=JobStatus.SUCCEEDED,
+                      filename="a.txt", report_id=report.report_id)
+    tenant_a.views.jobs.save_job(newer)
+    tenant_a.views.contracts.link_contract_task(a_id, newer.job_id)
+    assert tenant_a.views.contracts.get_latest_contract_task(a_id).job_id == newer.job_id
+    item = tenant_a.views.contracts.list_contracts()["items"][0]
+    assert item["status"] == "completed"
+    assert item["report_id"] == report.report_id
+    assert tenant_b.views.reports.get_report(report.report_id) is None
+
+
 def _candidate(candidate_id: str, tenant_label: str) -> dict[str, object]:
     return {
         "candidate_id": candidate_id,
@@ -104,13 +166,13 @@ def test_runtime_rule_default_scope_is_initialized_per_tenant(tenant_stores):
     }
 
     try:
-        saved_a = tenant_a.save_rule_runtime_state(snapshot_a, expected_revision=0)
-        saved_b = tenant_b.save_rule_runtime_state(snapshot_b, expected_revision=0)
+        saved_a = tenant_a.views.rules.save_rule_runtime_state(snapshot_a, expected_revision=0)
+        saved_b = tenant_b.views.rules.save_rule_runtime_state(snapshot_b, expected_revision=0)
 
         assert saved_a is not None and saved_a["revision"] == 1
         assert saved_b is not None and saved_b["revision"] == 1
-        assert tenant_a.get_rule_runtime_state()["version"] == "tenant-a-initial"
-        assert tenant_b.get_rule_runtime_state()["version"] == "tenant-b-initial"
+        assert tenant_a.views.rules.get_rule_runtime_state()["version"] == "tenant-a-initial"
+        assert tenant_b.views.rules.get_rule_runtime_state()["version"] == "tenant-b-initial"
     finally:
         for store in tenant_stores:
             with store._connect() as conn:
@@ -132,25 +194,25 @@ def test_tenants_cannot_observe_each_others_reports_candidates_iterations_or_aud
     audit_a = f"audit-tenant-a-{suffix}"
     audit_b = f"audit-tenant-b-{suffix}"
 
-    tenant_a.save_report(_report(report_a, "tenant-a"))
-    tenant_b.save_report(_report(report_b, "tenant-b"))
-    tenant_a.create_rule_candidate(_candidate(candidate_a, "tenant-a"))
-    tenant_b.create_rule_candidate(_candidate(candidate_b, "tenant-b"))
-    tenant_a.create_iteration_run(_iteration(iteration_a, candidate_a))
-    tenant_b.create_iteration_run(_iteration(iteration_b, candidate_b))
-    tenant_a.add_audit("tenant.test", "isolation", audit_a, {"tenant": "a"})
-    tenant_b.add_audit("tenant.test", "isolation", audit_b, {"tenant": "b"})
+    tenant_a.views.reports.save_report(_report(report_a, "tenant-a"))
+    tenant_b.views.reports.save_report(_report(report_b, "tenant-b"))
+    tenant_a.views.rules.create_rule_candidate(_candidate(candidate_a, "tenant-a"))
+    tenant_b.views.rules.create_rule_candidate(_candidate(candidate_b, "tenant-b"))
+    tenant_a.views.iterations.create_iteration_run(_iteration(iteration_a, candidate_a))
+    tenant_b.views.iterations.create_iteration_run(_iteration(iteration_b, candidate_b))
+    tenant_a.views.audit.add_audit("tenant.test", "isolation", audit_a, {"tenant": "a"})
+    tenant_b.views.audit.add_audit("tenant.test", "isolation", audit_b, {"tenant": "b"})
 
-    assert tenant_a.get_report(report_a) is not None
-    assert tenant_a.get_report(report_b) is None
-    assert tenant_b.get_report(report_b) is not None
-    assert tenant_b.get_report(report_a) is None
+    assert tenant_a.views.reports.get_report(report_a) is not None
+    assert tenant_a.views.reports.get_report(report_b) is None
+    assert tenant_b.views.reports.get_report(report_b) is not None
+    assert tenant_b.views.reports.get_report(report_a) is None
 
     candidates_seen_by_a = {
-        item["candidate_id"] for item in tenant_a.list_rule_candidates("all")
+        item["candidate_id"] for item in tenant_a.views.rules.list_rule_candidates("all")
     }
     candidates_seen_by_b = {
-        item["candidate_id"] for item in tenant_b.list_rule_candidates("all")
+        item["candidate_id"] for item in tenant_b.views.rules.list_rule_candidates("all")
     }
     assert candidate_a in candidates_seen_by_a
     assert candidate_b not in candidates_seen_by_a
@@ -158,10 +220,10 @@ def test_tenants_cannot_observe_each_others_reports_candidates_iterations_or_aud
     assert candidate_a not in candidates_seen_by_b
 
     iterations_seen_by_a = {
-        item["iteration_id"] for item in tenant_a.list_iteration_runs(limit=500)
+        item["iteration_id"] for item in tenant_a.views.iterations.list_iteration_runs(limit=500)
     }
     iterations_seen_by_b = {
-        item["iteration_id"] for item in tenant_b.list_iteration_runs(limit=500)
+        item["iteration_id"] for item in tenant_b.views.iterations.list_iteration_runs(limit=500)
     }
     assert iteration_a in iterations_seen_by_a
     assert iteration_b not in iterations_seen_by_a
@@ -169,10 +231,10 @@ def test_tenants_cannot_observe_each_others_reports_candidates_iterations_or_aud
     assert iteration_a not in iterations_seen_by_b
 
     audits_seen_by_a = {
-        entry.resource_id for entry in tenant_a.list_audit_logs(limit=500)
+        entry.resource_id for entry in tenant_a.views.audit.list_audit_logs(limit=500)
     }
     audits_seen_by_b = {
-        entry.resource_id for entry in tenant_b.list_audit_logs(limit=500)
+        entry.resource_id for entry in tenant_b.views.audit.list_audit_logs(limit=500)
     }
     assert audit_a in audits_seen_by_a
     assert audit_b not in audits_seen_by_a
@@ -185,8 +247,8 @@ def test_rule_candidate_ids_are_tenant_local(tenant_stores):
     candidate_id = f"cand-shared-{uuid.uuid4().hex[:12]}"
 
     try:
-        created_a = tenant_a.create_rule_candidate(_candidate(candidate_id, "tenant-a"))
-        created_b = tenant_b.create_rule_candidate(_candidate(candidate_id, "tenant-b"))
+        created_a = tenant_a.views.rules.create_rule_candidate(_candidate(candidate_id, "tenant-a"))
+        created_b = tenant_b.views.rules.create_rule_candidate(_candidate(candidate_id, "tenant-b"))
 
         assert created_a["candidate_id"] == candidate_id
         assert created_a["rule_id"] == "R-tenant-a"
@@ -194,17 +256,17 @@ def test_rule_candidate_ids_are_tenant_local(tenant_stores):
         assert created_b["rule_id"] == "R-tenant-b"
         assert {
             item["rule_id"]
-            for item in tenant_a.list_rule_candidates("all")
+            for item in tenant_a.views.rules.list_rule_candidates("all")
             if item["candidate_id"] == candidate_id
         } == {"R-tenant-a"}
         assert {
             item["rule_id"]
-            for item in tenant_b.list_rule_candidates("all")
+            for item in tenant_b.views.rules.list_rule_candidates("all")
             if item["candidate_id"] == candidate_id
         } == {"R-tenant-b"}
     finally:
-        tenant_a.delete_rule_candidate(candidate_id)
-        tenant_b.delete_rule_candidate(candidate_id)
+        tenant_a.views.rules.delete_rule_candidate(candidate_id)
+        tenant_b.views.rules.delete_rule_candidate(candidate_id)
 
 
 def test_reused_connection_rebinds_transaction_local_tenant_context(tenant_stores):
@@ -253,8 +315,8 @@ def test_worker_batch_claims_jobs_only_from_bound_tenant(tenant_stores, monkeypa
         status=JobStatus.QUEUED,
         filename="tenant-b.txt",
     )
-    tenant_a.save_job(job_a)
-    tenant_b.save_job(job_b)
+    tenant_a.views.jobs.save_job(job_a)
+    tenant_b.views.jobs.save_job(job_b)
     claimed: list[str] = []
 
     monkeypatch.setattr(
@@ -274,5 +336,5 @@ def test_worker_batch_claims_jobs_only_from_bound_tenant(tenant_stores, monkeypa
 
     assert processed == 1
     assert claimed == [job_a.job_id]
-    assert tenant_a.get_job(job_a.job_id).status == JobStatus.RUNNING
-    assert tenant_b.get_job(job_b.job_id).status == JobStatus.QUEUED
+    assert tenant_a.views.jobs.get_job(job_a.job_id).status == JobStatus.RUNNING
+    assert tenant_b.views.jobs.get_job(job_b.job_id).status == JobStatus.QUEUED

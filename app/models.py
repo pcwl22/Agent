@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -125,6 +125,14 @@ class Evidence(BaseModel):
     quote: Optional[str] = Field(None, description="命中的原文片段")
 
 
+class LegalBasis(BaseModel):
+    """Verified retrieval reference attached to a finding."""
+
+    source: str
+    section: str
+    excerpt: str
+
+
 class Finding(BaseModel):
     """一条审查发现。这是产出物的最小单元。"""
 
@@ -139,6 +147,7 @@ class Finding(BaseModel):
         None, description="关联条款 id;缺失条款类发现可为空"
     )
     evidence: Evidence = Field(..., description="依据来源,保证可审计")
+    legal_basis: list[LegalBasis] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(
         default_factory=dict,
         description="机器可读附加信息,如 Span 置信度、模型名、阈值判断等。",
@@ -210,7 +219,7 @@ class ReviewReport(BaseModel):
     """最终审查报告 —— 对外展示的产出物。"""
 
     report_id: str
-    schema_version: str = "1.3"
+    schema_version: str = "1.4"
     revision: int = 1
     contract_name: str
     contract_type: str = "通用商务合同"
@@ -264,6 +273,16 @@ class ReviewReport(BaseModel):
         """按风险严重程度降序排列,方便前端优先展示高危项。"""
         return sorted(self.findings, key=lambda f: f.risk_level.weight, reverse=True)
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def risk_score(self) -> int | None:
+        """Deterministic attention score, recalculated after human review edits."""
+        if self.pipeline_status != PipelineStatus.COMPLETE:
+            return None
+        weights = {RiskLevel.HIGH: 25, RiskLevel.MEDIUM: 10, RiskLevel.LOW: 3, RiskLevel.INFO: 0}
+        return min(100, sum(weights[f.risk_level] for f in self.findings
+                            if f.review_status in {ReviewStatus.PENDING, ReviewStatus.CONFIRMED}))
+
 
 class ReviewJob(BaseModel):
     """异步审查任务。"""
@@ -287,6 +306,11 @@ class ReviewJob(BaseModel):
     heartbeat_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    # A manual requeue starts a new timing cycle; attempts remains cumulative.
+    enqueued_at: Optional[datetime] = None
+    first_started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    cycle_attempts: Optional[int] = None
 
 
 class AuditLogEntry(BaseModel):

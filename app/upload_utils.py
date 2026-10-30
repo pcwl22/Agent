@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import re
 import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -91,6 +92,26 @@ def job_payload_dir() -> Path:
     return Path(settings.report_store_dir) / "job_payloads"
 
 
+def save_contract_payload(
+    contract_id: str, filename: str, data: bytes, *, tenant_id: str
+) -> Path:
+    """Store a validated upload atomically in a tenant-specific directory."""
+    root = (Path(settings.contract_store_dir) / _safe_tenant_segment(tenant_id)).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_EXT:
+        raise ValueError("unsupported contract extension")
+    safe_id = uuid.UUID(contract_id).hex
+    target = root / f"{safe_id}{ext}"
+    with tempfile.NamedTemporaryFile(
+        "wb", dir=root, delete=False, prefix=f".{safe_id}.", suffix=".tmp"
+    ) as tmp:
+        tmp.write(data)
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(target)
+    return target
+
+
 def save_job_payload(
     job_id: str,
     filename: str,
@@ -105,16 +126,17 @@ def save_job_payload(
     ext = Path(filename).suffix.lower()
     safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", job_id).strip("._") or "job"
     target = root / f"{safe_id}{ext}"
-    with tempfile.NamedTemporaryFile(
-        "wb",
-        dir=root,
-        delete=False,
-        prefix=f".{target.stem}.",
-        suffix=".tmp",
-    ) as tmp:
-        tmp.write(data)
-        tmp_path = Path(tmp.name)
-    tmp_path.replace(target)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "wb", dir=root, delete=False, prefix=f".{target.stem}.", suffix=".tmp",
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(data)
+        tmp_path.replace(target)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return target
 
 

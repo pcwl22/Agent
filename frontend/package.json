@@ -1,13 +1,14 @@
 {
   "name": "contract-agent-frontend",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vue-tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:visual": "playwright test e2e/visual-regression.spec.ts"
   },
   "dependencies": {
     "@lucide/vue": "^1.28.0",
@@ -19,7 +20,7 @@
     "@playwright/test": "^1.61.1",
     "typescript": "^5.7.3",
     "vite": "^6.0.7",
-    "vitest": "^4.1.10",
+    "vitest": "^4.1.11",
     "vue-tsc": "^3.3.8"
   }
 }

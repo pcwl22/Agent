@@ -1,0 +1,187 @@
+{
+  "protocol_sha256": "c75e68fb76847bcdde2c8f8540e345d7b3deeb614184a4782d8e1b9777706d75",
+  "summary_sha256": "4e141db73af6c5668a2953b254b16f2785959d0c5d9533a9daab038aff4ea361",
+  "transport_errors": [
+    {
+      "mode": "initial",
+      "case_id": "contractnli:9:nda-16",
+      "code": "HTTP_502",
+      "usage": null
+    }
+  ],
+  "controlled_stops": [
+    {
+      "mode": "initial",
+      "case_id": "contractnli:12:nda-16",
+      "code": "FINAL_ACTION_REQUIRED",
+      "new_calls": 8,
+      "inherited_stop": false
+    },
+    {
+      "mode": "self",
+      "case_id": "contractnli:12:nda-16",
+      "code": "FINAL_ACTION_REQUIRED",
+      "new_calls": 0,
+      "inherited_stop": true
+    },
+    {
+      "mode": "reviewer",
+      "case_id": "contractnli:12:nda-16",
+      "code": "FINAL_ACTION_REQUIRED",
+      "new_calls": 0,
+      "inherited_stop": true
+    }
+  ],
+  "invalid_outputs": [
+    {
+      "mode": "reviewer",
+      "case_id": "contractnli:9:nda-11",
+      "stage": "assessment",
+      "code": "INVALID_AGENT_ACTION",
+      "checked_span_count": 25,
+      "errors": [
+        {
+          "type": "too_long",
+          "loc": [
+            "assessment",
+            "proposal",
+            "NotMentioned",
+            "checked_span_ids"
+          ]
+        }
+      ]
+    }
+  ],
+  "regressions": [
+    {
+      "mode": "reviewer",
+      "case_id": "contractnli:9:nda-15",
+      "document_id": "9",
+      "gold_label": "NotMentioned",
+      "label_transition": "regressed_to_wrong_label",
+      "initial": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-15",
+        "status": "completed",
+        "label": "NotMentioned",
+        "evidence_span_ids": [],
+        "reason": "The contract does not explicitly state that the agreement grants the Receiving Party (VENDOR) any right to Confidential Information. While it acknowledges access and use of Confidential Information under strict conditions (e.g., approval, trust obligations, and compliance with laws), it does not affirmatively grant a right to such information. The absence of explicit language granting rights, combined with restrictions on use and disclosure, supports this conclusion."
+      },
+      "assessment": {
+        "kind": "assessment",
+        "proposal": {
+          "outcome": "Contradiction",
+          "evidence_span_ids": [
+            16,
+            18,
+            57
+          ],
+          "reason": "The hypothesis states that the agreement **shall not grant** the Receiving Party (VENDOR) **any right to Confidential Information**. However, the contract explicitly grants VENDOR **access to Confidential Information** (span_id 16) under strict conditions, including approval and compliance with laws. Additionally, VENDOR is obligated to **hold the Confidential Information in trust for BPS’s benefit** (span_id 18) and is restricted from disclosing it without BPS’s express written consent. While the agreement imposes strict confidentiality obligations, it does **not deny VENDOR any right to access or use Confidential Information**—it merely regulates its use. Thus, the hypothesis **contradicts** the contract’s explicit grant of access and trust obligations."
+        }
+      },
+      "adjudication": {
+        "kind": "adjudication",
+        "choice": "adopt",
+        "reason": "The contract explicitly grants VENDOR **access to Confidential Information** (span_id 16) and imposes trust obligations (span_id 18), contradicting the hypothesis that the agreement **shall not grant** any right to Confidential Information. The initial draft's *NotMentioned* label is incorrect; the contract directly addresses rights and obligations regarding Confidential Information."
+      },
+      "final": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-15",
+        "status": "completed",
+        "label": "Contradiction",
+        "evidence_span_ids": [
+          16,
+          18,
+          57
+        ],
+        "reason": "The hypothesis states that the agreement **shall not grant** the Receiving Party (VENDOR) **any right to Confidential Information**. However, the contract explicitly grants VENDOR **access to Confidential Information** (span_id 16) under strict conditions, including approval and compliance with laws. Additionally, VENDOR is obligated to **hold the Confidential Information in trust for BPS’s benefit** (span_id 18) and is restricted from disclosing it without BPS’s express written consent. While the agreement imposes strict confidentiality obligations, it does **not deny VENDOR any right to access or use Confidential Information**—it merely regulates its use. Thus, the hypothesis **contradicts** the contract’s explicit grant of access and trust obligations."
+      }
+    },
+    {
+      "mode": "reviewer",
+      "case_id": "contractnli:9:nda-17",
+      "document_id": "9",
+      "gold_label": "NotMentioned",
+      "label_transition": "regressed_to_wrong_label",
+      "initial": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-17",
+        "status": "completed",
+        "label": "NotMentioned",
+        "evidence_span_ids": [],
+        "reason": "No explicit mention of the Receiving Party creating a copy of Confidential Information under any circumstances is found in the provided spans. The clauses either restrict copying (e.g., span 59) or define obligations without granting permission for copying."
+      },
+      "assessment": {
+        "kind": "assessment",
+        "proposal": {
+          "outcome": "Contradiction",
+          "evidence_span_ids": [
+            59,
+            18,
+            58
+          ],
+          "reason": "The contract explicitly prohibits the **creation of copies** (e.g., 'duplicate,' 'recreate,' 'reprint') of Confidential Information without express written consent (span 59). Additionally, the VENDOR is obligated to use the Confidential Information **solely for the performance of services** (span 58) and must hold it in trust without unauthorized disclosure or reproduction (span 18). No clause permits the Receiving Party (VENDOR) to create copies under any circumstances, directly contradicting the hypothesis."
+        }
+      },
+      "adjudication": {
+        "kind": "adjudication",
+        "choice": "adopt",
+        "reason": "The contract explicitly prohibits the creation, duplication, or recreation of Confidential Information without express written consent (span 59). The VENDOR’s obligations include using the information solely for agreed services (span 58) and holding it in trust without unauthorized reproduction (span 18). No clause permits copying under any circumstances, directly contradicting the hypothesis."
+      },
+      "final": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-17",
+        "status": "completed",
+        "label": "Contradiction",
+        "evidence_span_ids": [
+          59,
+          18,
+          58
+        ],
+        "reason": "The contract explicitly prohibits the **creation of copies** (e.g., 'duplicate,' 'recreate,' 'reprint') of Confidential Information without express written consent (span 59). Additionally, the VENDOR is obligated to use the Confidential Information **solely for the performance of services** (span 58) and must hold it in trust without unauthorized disclosure or reproduction (span 18). No clause permits the Receiving Party (VENDOR) to create copies under any circumstances, directly contradicting the hypothesis."
+      }
+    },
+    {
+      "mode": "reviewer",
+      "case_id": "contractnli:9:nda-20",
+      "document_id": "9",
+      "gold_label": "NotMentioned",
+      "label_transition": "regressed_to_wrong_label",
+      "initial": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-20",
+        "status": "completed",
+        "label": "NotMentioned",
+        "evidence_span_ids": [],
+        "reason": "The contract explicitly requires the VENDOR to return or destroy all Confidential Information upon request or completion of services (spans 76, 77), with no exceptions or provisions allowing retention of Confidential Information after such actions. No clause permits or implies retention beyond these obligations."
+      },
+      "assessment": {
+        "kind": "assessment",
+        "proposal": {
+          "outcome": "Contradiction",
+          "evidence_span_ids": [
+            76,
+            77
+          ],
+          "reason": "The contract explicitly mandates that the VENDOR must **return or destroy all Confidential Information** upon request or completion of services (spans 76, 77). There is no provision allowing the VENDOR or Receiving Party to **retain** any Confidential Information after these actions. Thus, the hypothesis that the Receiving Party may retain some Confidential Information after return or destruction is **contradicted** by the contract's clear obligations."
+        }
+      },
+      "adjudication": {
+        "kind": "adjudication",
+        "choice": "adopt",
+        "reason": "The contract explicitly mandates the VENDOR to **return or destroy all Confidential Information** upon request or completion of services (spans 76, 77), with no exceptions or provisions allowing retention. The initial draft incorrectly labeled this as *NotMentioned*, but the assessment correctly identifies a **Contradiction** to the hypothesis. The evidence is complete and directly sourced."
+      },
+      "final": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "contractnli:9:nda-20",
+        "status": "completed",
+        "label": "Contradiction",
+        "evidence_span_ids": [
+          76,
+          77
+        ],
+        "reason": "The contract explicitly mandates that the VENDOR must **return or destroy all Confidential Information** upon request or completion of services (spans 76, 77). There is no provision allowing the VENDOR or Receiving Party to **retain** any Confidential Information after these actions. Thus, the hypothesis that the Receiving Party may retain some Confidential Information after return or destruction is **contradicted** by the contract's clear obligations."
+      }
+    }
+  ]
+}

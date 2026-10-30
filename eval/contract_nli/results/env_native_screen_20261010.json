@@ -1,0 +1,242 @@
+{
+  "schema_version": "env-native-screen-observation/v1",
+  "date": "2026-10-10",
+  "metadata_requests": 5,
+  "catalog_model_entries": 122,
+  "candidate_count": 3,
+  "accepted_chains": 0,
+  "results": [
+    {
+      "site": 3,
+      "model": "glm-4.6",
+      "root": "artifacts/verification/env-native-screen-20261010/site3-candidate",
+      "plan_sha256": "5edc4bd6db33a0373fb46407663ee1ce007e53d4b4abb9fdb3435ea39ef7469a",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "5edc4bd6db33a0373fb46407663ee1ce007e53d4b4abb9fdb3435ea39ef7469a",
+        "auditor_sha256": "29b847e391891450970a999351c82c6eea0dd4e634f761c61036e79874357c08",
+        "chain_gate_passed": false,
+        "decision_status": "failed",
+        "reason": "TIMEOUT",
+        "accounting": {
+          "reservations": 1,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 1,
+          "known_usage_requests": 0,
+          "unknown_usage_requests": 1,
+          "known_prompt_tokens": null,
+          "known_completion_tokens": null,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 0,
+        "tool_calls": 0,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      }
+    },
+    {
+      "site": 2,
+      "model": "glm-5.3",
+      "root": "artifacts/verification/env-native-screen-20261010/site2-candidate",
+      "plan_sha256": "ba3cc6af5b3c871b1c72f829aa5a135138714e6807a90fb54f4352acb8e9bf0e",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "ba3cc6af5b3c871b1c72f829aa5a135138714e6807a90fb54f4352acb8e9bf0e",
+        "auditor_sha256": "29b847e391891450970a999351c82c6eea0dd4e634f761c61036e79874357c08",
+        "chain_gate_passed": false,
+        "decision_status": "needs_review",
+        "reason": "Span 0 verbatim states the hypothesis: 'Employees on Project Amber may view the project records.' Span 1 restricts only outsiders and does not conflict. However, the controller reports the final phase with no remaining decision step available, so I cannot submit the decision action; the evidence supports Entailment citing span 0.",
+        "accounting": {
+          "reservations": 6,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 6,
+          "known_usage_requests": 6,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": 62915,
+          "known_completion_tokens": 537,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 6,
+        "tool_calls": 5,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      }
+    },
+    {
+      "site": 1,
+      "model": "mistral-small-latest",
+      "root": "artifacts/verification/env-native-screen-20261010/site1-candidate",
+      "plan_sha256": "e7ceb1b1417dc52fe7f03294bed1b12bc7d6f5201fb1aa094994d12f8d935a63",
+      "audit": {
+        "schema_version": "direct-action-chain/v1/audit",
+        "plan_sha256": "e7ceb1b1417dc52fe7f03294bed1b12bc7d6f5201fb1aa094994d12f8d935a63",
+        "auditor_sha256": "29b847e391891450970a999351c82c6eea0dd4e634f761c61036e79874357c08",
+        "chain_gate_passed": false,
+        "decision_status": "failed",
+        "reason": "INVALID_AGENT_ACTION",
+        "accounting": {
+          "reservations": 2,
+          "not_sent": 0,
+          "unknown_inflight": 0,
+          "recorded_requests": 2,
+          "known_usage_requests": 2,
+          "unknown_usage_requests": 0,
+          "known_prompt_tokens": 10754,
+          "known_completion_tokens": 175,
+          "unknown_inflight_usage": null
+        },
+        "native_completions": 2,
+        "tool_calls": 1,
+        "api_calls_in_audit": 0,
+        "limitations": "One original synthetic protocol smoke case; no semantic quality, long-context reliability or multi-Agent effect measured. Requested schema and response model do not authenticate upstream identity or enforcement."
+      }
+    }
+  ],
+  "diagnostics": [
+    {
+      "site": 3,
+      "model": "glm-4.6",
+      "tool_requests": [],
+      "controller_final_phase": {
+        "step": 1,
+        "phase": "investigate",
+        "remaining_steps_including_this": 6,
+        "remaining_case_model_calls": 6,
+        "remaining_tool_calls": 16,
+        "remaining_parameter_repairs": 2,
+        "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+      },
+      "last_payload_kind": "error",
+      "last_action": null,
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "action-smoke:amber:1",
+        "status": "failed",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "TIMEOUT"
+      },
+      "note": "Reported reasoning is the model's explanation, not proof of a controller budget bug. Final control event for GLM5.3 still grants this one decision call."
+    },
+    {
+      "site": 2,
+      "model": "glm-5.3",
+      "tool_requests": [
+        {
+          "operation": "read_document",
+          "start": 0,
+          "length": 2000
+        },
+        {
+          "operation": "read_spans",
+          "span_ids": [
+            0,
+            1
+          ]
+        },
+        {
+          "operation": "find_references",
+          "span_id": 0,
+          "limit": 10
+        },
+        {
+          "operation": "find_references",
+          "span_id": 1,
+          "limit": 10
+        },
+        {
+          "operation": "read_spans",
+          "span_ids": [
+            0
+          ]
+        }
+      ],
+      "controller_final_phase": {
+        "step": 6,
+        "phase": "final",
+        "remaining_steps_including_this": 1,
+        "remaining_case_model_calls": 1,
+        "remaining_tool_calls": 11,
+        "remaining_parameter_repairs": 2,
+        "instruction": "submit a decision with answer or a review with reason. No tools in this phase."
+      },
+      "last_payload_kind": "completion",
+      "last_action": {
+        "kind": "review",
+        "reason": "Span 0 verbatim states the hypothesis: 'Employees on Project Amber may view the project records.' Span 1 restricts only outsiders and does not conflict. However, the controller reports the final phase with no remaining decision step available, so I cannot submit the decision action; the evidence supports Entailment citing span 0."
+      },
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "action-smoke:amber:1",
+        "status": "needs_review",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "Span 0 verbatim states the hypothesis: 'Employees on Project Amber may view the project records.' Span 1 restricts only outsiders and does not conflict. However, the controller reports the final phase with no remaining decision step available, so I cannot submit the decision action; the evidence supports Entailment citing span 0."
+      },
+      "note": "Reported reasoning is the model's explanation, not proof of a controller budget bug. Final control event for GLM5.3 still grants this one decision call."
+    },
+    {
+      "site": 1,
+      "model": "mistral-small-latest",
+      "tool_requests": [
+        {
+          "operation": "search_clauses",
+          "query": "Employees on Project Amber may view the project records",
+          "limit": 5
+        }
+      ],
+      "controller_final_phase": {
+        "step": 2,
+        "phase": "investigate",
+        "remaining_steps_including_this": 5,
+        "remaining_case_model_calls": 5,
+        "remaining_tool_calls": 15,
+        "remaining_parameter_repairs": 2,
+        "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+      },
+      "last_payload_kind": "completion",
+      "last_action": {
+        "kind": "decision",
+        "answer": {
+          "outcome": "Entailment",
+          "citations": [
+            {
+              "span_id": 0,
+              "start": 0,
+              "end": 56,
+              "quote": "Employees on Project Amber may view the project records."
+            }
+          ],
+          "reason": "The hypothesis exactly matches the contractual clause in span 0, which explicitly grants employees on Project Amber the right to view the project records."
+        }
+      },
+      "decision": {
+        "schema_version": "contract-verification-decision/v1",
+        "case_id": "action-smoke:amber:1",
+        "status": "failed",
+        "label": null,
+        "evidence_span_ids": [],
+        "reason": "INVALID_AGENT_ACTION"
+      },
+      "note": "Reported reasoning is the model's explanation, not proof of a controller budget bug. Final control event for GLM5.3 still grants this one decision call."
+    }
+  ],
+  "accounting": {
+    "recorded_requests": 9,
+    "known_usage_requests": 8,
+    "unknown_usage_requests": 1,
+    "unknown_inflight": 0,
+    "known_prompt_tokens": 73669,
+    "known_completion_tokens": 712
+  },
+  "cost_amount": null,
+  "global_stop_reason": null,
+  "unrun_candidates": [],
+  "role_effect_evaluation_available": false,
+  "offline_tests_passed": 20,
+  "prior_files_unchanged": 415,
+  "api_calls_in_audit": 0,
+  "limitations": "One already observed original synthetic short case per candidate, fixed order, different requested model/site combinations, no repeats or semantic scoring. Successful native submissions do not imply a completed decision, server schema enforcement, long-input reliability or authenticated upstream identity. All failures/reviews retained; no role comparison performed."
+}

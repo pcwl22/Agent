@@ -1,0 +1,190 @@
+{
+  "protocol_sha256": "1424af45eac2111a111484786d6a2a6c65f4765b31fe347a285e88d1fc467e80",
+  "records": [
+    {
+      "mode": "self",
+      "case_id": "synthetic-binding-v1:1",
+      "source_events_sha256": "5241780df66ec9180a96b2352d6a8708083a2ea0af32d1aa8252253af1e37466",
+      "validation_errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Entailment",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    {
+      "mode": "self",
+      "case_id": "synthetic-binding-v1:6",
+      "source_events_sha256": "5241780df66ec9180a96b2352d6a8708083a2ea0af32d1aa8252253af1e37466",
+      "validation_errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    {
+      "mode": "reviewer",
+      "case_id": "synthetic-binding-v1:2",
+      "source_events_sha256": "a2c86c372c053c6ccbfe79e17568bf0a6213179ed797cc8f9f7d63be02339e05",
+      "validation_errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    },
+    {
+      "mode": "reviewer",
+      "case_id": "synthetic-binding-v1:6",
+      "source_events_sha256": "a2c86c372c053c6ccbfe79e17568bf0a6213179ed797cc8f9f7d63be02339e05",
+      "validation_errors": [
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "start"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "extra_forbidden",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations",
+            0,
+            "end"
+          ],
+          "msg": "Extra inputs are not permitted"
+        },
+        {
+          "type": "too_short",
+          "loc": [
+            "assessment",
+            "proposal",
+            "Contradiction",
+            "citations"
+          ],
+          "msg": "Tuple should have at least 1 item after validation, not 0",
+          "ctx": {
+            "field_type": "Tuple",
+            "min_length": 1,
+            "actual_length": 0
+          }
+        }
+      ]
+    }
+  ],
+  "scope": "Original failed responses replayed unchanged. No repair, retry or counterfactual score."
+}

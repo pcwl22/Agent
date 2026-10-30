@@ -1,0 +1,393 @@
+/*
+ * frontend/src/styles/feedback.css
+ * Feedback queue plus the rule candidates, real samples and evaluation cards
+ * that share its presentation primitives.
+ */
+
+.feedback-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.feedback-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #e7e7e7;
+  border-radius: 5px;
+  background: #fbfcfd;
+  padding: 12px;
+}
+
+.feedback-card-head,
+.feedback-action-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.feedback-card-head > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.feedback-card strong {
+  overflow: hidden;
+  color: #1f2329;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedback-card small,
+.feedback-card p {
+  color: #86909c;
+}
+
+.feedback-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.feedback-guide article {
+  display: grid;
+  gap: 5px;
+  border: 1px solid #d7e7ff;
+  border-radius: 5px;
+  background: #f6faff;
+  padding: 10px 12px;
+}
+
+.feedback-guide strong {
+  color: #0052d9;
+  font-size: 13px;
+}
+
+.feedback-guide p {
+  margin: 0;
+  color: #4e5969;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.feedback-priority {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.feedback-priority.high {
+  background: #fff2f0;
+  color: #c9353f;
+}
+
+.feedback-priority.medium {
+  background: #fff7e8;
+  color: #ad6800;
+}
+
+.feedback-priority.low {
+  background: #f2f3f5;
+  color: #606266;
+}
+
+.feedback-action-row span {
+  color: #1f2329;
+  font-weight: 800;
+}
+
+.feedback-bars {
+  display: flex;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 999px;
+  background: #eef0f3;
+}
+
+.feedback-bars span {
+  display: block;
+  min-width: 0;
+  transition: width 0.2s ease;
+}
+
+.feedback-bars .confirmed {
+  background: #00a870;
+}
+
+.feedback-bars .dismissed {
+  background: #d54941;
+}
+
+.feedback-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.feedback-card-actions .text-button {
+  min-height: 28px;
+  padding-inline: 0;
+}
+
+.candidate-queue {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.candidate-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid #e7e7e7;
+  border-radius: 5px;
+  background: #fbfcfd;
+  padding: 14px;
+}
+
+.candidate-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.candidate-meta span {
+  border: 1px solid #e5e6eb;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #4e5969;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.candidate-card p {
+  color: #4e5969;
+}
+
+.candidate-examples {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.candidate-examples strong {
+  color: #1f2329;
+}
+
+.candidate-examples blockquote {
+  overflow: hidden;
+  max-height: 180px;
+  white-space: pre-wrap;
+}
+
+.candidate-provenance-note,
+.sample-provenance {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #d7e7ff;
+  border-radius: 5px;
+  background: #f6faff;
+  padding: 9px 10px;
+}
+
+.candidate-provenance-note strong,
+.sample-provenance.verified strong {
+  color: #0052d9;
+}
+
+.candidate-provenance-note span,
+.candidate-provenance-note small,
+.sample-provenance small {
+  color: #606266;
+  font-size: 12px;
+}
+
+.sample-provenance.unverified {
+  border-color: #ffe3bd;
+  background: #fff8e8;
+}
+
+.sample-provenance.unverified strong {
+  color: #ad6800;
+}
+
+.candidate-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid #eef0f3;
+  padding-top: 10px;
+}
+
+.empty-results.compact {
+  padding: 8px 0 0;
+}
+
+.evaluation-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.evaluation-grid.compact-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.real-sample-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(360px, 1.1fr);
+  gap: 14px;
+}
+
+.real-sample-grid.read-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rule-pick-panel {
+  border: 1px solid #e7e7e7;
+  border-radius: 5px;
+  background: #fbfcfd;
+  overflow: hidden;
+}
+
+.rule-pick-panel > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  padding: 10px 12px;
+  list-style-position: inside;
+}
+
+.rule-pick-panel > summary > span:first-of-type {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+
+.rule-pick-panel strong {
+  color: #1f2329;
+}
+
+.rule-pick-panel small {
+  color: #86909c;
+}
+
+.rule-pick-list {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid #e7e7e7;
+  background: #f5f7fa;
+  padding: 8px;
+}
+
+.rule-pick-list.compact {
+  max-height: 150px;
+}
+
+.rule-pick-item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: start;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 8px;
+}
+
+.rule-pick-item input {
+  width: 16px;
+  min-height: 16px;
+  margin-top: 3px;
+}
+
+.rule-pick-item span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rule-pick-item strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eval-case-card > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.sample-result-card {
+  align-content: start;
+}
+
+.sample-result-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.sample-result-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-rule-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sample-rule-tags span {
+  border: 1px solid #e7e7e7;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #4e5969;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sample-result-detail {
+  display: grid;
+  gap: 3px;
+  border-left: 3px solid #d54941;
+  background: #fff7f6;
+  padding: 7px 9px;
+}
+
+.sample-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid #eef0f3;
+  padding-top: 6px;
+}
+
+.eval-case-card meter {
+  width: 100%;
+  height: 10px;
+}

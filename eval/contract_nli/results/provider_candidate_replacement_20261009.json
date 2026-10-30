@@ -1,0 +1,268 @@
+{
+  "schema_version": "provider-stability-audit/v1",
+  "status": "stopped",
+  "reason": "SERVICE_ERROR_CIRCUIT_OPEN",
+  "plan_sha256": "7f80c9a9412d2e5afa5789bc622634eb6e01bc32fbf612271097a9fed44b60ca",
+  "journal_sha256": "8eeacac3110e671f74e615cae4474b90a227937b3bcd33b6baa89f9fedca1e8c",
+  "audit_source_sha256": "e82049d2e6c5a8cd67d445fe49ca58ab68ea583db12deb623612a85a148f5bee",
+  "provider": {
+    "endpoint": "https://elysiver.h-e.top/v1/chat/completions",
+    "requested_model": "grok-4.3",
+    "site": 2
+  },
+  "accounting": {
+    "reservations": 6,
+    "not_sent": 0,
+    "unknown_inflight": 0,
+    "recorded_requests": 6,
+    "known_usage_requests": 3,
+    "unknown_usage_requests": 3,
+    "known_prompt_tokens": 44717,
+    "known_completion_tokens": 2248,
+    "unknown_inflight_usage": null
+  },
+  "planned_probes": 16,
+  "persisted_probes": 6,
+  "unknown_inflight": 0,
+  "requests_linked_to_terminal_cases": 6,
+  "receipt_only_requests": 0,
+  "unrun_probe_ids": [
+    "probe-07",
+    "probe-08",
+    "probe-09",
+    "probe-10",
+    "probe-11",
+    "probe-12",
+    "probe-13",
+    "probe-14",
+    "probe-15",
+    "probe-16"
+  ],
+  "cells": {
+    "short-small-60": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 1,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [
+        34.844
+      ],
+      "successful_latencies_seconds": [
+        34.844
+      ]
+    },
+    "short-small-120": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "short-large-60": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {
+        "TIMEOUT": 1
+      },
+      "recorded_latencies_seconds": [
+        60.578
+      ],
+      "successful_latencies_seconds": []
+    },
+    "short-large-120": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {
+        "TIMEOUT": 1
+      },
+      "recorded_latencies_seconds": [
+        120.531
+      ],
+      "successful_latencies_seconds": []
+    },
+    "long-small-60": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 1,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [
+        13.188
+      ],
+      "successful_latencies_seconds": [
+        13.188
+      ]
+    },
+    "long-small-120": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 1,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [
+        22.875
+      ],
+      "successful_latencies_seconds": [
+        22.875
+      ]
+    },
+    "long-large-60": {
+      "planned": 2,
+      "recorded": 0,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {},
+      "recorded_latencies_seconds": [],
+      "successful_latencies_seconds": []
+    },
+    "long-large-120": {
+      "planned": 2,
+      "recorded": 1,
+      "complete_cell": false,
+      "passed": 0,
+      "pass_rate": null,
+      "provider_errors": {
+        "TIMEOUT": 1
+      },
+      "recorded_latencies_seconds": [
+        120.281
+      ],
+      "successful_latencies_seconds": []
+    }
+  },
+  "rows": [
+    {
+      "probe_id": "probe-01",
+      "task_id": "r1-short-small",
+      "repeat": 1,
+      "context": "short",
+      "output": "small",
+      "timeout": 60,
+      "source_characters": 2975,
+      "requested_records": 3,
+      "latency_seconds": 34.844,
+      "outcome": {
+        "json_object_valid": true,
+        "exact_match": true,
+        "passed": true,
+        "finish_reason": "stop"
+      },
+      "error_code": null,
+      "terminal_case_saved": true,
+      "usage": {
+        "completion_tokens": 930,
+        "prompt_tokens": 1319,
+        "total_tokens": 2249
+      }
+    },
+    {
+      "probe_id": "probe-02",
+      "task_id": "r1-long-large",
+      "repeat": 1,
+      "context": "long",
+      "output": "large",
+      "timeout": 120,
+      "source_characters": 60767,
+      "requested_records": 48,
+      "latency_seconds": 120.281,
+      "outcome": null,
+      "error_code": "TIMEOUT",
+      "terminal_case_saved": true,
+      "usage": null
+    },
+    {
+      "probe_id": "probe-03",
+      "task_id": "r1-short-large",
+      "repeat": 1,
+      "context": "short",
+      "output": "large",
+      "timeout": 120,
+      "source_characters": 2975,
+      "requested_records": 48,
+      "latency_seconds": 120.531,
+      "outcome": null,
+      "error_code": "TIMEOUT",
+      "terminal_case_saved": true,
+      "usage": null
+    },
+    {
+      "probe_id": "probe-04",
+      "task_id": "r1-long-small",
+      "repeat": 1,
+      "context": "long",
+      "output": "small",
+      "timeout": 60,
+      "source_characters": 60767,
+      "requested_records": 3,
+      "latency_seconds": 13.188,
+      "outcome": {
+        "json_object_valid": true,
+        "exact_match": true,
+        "passed": true,
+        "finish_reason": "stop"
+      },
+      "error_code": null,
+      "terminal_case_saved": true,
+      "usage": {
+        "completion_tokens": 831,
+        "prompt_tokens": 14563,
+        "total_tokens": 15394
+      }
+    },
+    {
+      "probe_id": "probe-05",
+      "task_id": "r1-long-small",
+      "repeat": 1,
+      "context": "long",
+      "output": "small",
+      "timeout": 120,
+      "source_characters": 60767,
+      "requested_records": 3,
+      "latency_seconds": 22.875,
+      "outcome": {
+        "json_object_valid": true,
+        "exact_match": true,
+        "passed": true,
+        "finish_reason": "stop"
+      },
+      "error_code": null,
+      "terminal_case_saved": true,
+      "usage": {
+        "completion_tokens": 487,
+        "prompt_tokens": 28835,
+        "total_tokens": 29322
+      }
+    },
+    {
+      "probe_id": "probe-06",
+      "task_id": "r1-short-large",
+      "repeat": 1,
+      "context": "short",
+      "output": "large",
+      "timeout": 60,
+      "source_characters": 2975,
+      "requested_records": 48,
+      "latency_seconds": 60.578,
+      "outcome": null,
+      "error_code": "TIMEOUT",
+      "terminal_case_saved": true,
+      "usage": null
+    }
+  ],
+  "cost_amount": null,
+  "limitations": "Two sequential observations per cell on one proxy/model alias, fixed balanced order, no independence/production availability claim. Total provider elapsed time does not separate networking/queueing/prefill/reasoning/decoding. urllib timeout applies to blocking operations, not a guaranteed total wall deadline. Dispatch budget does not interrupt a running transport. Synthetic extraction differs from agent reasoning; longer timeout is not yet validated for the contract pipeline. No trusted price schedule or model-identity attestation."
+}

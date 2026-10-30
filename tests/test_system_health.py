@@ -1,5 +1,7 @@
 """System capability flags exposed to operator consoles."""
 
+from app.ports.views import attach_aggregate_views
+
 import hashlib
 import json
 
@@ -24,6 +26,40 @@ def test_liveness_is_independent_from_database_and_rule_state():
     from app.routers.system import liveness
 
     assert liveness().model_dump() == {"status": "ok"}
+
+
+def test_readiness_does_not_trust_a_pool_object_when_query_fails(monkeypatch):
+    from app.routers import system
+
+    class DisconnectedStore(InMemoryStore):
+        _pool = object()
+
+        def get_rule_runtime_revision(self):
+            raise RuntimeError("disconnected")
+
+    monkeypatch.setattr(settings, "database_url", "postgresql://test-only")
+    monkeypatch.setattr(system.rule_service, "sync_rule_state", lambda *args, **kwargs: None)
+    response = system._build_readiness(DisconnectedStore(), ("default",))
+    assert response.checks["database"] == "error"
+    assert response.status == "degraded"
+
+
+def test_readiness_accepts_readonly_query_even_when_no_rule_row_exists(monkeypatch):
+    from app.routers import system
+
+    class ConnectedStore(InMemoryStore):
+        calls = 0
+
+        def get_rule_runtime_revision(self):
+            self.calls += 1
+            return None
+
+    store = ConnectedStore()
+    monkeypatch.setattr(settings, "database_url", "postgresql://test-only")
+    monkeypatch.setattr(system.rule_service, "sync_rule_state", lambda *args, **kwargs: None)
+    response = system._build_readiness(store, ("default",))
+    assert store.calls == 1
+    assert response.checks["database"] == "ok"
 
 
 def test_readiness_checks_union_of_authenticated_and_worker_tenants(monkeypatch):
@@ -168,6 +204,7 @@ def test_health_does_not_write_shared_rule_state_and_reports_from_engine():
             super().__init__()
             self.runtime_state = None
             self.initialization_calls = 0
+            attach_aggregate_views(self)
 
         def get_rule_runtime_state(self):
             return self.runtime_state
@@ -205,6 +242,9 @@ def test_health_reports_existing_zero_rule_state_as_degraded():
     empty_snapshot["rules"] = []
 
     class ExistingEmptySharedStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(empty_snapshot, revision=3, active_version_id=None)
 
@@ -222,6 +262,9 @@ def test_health_reports_all_disabled_rules_as_degraded():
         rule["enabled"] = False
 
     class DisabledSharedStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return dict(disabled_snapshot, revision=4, active_version_id=None)
 
@@ -237,6 +280,9 @@ def test_production_health_is_degraded_until_signed_runtime_exists(monkeypatch):
     agent = ContractReviewAgent()
 
     class MissingRuntimeStore(InMemoryStore):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            attach_aggregate_views(self)
         def get_rule_runtime_state(self):
             return None
 

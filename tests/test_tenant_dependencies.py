@@ -8,7 +8,7 @@ import time
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from app import dependencies
+from app import dependencies, runtime
 from app.auth import ActorContext, get_actor_context
 from app.storage import InMemoryStore
 from app.services.exceptions import TenantNotProvisionedError
@@ -98,6 +98,19 @@ def test_unknown_authenticated_tenant_returns_service_unavailable() -> None:
     assert response.json()["detail"] == "当前凭证所属租户不存在或未启用"
 
 
+def test_http_and_runtime_factories_share_identity_and_overrides() -> None:
+    # FastAPI dependency_overrides relies on the original callable identity.
+    assert dependencies.get_store is runtime.get_store
+    assert dependencies.get_agent is runtime.get_agent
+    store = InMemoryStore()
+    dependencies.set_store_override(store)
+    assert runtime.get_store() is store
+    agent = runtime.get_agent_for_tenant("shared-factory")
+    dependencies.set_agent_override(agent)
+    assert runtime.get_agent() is agent
+    assert dependencies.get_tenant_agent(_actor("shared-factory")) is agent
+
+
 def test_tenant_agent_cache_reuses_within_tenant_and_isolates_tenants() -> None:
     tenant_a = dependencies.get_tenant_agent(_actor("tenant-a", "actor-a"))
     tenant_a_again = dependencies.get_tenant_agent(_actor("tenant-a", "actor-a-2"))
@@ -147,7 +160,7 @@ def test_store_first_access_is_concurrency_safe(monkeypatch) -> None:
 
     dependencies.set_store_override(None)
     dependencies.close_store()
-    monkeypatch.setattr(dependencies, "_build_store", build_store)
+    monkeypatch.setattr(runtime, "_build_store", build_store)
 
     with ThreadPoolExecutor(max_workers=12) as executor:
         stores = list(executor.map(lambda _index: dependencies.get_store(), range(24)))
@@ -190,7 +203,7 @@ def test_reset_and_close_clear_tenant_agent_cache() -> None:
 
 def test_tenant_agent_cache_evicts_least_recently_used_tenant(monkeypatch) -> None:
     dependencies.reset_overrides()
-    monkeypatch.setattr(dependencies.settings, "agent_cache_max_tenants", 2)
+    monkeypatch.setattr(runtime.settings, "agent_cache_max_tenants", 2)
     first = dependencies.get_agent_for_tenant("tenant-lru-a")
     dependencies.get_agent_for_tenant("tenant-lru-b")
     dependencies.get_agent_for_tenant("tenant-lru-c")

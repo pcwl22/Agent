@@ -1,0 +1,326 @@
+{
+  "schema_version": "agent-control-comparison/v1",
+  "date": "2026-10-05",
+  "protocol_sha256": "c326ea44c88f0a25224e597ceeafc527596c9b67f6e5422fcd3cfc7512168eab",
+  "selection": "same first complete development document, all 17 hypotheses; not a held-out cohort",
+  "case_ids": [
+    "contractnli:3:nda-1",
+    "contractnli:3:nda-10",
+    "contractnli:3:nda-11",
+    "contractnli:3:nda-12",
+    "contractnli:3:nda-13",
+    "contractnli:3:nda-15",
+    "contractnli:3:nda-16",
+    "contractnli:3:nda-17",
+    "contractnli:3:nda-18",
+    "contractnli:3:nda-19",
+    "contractnli:3:nda-2",
+    "contractnli:3:nda-20",
+    "contractnli:3:nda-3",
+    "contractnli:3:nda-4",
+    "contractnli:3:nda-5",
+    "contractnli:3:nda-7",
+    "contractnli:3:nda-8"
+  ],
+  "reference": {
+    "run": "artifacts\\verification\\p3-compare-dev2-recovered-20261005\\agent",
+    "manifest_sha256": "93e00a27d4cc32e7fe7866a11bce7a7fdaffca844e0a60ba2e9bbdfc0d857702",
+    "metrics": {
+      "cases": 17,
+      "documents": 1,
+      "completed": 15,
+      "coverage": 0.8823529411764706,
+      "accuracy": 0.6470588235294118,
+      "selective_accuracy": 0.7333333333333333,
+      "macro_f1": 0.41111111111111115,
+      "document_macro_accuracy": 0.6470588235294118,
+      "joint_exact_accuracy": 0.11764705882352941,
+      "status_counts": {
+        "completed": 15,
+        "failed": 1,
+        "needs_review": 1
+      },
+      "by_class": {
+        "Entailment": {
+          "tp": 10,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1.0,
+          "recall": 0.7142857142857143,
+          "f1": 0.8333333333333334,
+          "support": 14
+        },
+        "Contradiction": {
+          "tp": 1,
+          "fp": 3,
+          "fn": 0,
+          "precision": 0.25,
+          "recall": 1.0,
+          "f1": 0.4,
+          "support": 1
+        },
+        "NotMentioned": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 2
+        }
+      },
+      "confusion_matrix": {
+        "Entailment": {
+          "Entailment": 10,
+          "Contradiction": 3,
+          "NotMentioned": 1,
+          "NoDecision": 0
+        },
+        "Contradiction": {
+          "Entailment": 0,
+          "Contradiction": 1,
+          "NotMentioned": 0,
+          "NoDecision": 0
+        },
+        "NotMentioned": {
+          "Entailment": 0,
+          "Contradiction": 0,
+          "NotMentioned": 0,
+          "NoDecision": 2
+        }
+      },
+      "evidence": {
+        "eligible_cases": 15,
+        "unit": "official_span_id",
+        "tp": 13,
+        "fp": 14,
+        "fn": 11,
+        "precision": 0.48148148148148145,
+        "recall": 0.5416666666666666,
+        "f1": 0.5098039215686274,
+        "exact_match": 0.13333333333333333
+      }
+    },
+    "controls": {
+      "calls": 82,
+      "tool_calls": 66,
+      "status_counts": {
+        "completed": 15,
+        "failed": 1,
+        "needs_review": 1
+      },
+      "non_completed_reasons": {
+        "INVALID_AGENT_ACTION": 1,
+        "STEP_BUDGET": 1
+      },
+      "prompt_tokens": 488523,
+      "completion_tokens": 3648,
+      "parameter_repair_feedbacks": 0,
+      "final_phase_cases": []
+    },
+    "evidence": {
+      "cases": 17,
+      "documents": 1,
+      "evidence_eligible_cases": 15,
+      "gold_spans": 24,
+      "returned_gold_spans": 16,
+      "submitted_gold_spans": 16,
+      "returned_span_micro_recall": 0.6666666666666666,
+      "submitted_span_micro_recall": 0.6666666666666666,
+      "all_gold_submitted_cases": 7,
+      "all_gold_submitted_rate": 0.4666666666666667,
+      "document_macro_submitted_recall": 0.6666666666666666,
+      "mean_source_character_fraction": 0.20786214324178784,
+      "gold_not_retrieved": 8,
+      "gold_retrieved_not_submitted": 0,
+      "gold_submitted_not_cited": 3,
+      "extra_citations": 14,
+      "completed_label_errors_with_all_gold_submitted": 1,
+      "status_counts": {
+        "completed": 15,
+        "failed": 1,
+        "needs_review": 1
+      },
+      "tool_calls": 66,
+      "unsubmitted_tool_calls": 1
+    }
+  },
+  "candidate": {
+    "run": "artifacts\\verification\\p3-agent-v3-dev1-20261005",
+    "manifest_sha256": "9d3599d007a7aa0b08696d508e31ee41203309879defc60dcf01b7921b01b96f",
+    "summary": {
+      "model_quality_evaluation_available": true,
+      "metrics": {
+        "cases": 17,
+        "documents": 1,
+        "completed": 13,
+        "coverage": 0.7647058823529411,
+        "accuracy": 0.6470588235294118,
+        "selective_accuracy": 0.8461538461538461,
+        "macro_f1": 0.29333333333333333,
+        "document_macro_accuracy": 0.6470588235294118,
+        "joint_exact_accuracy": 0.17647058823529413,
+        "status_counts": {
+          "completed": 13,
+          "failed": 3,
+          "needs_review": 1
+        },
+        "by_class": {
+          "Entailment": {
+            "tp": 11,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1.0,
+            "recall": 0.7857142857142857,
+            "f1": 0.88,
+            "support": 14
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 2,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 2
+          }
+        },
+        "confusion_matrix": {
+          "Entailment": {
+            "Entailment": 11,
+            "Contradiction": 2,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "Contradiction": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 1
+          },
+          "NotMentioned": {
+            "Entailment": 0,
+            "Contradiction": 0,
+            "NotMentioned": 0,
+            "NoDecision": 2
+          }
+        },
+        "evidence": {
+          "eligible_cases": 15,
+          "unit": "official_span_id",
+          "tp": 13,
+          "fp": 9,
+          "fn": 11,
+          "precision": 0.5909090909090909,
+          "recall": 0.5416666666666666,
+          "f1": 0.5652173913043478,
+          "exact_match": 0.2
+        }
+      },
+      "runtime": {
+        "wall_seconds": 477.31,
+        "response_models": {
+          "ministral-14b-latest": 80
+        },
+        "case_latency_p50_ms": 24047.0,
+        "case_latency_p95_ms": 48172.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 80,
+          "known_usage_attempts": 80,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 501697,
+          "reported_completion_tokens": 3421
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "error_categories": {
+        "label_error": 2,
+        "evidence_extra": 6,
+        "evidence_missing": 7,
+        "not_completed": 4
+      },
+      "provenance": {
+        "run_manifest_sha256": "9d3599d007a7aa0b08696d508e31ee41203309879defc60dcf01b7921b01b96f",
+        "dataset_manifest_sha256": "9f339069a0bcc7d19e25208c6a2dff8827655091f1424281254f643f2912119b",
+        "split": "dev",
+        "prompt_version": "bounded-tool-agent-v3",
+        "analysis_sources": {
+          "analyze_run.py": "bd4cae5132a5211009c0e989a5a23a016582d274bdb2a4ce51731c9b716b8122",
+          "scoring.py": "9a87818be9464e960436a61ccc8dfd3cd7b45d63b762642aff466a342ecf9ef2"
+        }
+      },
+      "note": "Development baseline; automatic error categories are symptoms, not semantic diagnoses. When no decisions completed, scores describe execution failure, not model quality."
+    },
+    "controls": {
+      "calls": 80,
+      "tool_calls": 63,
+      "status_counts": {
+        "completed": 13,
+        "failed": 3,
+        "needs_review": 1
+      },
+      "non_completed_reasons": {
+        "INVALID_AGENT_ACTION": 3,
+        "No explicit clause in the provided spans mandates the Receiving Party to notify the Disclosing Party when required by law, regulation, or judicial process to disclose Confidential Information. The document does not mention such a notification obligation.": 1
+      },
+      "prompt_tokens": 501697,
+      "completion_tokens": 3421,
+      "parameter_repair_feedbacks": 0,
+      "final_phase_cases": [
+        {
+          "case_id": "contractnli:3:nda-7",
+          "status": "failed",
+          "reason": "INVALID_AGENT_ACTION"
+        },
+        {
+          "case_id": "contractnli:3:nda-8",
+          "status": "needs_review",
+          "reason": "No explicit clause in the provided spans mandates the Receiving Party to notify the Disclosing Party when required by law, regulation, or judicial process to disclose Confidential Information. The document does not mention such a notification obligation."
+        }
+      ]
+    },
+    "evidence": {
+      "cases": 17,
+      "documents": 1,
+      "evidence_eligible_cases": 15,
+      "gold_spans": 24,
+      "returned_gold_spans": 18,
+      "submitted_gold_spans": 18,
+      "returned_span_micro_recall": 0.75,
+      "submitted_span_micro_recall": 0.75,
+      "all_gold_submitted_cases": 9,
+      "all_gold_submitted_rate": 0.6,
+      "document_macro_submitted_recall": 0.75,
+      "mean_source_character_fraction": 0.16996103772688395,
+      "gold_not_retrieved": 6,
+      "gold_retrieved_not_submitted": 0,
+      "gold_submitted_not_cited": 5,
+      "extra_citations": 9,
+      "completed_label_errors_with_all_gold_submitted": 1,
+      "status_counts": {
+        "completed": 13,
+        "failed": 3,
+        "needs_review": 1
+      },
+      "tool_calls": 63,
+      "unsubmitted_tool_calls": 0
+    }
+  },
+  "limitations": [
+    "Single previously observed development document; no significance or generalization claim.",
+    "V3 changes tool guidance, bounded parameter correction and final-slot controller together; not isolated per-feature ablations.",
+    "Old/new runs are at different times through a gateway; underlying model identity not independently verified.",
+    "All failures and refusals retained; no outcome-selected reruns."
+  ]
+}

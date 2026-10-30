@@ -1,0 +1,4952 @@
+{
+  "plan_sha256": "cd368b76e53393ad6376e2a8d976d7fbfd221552063d0e77e296bda617a2dadf",
+  "summary_sha256": "96887a28c8a94faf50d44b34f3ad7670992eb8cb414601492c7bee3ca7a42347",
+  "table": {
+    "repeat-2": {
+      "initial": {
+        "cases": 34,
+        "label_correct": 20,
+        "joint_correct": 11,
+        "completed": 30,
+        "statuses": {
+          "completed": 30,
+          "failed": 3,
+          "needs_review": 1
+        },
+        "macro_f1": 0.5425810904071774,
+        "by_class": {
+          "Entailment": {
+            "tp": 12,
+            "fp": 1,
+            "fn": 10,
+            "precision": 0.9230769230769231,
+            "recall": 0.5454545454545454,
+            "f1": 0.6857142857142857,
+            "support": 22
+          },
+          "Contradiction": {
+            "tp": 1,
+            "fp": 4,
+            "fn": 0,
+            "precision": 0.2,
+            "recall": 1.0,
+            "f1": 0.3333333333333333,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 7,
+            "fp": 5,
+            "fn": 4,
+            "precision": 0.5833333333333334,
+            "recall": 0.6363636363636364,
+            "f1": 0.6086956521739131,
+            "support": 11
+          }
+        },
+        "evidence": {
+          "eligible_cases": 23,
+          "unit": "official_span_id",
+          "tp": 23,
+          "fp": 9,
+          "fn": 34,
+          "precision": 0.71875,
+          "recall": 0.40350877192982454,
+          "f1": 0.5168539325842697,
+          "exact_match": 0.2608695652173913
+        },
+        "runtime": {
+          "wall_seconds": 1356.72,
+          "response_models": {
+            "qwen3.8-27b-262k": 152
+          },
+          "case_latency_p50_ms": 37836.5,
+          "case_latency_p95_ms": 88875.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 156,
+            "known_usage_attempts": 152,
+            "unknown_usage_attempts": 4,
+            "reported_prompt_tokens": 1365847,
+            "reported_completion_tokens": 56068
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "revision": null,
+        "attributed_calls": 156,
+        "run_status": "finished",
+        "abort_code": null,
+        "newly_called_cases": 34,
+        "zero_call_stop_cases": 0
+      },
+      "self": {
+        "cases": 34,
+        "label_correct": 2,
+        "joint_correct": 1,
+        "completed": 2,
+        "statuses": {
+          "completed": 2,
+          "failed": 31,
+          "needs_review": 1
+        },
+        "macro_f1": 0.08454106280193237,
+        "by_class": {
+          "Entailment": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 21,
+            "precision": 1.0,
+            "recall": 0.045454545454545456,
+            "f1": 0.08695652173913043,
+            "support": 22
+          },
+          "Contradiction": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 1
+          },
+          "NotMentioned": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 10,
+            "precision": 1.0,
+            "recall": 0.09090909090909091,
+            "f1": 0.16666666666666666,
+            "support": 11
+          }
+        },
+        "evidence": {
+          "eligible_cases": 23,
+          "unit": "official_span_id",
+          "tp": 1,
+          "fp": 2,
+          "fn": 56,
+          "precision": 0.3333333333333333,
+          "recall": 0.017543859649122806,
+          "f1": 0.03333333333333333,
+          "exact_match": 0.0
+        },
+        "runtime": {
+          "wall_seconds": 116.53,
+          "response_models": {
+            "qwen3.8-27b-262k": 5
+          },
+          "case_latency_p50_ms": 0.0,
+          "case_latency_p95_ms": 37453.0,
+          "latency_scope": "case execution including retries, excludes executor queue time",
+          "usage": {
+            "attempts": 6,
+            "known_usage_attempts": 5,
+            "unknown_usage_attempts": 1,
+            "reported_prompt_tokens": 73156,
+            "reported_completion_tokens": 6712
+          },
+          "cost": null,
+          "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+        },
+        "revision": {
+          "cases": 34,
+          "counts": {
+            "initial_correct": 20,
+            "initial_incorrect_or_no_decision": 14,
+            "regressed_to_wrong_label": 0,
+            "regressed_to_no_decision": 18,
+            "corrected_wrong_label": 0,
+            "recovered_no_decision": 0,
+            "no_decision_to_wrong_label": 0,
+            "retained_correct": 2,
+            "remained_incorrect_or_no_decision": 14,
+            "joint_gained": 0,
+            "joint_lost": 10
+          },
+          "initial_correct_lost_rate": 0.9,
+          "wrong_label_introduced_rate": 0.0,
+          "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+          "transitions": [
+            {
+              "case_id": "contractnli:13:nda-1",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "contractnli:13:nda-10",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-11",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "retained_correct"
+            },
+            {
+              "case_id": "contractnli:13:nda-12",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-13",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-15",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-16",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-17",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-18",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-19",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-2",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-20",
+              "document_id": "13",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-3",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-4",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-5",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-7",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:13:nda-8",
+              "document_id": "13",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-1",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-10",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-11",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-12",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-13",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-15",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-16",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-17",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-18",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-19",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-2",
+              "document_id": "16",
+              "gold_label": "Contradiction",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-20",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-3",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-4",
+              "document_id": "16",
+              "gold_label": "NotMentioned",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-5",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "regressed_to_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-7",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            },
+            {
+              "case_id": "contractnli:16:nda-8",
+              "document_id": "16",
+              "gold_label": "Entailment",
+              "label_transition": "remained_incorrect_or_no_decision"
+            }
+          ]
+        },
+        "attributed_calls": 162,
+        "run_status": "finished",
+        "abort_code": "RATE_LIMIT_CIRCUIT_OPEN",
+        "newly_called_cases": 3,
+        "zero_call_stop_cases": 30
+      }
+    }
+  },
+  "per_document": {
+    "repeat-2": {
+      "initial": {
+        "13": {
+          "cases": 17,
+          "documents": 1,
+          "completed": 15,
+          "coverage": 0.8823529411764706,
+          "accuracy": 0.5294117647058824,
+          "selective_accuracy": 0.6,
+          "macro_f1": 0.3703703703703704,
+          "document_macro_accuracy": 0.5294117647058824,
+          "joint_exact_accuracy": 0.17647058823529413,
+          "status_counts": {
+            "completed": 15,
+            "failed": 1,
+            "needs_review": 1
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 7,
+              "fp": 1,
+              "fn": 6,
+              "precision": 0.875,
+              "recall": 0.5384615384615384,
+              "f1": 0.6666666666666666,
+              "support": 13
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 2,
+              "fp": 3,
+              "fn": 2,
+              "precision": 0.4,
+              "recall": 0.5,
+              "f1": 0.4444444444444444,
+              "support": 4
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 7,
+              "Contradiction": 2,
+              "NotMentioned": 3,
+              "NoDecision": 1
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 1,
+              "Contradiction": 0,
+              "NotMentioned": 2,
+              "NoDecision": 1
+            }
+          },
+          "evidence": {
+            "eligible_cases": 13,
+            "unit": "official_span_id",
+            "tp": 14,
+            "fp": 8,
+            "fn": 26,
+            "precision": 0.6363636363636364,
+            "recall": 0.35,
+            "f1": 0.45161290322580644,
+            "exact_match": 0.15384615384615385
+          }
+        },
+        "16": {
+          "cases": 17,
+          "documents": 1,
+          "completed": 15,
+          "coverage": 0.8823529411764706,
+          "accuracy": 0.6470588235294118,
+          "selective_accuracy": 0.7333333333333333,
+          "macro_f1": 0.6428571428571429,
+          "document_macro_accuracy": 0.6470588235294118,
+          "joint_exact_accuracy": 0.47058823529411764,
+          "status_counts": {
+            "completed": 15,
+            "failed": 2
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 5,
+              "fp": 0,
+              "fn": 4,
+              "precision": 1.0,
+              "recall": 0.5555555555555556,
+              "f1": 0.7142857142857143,
+              "support": 9
+            },
+            "Contradiction": {
+              "tp": 1,
+              "fp": 2,
+              "fn": 0,
+              "precision": 0.3333333333333333,
+              "recall": 1.0,
+              "f1": 0.5,
+              "support": 1
+            },
+            "NotMentioned": {
+              "tp": 5,
+              "fp": 2,
+              "fn": 2,
+              "precision": 0.7142857142857143,
+              "recall": 0.7142857142857143,
+              "f1": 0.7142857142857143,
+              "support": 7
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 5,
+              "Contradiction": 1,
+              "NotMentioned": 2,
+              "NoDecision": 1
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 1,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 1,
+              "NotMentioned": 5,
+              "NoDecision": 1
+            }
+          },
+          "evidence": {
+            "eligible_cases": 10,
+            "unit": "official_span_id",
+            "tp": 9,
+            "fp": 1,
+            "fn": 8,
+            "precision": 0.9,
+            "recall": 0.5294117647058824,
+            "f1": 0.6666666666666666,
+            "exact_match": 0.4
+          }
+        }
+      },
+      "self": {
+        "13": {
+          "cases": 17,
+          "documents": 1,
+          "completed": 2,
+          "coverage": 0.11764705882352941,
+          "accuracy": 0.11764705882352941,
+          "selective_accuracy": 1.0,
+          "macro_f1": 0.18095238095238098,
+          "document_macro_accuracy": 0.11764705882352941,
+          "joint_exact_accuracy": 0.058823529411764705,
+          "status_counts": {
+            "completed": 2,
+            "failed": 14,
+            "needs_review": 1
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 12,
+              "precision": 1.0,
+              "recall": 0.07692307692307693,
+              "f1": 0.14285714285714285,
+              "support": 13
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "NotMentioned": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 3,
+              "precision": 1.0,
+              "recall": 0.25,
+              "f1": 0.4,
+              "support": 4
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 1,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 12
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 0
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 1,
+              "NoDecision": 3
+            }
+          },
+          "evidence": {
+            "eligible_cases": 13,
+            "unit": "official_span_id",
+            "tp": 1,
+            "fp": 2,
+            "fn": 39,
+            "precision": 0.3333333333333333,
+            "recall": 0.025,
+            "f1": 0.046511627906976744,
+            "exact_match": 0.0
+          }
+        },
+        "16": {
+          "cases": 17,
+          "documents": 1,
+          "completed": 0,
+          "coverage": 0.0,
+          "accuracy": 0.0,
+          "selective_accuracy": null,
+          "macro_f1": 0.0,
+          "document_macro_accuracy": 0.0,
+          "joint_exact_accuracy": 0.0,
+          "status_counts": {
+            "failed": 17
+          },
+          "by_class": {
+            "Entailment": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 9,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 9
+            },
+            "Contradiction": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 1
+            },
+            "NotMentioned": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 7,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 7
+            }
+          },
+          "confusion_matrix": {
+            "Entailment": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 9
+            },
+            "Contradiction": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 1
+            },
+            "NotMentioned": {
+              "Entailment": 0,
+              "Contradiction": 0,
+              "NotMentioned": 0,
+              "NoDecision": 7
+            }
+          },
+          "evidence": {
+            "eligible_cases": 10,
+            "unit": "official_span_id",
+            "tp": 0,
+            "fp": 0,
+            "fn": 17,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "exact_match": 0.0
+          }
+        }
+      }
+    }
+  },
+  "per_case": {
+    "repeat-2": {
+      "initial": [
+        {
+          "case_id": "contractnli:13:nda-1",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            90,
+            93,
+            94
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-1",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              89,
+              90,
+              91
+            ],
+            "reason": "Section 9 (Identification of Confidential Information) requires written/tangible CI to be clearly marked \"Confidential\" when disclosed by the Disclosing Party and oral CI to have its confidential nature announced at disclosure, i.e., all CI must be expressly identified by the Disclosing Party to be covered."
+          },
+          "model_calls": 6,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-10",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-10",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "CASE_TOKEN_BUDGET"
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 8,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 3,
+              "remaining_tool_calls": 9,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit a decision with answer or a review with reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-11",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-11",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document is an NDA for Energy Management System Model Data. Searches for 'reverse engineer' and related terms (decompile, disassemble, objects embody) returned 0 matches. The obligation clauses address only disclosure and use of Confidential Information (e.g., span 26 limits use to Transmission Functions; span 50 bars competitive use; spans 62/63 bar third-party disclosure). No clause prohibits reverse engineering of objects embodying Confidential Information, so the specific proposition is neither supported nor contradicted."
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-12",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            93,
+            95,
+            101
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-12",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              93,
+              101
+            ],
+            "reason": "The definition of Confidential Information expressly excludes information that 'is developed independently by the Party' (the receiving Party). This carve-out means the Receiving Party may independently develop such information (including information similar to Confidential Information) without it being treated as Confidential Information, supporting the hypothesis."
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-13",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            93,
+            95,
+            96,
+            97,
+            100
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-13",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The exceptions to Confidential Information (spans 93-102) exclude information that 'becomes available to the Party or the Reviewing Representative on a non-confidential basis from a source other than' the Disclosing Party or a party with confidentiality obligations (spans 95-97), i.e., the same information obtained from a third party. The hypothesis, however, concerns 'information similar to Confidential Information,' a distinct proposition. The document neither expressly permits nor prohibits acquiring 'similar' information from a third party; it only carves out the same information lawfully obtained from a third party on a non-confidential basis. The specific 'similar' scope is neither supported nor contradicted."
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-15",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            113
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-15",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document does not use the term 'Receiving Party' anywhere. It defines 'Party' and 'Disclosing Party' but not 'Receiving Party.' The closest clause (span 113) states no IP license is granted or implied by conveying Confidential Information, which is a narrower IP-rights disclaimer, not a general prohibition on granting any right to Confidential Information. No clause in the document states that the Agreement shall not grant a 'Receiving Party' any right to Confidential Information."
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-16",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            88,
+            145,
+            146
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-16",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_PROVIDER_RESPONSE"
+          },
+          "model_calls": 8,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 8,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 3,
+              "remaining_tool_calls": 9,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit a decision with answer or a review with reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-17",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            51
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-17",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document does not use the term 'Receiving Party' as a defined or operative actor. The permission to make copies of Confidential Information is granted specifically to a 'Reviewing Representative' (span 51: 'A Reviewing Representative may make copies or Notes of Confidential Information'), which is defined as an employee/representative of a Party (span 31), not the Party itself. The document's operative parties are 'Party' and 'Disclosing Party' (spans 13, 27). No clause grants a 'Receiving Party' the right to create copies of Confidential Information, so the hypothesis's specific actor is not addressed."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-18",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-18",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document is a confidentiality agreement. Searches for 'solicit' returned zero matches, and related terms (hire/recruit/employ/induce) found only a provision about terminating a Reviewing Representative's access to Confidential Information (span 54), not a non-solicitation duty. 'Reviewing Representatives' are defined as persons accessing Confidential Information (spans 26, 29), with no prohibition on soliciting them. No clause imposes a non-solicitation obligation on a Receiving Party regarding Disclosing Party's representatives, so the hypothesis is neither supported nor contradicted."
+          },
+          "model_calls": 5,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-19",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            62,
+            63,
+            64,
+            105,
+            145,
+            147
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-19",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              64,
+              63
+            ],
+            "reason": "Span 64 states the confidentiality provision (the obligation in span 63 to treat and not disclose Confidential Information) shall survive termination of the Agreement, so some obligations of the Agreement survive termination."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-2",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            25
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-2",
+            "status": "completed",
+            "label": "Contradiction",
+            "evidence_span_ids": [
+              25
+            ],
+            "reason": "The contract defines Confidential Information specifically as a Party's energy management system model data, not as 'technical information.' The hypothesis's claim that it shall only include technical information conflicts with the actual defined scope, which is a distinct, specific data category."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-20",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-20",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              86
+            ],
+            "reason": "Span 86 expressly permits the receiving Party to keep (retain) the portion of Confidential Information found in analyses, compilations, studies or other documents it prepared, subject to the Agreement, or to destroy it. This is a carve-out from the general return/destruction duty in spans 85 and 88, so the Receiving Party may retain some Confidential Information even after the return or destruction of the rest."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-3",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            30
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-3",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              91,
+              86
+            ],
+            "reason": "The contract expressly contemplates Confidential Information that is provided orally (verbally), subject to conditions (announcement of confidential nature and written outline). This directly supports that Confidential Information may include verbally conveyed information."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-4",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            26,
+            87
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-4",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              87,
+              26
+            ],
+            "reason": "The Agreement restricts the receiving Party (the non-Disclosing Party) from using Confidential Information for any purpose other than the purpose stated in the Agreement—executing its Transmission Functions. Span 87 prohibits use 'for any purpose whatsoever except for the purpose of executing the Reviewing Party’s Transmission Functions,' and span 26 limits use to enabling a Party to perform its Transmission Functions, matching the hypothesis's prohibition on use for other purposes."
+          },
+          "model_calls": 5,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-5",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            31,
+            48
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-5",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              26,
+              31
+            ],
+            "reason": "The contract permits a Party (the Receiving Party) to disclose Confidential Information to Reviewing Representatives, and defines a Reviewing Representative as an employee of a Party. This is an explicit applicable permission to share some Confidential Information with some of the Receiving Party's employees (those who are Reviewing Representatives), supporting the hypothesis."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-7",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            31,
+            48
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-7",
+            "status": "completed",
+            "label": "Contradiction",
+            "evidence_span_ids": [
+              26,
+              31,
+              62,
+              63
+            ],
+            "reason": "The contract limits disclosure of Confidential Information to Reviewing Representatives only (span 26), defines Reviewing Representatives as employees of a Party (span 31), and explicitly prohibits disclosure to any third party or third person/entity (spans 62, 63). The hypothesis that the Receiving Party may share Confidential Information with third parties including consultants, agents, and professional advisors directly conflicts with these explicit prohibitions and the exclusive limitation to in-house Reviewing Representatives."
+          },
+          "model_calls": 5,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-8",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            70,
+            71,
+            72,
+            73,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-8",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              72,
+              73,
+              75,
+              76
+            ],
+            "reason": "Spans 72-76 establish that when a Party (i.e., the Receiving Party) is required by Law or Authority to disclose Confidential Information, it must notify the Disclosing Party. Span 73 requires the Party to 'attempts to notify the Disclosing Party' prior to disclosure, and spans 75-76 further require the Party to 'promptly notify the Disclosing Party of the circumstances surrounding the requirement.' This supports the hypothesis that the Receiving Party shall notify the Disclosing Party when required by law to disclose Confidential Information."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-1",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-1",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The contract defines Confidential Information via a deeming mechanism (span 7: information 'shall be deemed to be confidential information'), not via an express-identification requirement. No 'Disclosing Party' role exists (parties are Recipient/NASDAQ OMX), and no clause requires the disclosing party to expressly identify all Confidential Information. Span 15 only requires copies to be marked Confidential by the Recipient. The document neither imposes nor negates the stated obligation, so it is not mentioned."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-10",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-10",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document's non-disclosure obligations (spans 9-13) are limited to 'Confidential Information' defined as information received during the Project (spans 5-8). No clause addresses disclosing the fact that the Agreement was agreed or negotiated. The exceptions in span 19-23 and other provisions do not cover this specific proposition."
+          },
+          "model_calls": 6,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-11",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-11",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document is a NASDAQ OMX Confidentiality and Non-Disclosure Agreement. I read all substantive spans and searched for 'reverse engineer', 'decompile', 'disassemble', and 'embody objects reverse' with zero matches. The agreement addresses non-disclosure (span 10), care (span 9), copying (span 14), return/destruction (span 16), and IP rights remaining with NASDAQ OMX (span 18), but contains no provision prohibiting reverse engineering of objects embodying Confidential Information. The hypothesis's specific reverse-engineering prohibition is neither supported nor contradicted by any clause."
+          },
+          "model_calls": 6,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-12",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            19,
+            23
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-12",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document's independent-development clause (span 23) is an exception to the non-disclosure obligation for information the Recipient develops independently of the disclosure, not a permission to develop information similar to Confidential Information. The hypothesis asserts a right to develop similar information, which is a different proposition. No clause grants or denies that specific right."
+          },
+          "model_calls": 7,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-13",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            19,
+            22
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-13",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_PROVIDER_RESPONSE"
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-15",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-15",
+            "status": "completed",
+            "label": "Contradiction",
+            "evidence_span_ids": [
+              5,
+              4
+            ],
+            "reason": "The document's receiving party is the 'Recipient.' The Agreement expressly grants the Recipient a right of access to Confidential Information (span 5: 'Recipient may be provided with access to selected information'; span 4: 'provision of access to certain confidential information by Recipient'). Access is a right to the Confidential Information, so the Agreement does grant the receiving party a right, directly conflicting with the hypothesis that it 'shall not grant Receiving Party any right to Confidential Information.'"
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-16",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            16
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-16",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              16
+            ],
+            "reason": "Span 16 explicitly requires the Recipient to return or destroy all Confidential Information upon termination of the Project (the Agreement). Since 'all' entails 'some', the hypothesis that the Receiving Party shall destroy or return some Confidential Information upon termination is supported."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-17",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            14
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-17",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              14
+            ],
+            "reason": "The Recipient (the receiving party) is expressly permitted to make copies of Confidential Information in the circumstance where the copies are required for use by Authorized Employees in the performance of the Agreement, satisfying 'some Confidential Information in some circumstances'."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-18",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-18",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document is a confidentiality agreement using 'Recipient' and 'employees or partners'; searches for 'solicit', 'solicitation', 'representatives', and 'hire/recruit/induce' returned no matches. No non-solicitation obligation regarding Disclosing Party's representatives exists, so the proposition is neither supported nor contradicted."
+          },
+          "model_calls": 6,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-19",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            9,
+            29
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-19",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              29
+            ],
+            "reason": "Span 29 expressly states that the Recipient’s representations and obligations relative to Confidential Information survive termination of the Confidentiality Agreement, directly supporting that some obligations may survive termination."
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-2",
+          "gold_label": "Contradiction",
+          "gold_evidence_span_ids": [
+            5,
+            6
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-2",
+            "status": "completed",
+            "label": "Contradiction",
+            "evidence_span_ids": [
+              5,
+              7
+            ],
+            "reason": "The definition of Confidential Information expressly includes non-technical categories (business planning, internal controls, business affairs/methods of operation, financial or other non-public information) and deems all such received information to be Confidential Information, directly conflicting with the claim that it shall only include technical information."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-20",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-20",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "INVALID_PROVIDER_RESPONSE"
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-3",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            5,
+            7
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-3",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              7
+            ],
+            "reason": "Span 7 defines Confidential Information to include information received 'either orally or in writing,' i.e., verbally conveyed information, directly supporting the hypothesis."
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-4",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-4",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The source restricts Recipient's use of Confidential Information to 'fulfilling its obligations under the Project' (span 10), not to 'the purposes stated in Agreement' as the hypothesis states. The hypothesis uses a different actor label ('Receiving Party' vs 'Recipient') and a different permitted-purpose scope ('purposes stated in Agreement' vs 'fulfilling its obligations under the Project'). No span in the document contains the exact proposition that use is limited to 'the purposes stated in Agreement.' The related but distinct restriction in span 10 neither supports nor contradicts the specific wording of the hypothesis."
+          },
+          "model_calls": 3,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-5",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            10,
+            12
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-5",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              10,
+              12
+            ],
+            "reason": "The receiving party (Recipient) is expressly permitted to disclose Confidential Information to a subset of its own employees—those involved in the Project / Authorized Employees—so it may share some Confidential Information with some of its employees."
+          },
+          "model_calls": 5,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-7",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            10,
+            12
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-7",
+            "status": "completed",
+            "label": "Contradiction",
+            "evidence_span_ids": [
+              10,
+              12
+            ],
+            "reason": "The hypothesis states the Receiving Party may share Confidential Information with third parties including consultants, agents, and professional advisors. However, the document explicitly prohibits the Recipient from disclosing Confidential Information to any person or entity except its employees or partners involved in the Project (span 10), and further limits access to Authorized Employees (employees or partners under non-disclosure obligations) (span 12). Consultants, agents, and professional advisors are third parties, not employees or partners, so the document's prohibition directly conflicts with the hypothesis's claimed permission."
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-8",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            24
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-8",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document defines the parties as 'NASDAQ OMX'/'Corporations' and 'Recipient' (spans 1-2), not 'Receiving Party' or 'Disclosing Party.' The only notification obligation (span 24) is triggered when Recipient 'receives a subpoena or other validly issued administrative or judicial process requesting Confidential Information,' requiring notice to 'the General Counsel of NASDAQ OMX.' This differs from the hypothesis's trigger ('required by law, regulation or judicial process to disclose') and party labels. The exact proposition is not stated."
+          },
+          "model_calls": 4,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        }
+      ],
+      "self": [
+        {
+          "case_id": "contractnli:13:nda-1",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            90,
+            93,
+            94
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-1",
+            "status": "completed",
+            "label": "Entailment",
+            "evidence_span_ids": [
+              89,
+              90,
+              91
+            ],
+            "reason": "Section 9 (Identification of Confidential Information) requires written/tangible CI to be clearly marked \"Confidential\" when disclosed by the Disclosing Party and oral CI to have its confidential nature announced at disclosure, covering all forms of CI and requiring express identification by the Disclosing Party."
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 2,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit one adjudication with candidate, outcome and reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-10",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-10",
+            "status": "needs_review",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "CASE_TOKEN_BUDGET"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 8,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 3,
+              "remaining_tool_calls": 9,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit a decision with answer or a review with reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-11",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-11",
+            "status": "completed",
+            "label": "NotMentioned",
+            "evidence_span_ids": [],
+            "reason": "The document is an NDA for Energy Management System Model Data. A search for 'reverse engineer' returned 0 matches, and searches for related terms (decompile, disassemble, objects embody) also returned 0 matches. The obligation clauses address only disclosure and use of Confidential Information: span 26 limits use to Transmission Functions, span 50 bars competitive use, and spans 62/63 bar third-party disclosure. No clause prohibits reverse engineering of objects embodying Confidential Information, so the specific proposition is neither supported nor contradicted."
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 2,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit one adjudication with candidate, outcome and reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-12",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            93,
+            95,
+            101
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-12",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 2,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 2,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit one adjudication with candidate, outcome and reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-13",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            93,
+            95,
+            96,
+            97,
+            100
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-13",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-15",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            113
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-15",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-16",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            88,
+            145,
+            146
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-16",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 8,
+              "phase": "final",
+              "remaining_steps_including_this": 1,
+              "remaining_case_model_calls": 3,
+              "remaining_tool_calls": 9,
+              "remaining_parameter_repairs": 2,
+              "instruction": "submit a decision with answer or a review with reason. No tools in this phase."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-17",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            51
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-17",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-18",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-18",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-19",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            62,
+            63,
+            64,
+            105,
+            145,
+            147
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-19",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-2",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            25
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-2",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-20",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-20",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-3",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            30
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-3",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-4",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            26,
+            87
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-4",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-5",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            31,
+            48
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-5",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-7",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            31,
+            48
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-7",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:13:nda-8",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            70,
+            71,
+            72,
+            73,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:13:nda-8",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-1",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-1",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-10",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-10",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-11",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-11",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-12",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            19,
+            23
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-12",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 7,
+              "phase": "investigate",
+              "remaining_steps_including_this": 2,
+              "remaining_case_model_calls": 4,
+              "remaining_tool_calls": 10,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-13",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            19,
+            22
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-13",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-15",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-15",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-16",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            16
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-16",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-17",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            14
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-17",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-18",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-18",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 6,
+              "phase": "investigate",
+              "remaining_steps_including_this": 3,
+              "remaining_case_model_calls": 5,
+              "remaining_tool_calls": 11,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-19",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            9,
+            29
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-19",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-2",
+          "gold_label": "Contradiction",
+          "gold_evidence_span_ids": [
+            5,
+            6
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-2",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-20",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-20",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-3",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            5,
+            7
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-3",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-4",
+          "gold_label": "NotMentioned",
+          "gold_evidence_span_ids": [],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-4",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-5",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            10,
+            12
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-5",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 5,
+              "phase": "investigate",
+              "remaining_steps_including_this": 4,
+              "remaining_case_model_calls": 6,
+              "remaining_tool_calls": 12,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-7",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            10,
+            12
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-7",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        },
+        {
+          "case_id": "contractnli:16:nda-8",
+          "gold_label": "Entailment",
+          "gold_evidence_span_ids": [
+            24
+          ],
+          "decision": {
+            "schema_version": "contract-verification-decision/v1",
+            "case_id": "contractnli:16:nda-8",
+            "status": "failed",
+            "label": null,
+            "evidence_span_ids": [],
+            "reason": "RATE_LIMIT_CIRCUIT_OPEN"
+          },
+          "model_calls": 0,
+          "control_events": [
+            {
+              "step": 1,
+              "phase": "investigate",
+              "remaining_steps_including_this": 8,
+              "remaining_case_model_calls": 10,
+              "remaining_tool_calls": 16,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 2,
+              "phase": "investigate",
+              "remaining_steps_including_this": 7,
+              "remaining_case_model_calls": 9,
+              "remaining_tool_calls": 15,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 3,
+              "phase": "investigate",
+              "remaining_steps_including_this": 6,
+              "remaining_case_model_calls": 8,
+              "remaining_tool_calls": 14,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            },
+            {
+              "step": 4,
+              "phase": "investigate",
+              "remaining_steps_including_this": 5,
+              "remaining_case_model_calls": 7,
+              "remaining_tool_calls": 13,
+              "remaining_parameter_repairs": 2,
+              "instruction": "Choose a tool or submit a decision with answer or a review with reason."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": [
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:13:nda-1",
+      "code": "TIMEOUT",
+      "usage": null
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:13:nda-16",
+      "code": "INVALID_PROVIDER_RESPONSE",
+      "usage": null
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:16:nda-13",
+      "code": "INVALID_PROVIDER_RESPONSE",
+      "usage": null
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:16:nda-20",
+      "code": "INVALID_PROVIDER_RESPONSE",
+      "usage": null
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-12",
+      "code": "HTTP_429",
+      "usage": null
+    }
+  ],
+  "controlled_failures": [
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:13:nda-16",
+      "reason": "INVALID_PROVIDER_RESPONSE",
+      "new_calls": 8
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:16:nda-13",
+      "reason": "INVALID_PROVIDER_RESPONSE",
+      "new_calls": 4
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "initial",
+      "case_id": "contractnli:16:nda-20",
+      "reason": "INVALID_PROVIDER_RESPONSE",
+      "new_calls": 3
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-12",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 2
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-13",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-15",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-16",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-17",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-18",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-19",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-2",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-20",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-3",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-4",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-5",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-7",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:13:nda-8",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-1",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-10",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-11",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-12",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-13",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-15",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-16",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-17",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-18",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-19",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-2",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-20",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-3",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-4",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-5",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-7",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    },
+    {
+      "repeat": "repeat-2",
+      "mode": "self",
+      "case_id": "contractnli:16:nda-8",
+      "reason": "RATE_LIMIT_CIRCUIT_OPEN",
+      "new_calls": 0
+    }
+  ],
+  "gold_counts": {
+    "Entailment": 22,
+    "NotMentioned": 11,
+    "Contradiction": 1
+  }
+}

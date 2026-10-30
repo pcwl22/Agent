@@ -1,0 +1,246 @@
+rule_files:
+- job-alerts.example.yml
+evaluation_interval: 30s
+tests:
+- name: long task with fresh heartbeat is healthy despite stale poll
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 1+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractWorkerNotPolling
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: ContractWorkerLeaseStalled
+    exp_alerts: []
+- name: idle worker stuck polling
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractWorkerNotPolling
+    exp_alerts:
+    - exp_labels:
+        job: contract-worker
+        instance: w1
+        severity: warning
+      exp_annotations:
+        summary: Idle worker is not polling
+        runbook: docs/job_observability.md#worker-stalled
+  - eval_time: 6m
+    alertname: ContractWorkerLeaseStalled
+    exp_alerts: []
+- name: running task lease heartbeat stopped
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 1+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractWorkerLeaseStalled
+    exp_alerts:
+    - exp_labels:
+        job: contract-worker
+        instance: w1
+        severity: warning
+      exp_annotations:
+        summary: Running worker has no recent confirmed lease heartbeat
+        runbook: docs/job_observability.md#worker-stalled
+  - eval_time: 6m
+    alertname: ContractWorkerNotPolling
+    exp_alerts: []
+- name: shared queue counted once and stale worker excluded
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_eligible{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 5+0x12
+  - series: job_queue_oldest_eligible_age_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 400+0x12
+  - series: up{job="contract-worker",instance="w2"}
+    values: 1+0x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w2",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_eligible{job="contract-worker",instance="w2",tenant_id="a"}
+    values: 5+0x12
+  - series: job_queue_oldest_eligible_age_seconds{job="contract-worker",instance="w2",tenant_id="a"}
+    values: 420+0x12
+  - series: up{job="contract-worker",instance="w3"}
+    values: 1+0x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w3",tenant_id="a"}
+    values: 0+0x12
+  - series: job_queue_eligible{job="contract-worker",instance="w3",tenant_id="a"}
+    values: 100+0x12
+  - series: job_queue_oldest_eligible_age_seconds{job="contract-worker",instance="w3",tenant_id="a"}
+    values: 900+0x12
+  promql_expr_test:
+  - expr: contract_agent:queue_eligible:max
+    eval_time: 6m
+    exp_samples:
+    - labels: contract_agent:queue_eligible:max{tenant_id="a"}
+      value: 5
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractQueueWaitingTooLong
+    exp_alerts:
+    - exp_labels:
+        tenant_id: a
+        severity: warning
+      exp_annotations:
+        summary: Eligible queue age exceeds the configured limit
+        runbook: docs/job_observability.md#queue-waiting
+  - eval_time: 6m
+    alertname: ContractQueueSnapshotStale
+    exp_alerts: []
+- name: stale census is unknown not an empty queue
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: job_queue_eligible{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 5+0x12
+  promql_expr_test:
+  - expr: contract_agent:queue_eligible:max
+    eval_time: 6m
+    exp_samples: []
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractQueueSnapshotStale
+    exp_alerts:
+    - exp_labels:
+        tenant_id: a
+        severity: warning
+      exp_annotations:
+        summary: No fresh queue census from live workers
+        runbook: docs/job_observability.md#snapshot-stale
+  - eval_time: 6m
+    alertname: ContractQueueWaitingTooLong
+    exp_alerts: []
+- name: unavailable target is not a live worker stall
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 0+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 1+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractWorkerUnavailable
+    exp_alerts:
+    - exp_labels:
+        job: contract-worker
+        instance: w1
+        severity: warning
+      exp_annotations:
+        summary: Worker metrics target is unavailable
+        runbook: docs/job_observability.md#worker-stalled
+  - eval_time: 6m
+    alertname: ContractWorkerLeaseStalled
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: ContractWorkerNotPolling
+    exp_alerts: []
+- name: normal retry backoff is not eligible backlog
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_deferred{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 5+0x12
+  - series: job_queue_eligible{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: job_queue_oldest_eligible_age_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractQueueWaitingTooLong
+    exp_alerts: []
+  - eval_time: 6m
+    alertname: ContractWorkerNotPolling
+    exp_alerts: []
+- name: dead letter growth and pool timeouts are actionable
+  interval: 1m
+  input_series:
+  - series: up{job="contract-worker",instance="w1"}
+    values: 1+0x12
+  - series: worker_inflight_jobs{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+0x12
+  - series: worker_last_poll_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: worker_lease_heartbeat_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_snapshot_timestamp_seconds{job="contract-worker",instance="w1",tenant_id="a"}
+    values: 0+60x12
+  - series: job_queue_size{job="contract-worker",instance="w1",tenant_id="a",status="dead_letter"}
+    values: 0+1x12
+  - series: db_pool_timeouts_total{job="contract-worker",instance="w1"}
+    values: 0+1x12
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: ContractDeadLettersGrowing
+    exp_alerts:
+    - exp_labels:
+        tenant_id: a
+        severity: warning
+      exp_annotations:
+        summary: Tenant dead-letter backlog is growing
+        runbook: docs/job_observability.md#dead-letters
+  - eval_time: 6m
+    alertname: ContractDatabasePoolTimeouts
+    exp_alerts:
+    - exp_labels:
+        job: contract-worker
+        severity: warning
+      exp_annotations:
+        summary: Worker database connection acquisition is timing out
+        runbook: docs/job_observability.md#database-timeouts

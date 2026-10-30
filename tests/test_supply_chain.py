@@ -40,9 +40,9 @@ def test_ci_actions_are_pinned_and_supply_chain_gate_emits_sbom():
     assert "uses: actions/checkout@v" not in workflows
     assert "uses: actions/setup-python@v" not in workflows
     assert "uses: actions/setup-node@v" not in workflows
-    assert "pip-audit -r requirements.lock.txt" in workflows
+    assert "python scripts/audit_dependencies.py --output-dir artifacts" in workflows
     assert "npm audit --audit-level=high" in workflows
-    assert "python-sbom.cdx.json" in workflows
+    assert "python-sbom.cdx.json" in (ROOT / "scripts/audit_dependencies.py").read_text(encoding="utf-8")
     assert "frontend-sbom.cdx.json" in workflows
 
 

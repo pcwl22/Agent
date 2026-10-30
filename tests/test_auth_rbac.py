@@ -414,7 +414,7 @@ def test_audit_records_authenticated_actor_separately_from_claimed_actor() -> No
         actor=actor,
     )
 
-    detail = store.list_audit_logs()[0].detail
+    detail = store.views.audit.list_audit_logs()[0].detail
     assert detail["claimed_actor"] == "legacy-body-value"
     assert detail["actor_id"] == "approver-7"
     assert detail["actor_roles"] == ["rule_approver"]

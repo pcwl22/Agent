@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
@@ -24,12 +25,13 @@ from app.schemas import (
 )
 from app.services import reports as report_service
 from app.services.exceptions import (
+    CapacityError,
     ConflictError,
     ManualFindingLimitError,
     NotFoundError,
     ValidationError,
 )
-from app.postgres_store import AuditWriteError
+from app.ports.errors import AuditWriteError
 from app.upload_utils import read_contract_upload
 
 logger = get_logger("api")
@@ -81,6 +83,12 @@ async def review(
         )
     except ContractLimitError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except CapacityError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"Retry-After": str(exc.retry_after_seconds)},
+        ) from exc
     except ValueError as exc:
         logger.info("合同解析失败: %s", type(exc).__name__)
         raise HTTPException(status_code=400, detail="合同文件无法解析，请检查文件内容") from exc
@@ -181,6 +189,24 @@ def download_modified_contract_docx(
             )
         },
     )
+
+
+@router.get("/report/{report_id}/export")
+def download_report_export(
+    report_id: str,
+    format: Literal["markdown", "docx", "pdf"] = "markdown",
+    actor: ActorContext = Depends(require_api_key),
+    store: Any = Depends(get_tenant_store),
+) -> Response:
+    try:
+        content, media_type = report_service.export_report(report_id, format, store, actor=actor)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    extension = "md" if format == "markdown" else format
+    return Response(content, media_type=media_type, headers={
+        "Content-Disposition": f'attachment; filename="{quote(report_id, safe="")}.{extension}"',
+        "Cache-Control": "no-store",
+    })
 
 
 @router.patch("/report/{report_id}/finding/{finding_id}", response_model=ReviewReport)

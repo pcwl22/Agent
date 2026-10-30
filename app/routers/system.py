@@ -89,8 +89,11 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
     # 数据库连接检查
     if settings.database_url:
         try:
-            # 轻量探测:只验证连接池可用性,不执行业务查询
-            if hasattr(root_store, "_pool") and root_store._pool is not None:
+            # A read-only query exercises acquisition and connectivity, even
+            # when the pool object and cached rule engine are still present.
+            probe = getattr(root_store.views.rules, "get_rule_runtime_revision", None)
+            if callable(probe):
+                probe()
                 checks["database"] = "ok"
             else:
                 checks["database"] = "unavailable"
@@ -100,10 +103,10 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
         checks["database"] = "local_json_mode"
 
     # LLM 可达性检查
-    if settings.deepseek_api_key:
+    if settings.effective_llm_api_key:
         try:
             # 只检查配置有效性,不实际调用 API (避免探活时产生费用)
-            if settings.deepseek_base_url and settings.deepseek_model:
+            if settings.effective_llm_base_url and settings.effective_llm_model:
                 checks["llm_provider"] = "configured"
             else:
                 checks["llm_provider"] = "misconfigured"
@@ -124,10 +127,14 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
 
     # 租户规则就绪检查
     for tenant_id in tenant_ids:
+        if checks["database"] in {"unavailable", "error"}:
+            rule_counts.append(0)
+            continue
         for_tenant = getattr(root_store, "for_tenant", None)
         if tenant_id != "default" and not callable(for_tenant):
             rule_counts.append(0)
             continue
+        tenant_store = None
         try:
             tenant_store = for_tenant(tenant_id) if callable(for_tenant) else root_store
             agent = get_agent_for_tenant(tenant_id)
@@ -139,6 +146,11 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
         except Exception:  # noqa: BLE001 - readiness must report 503, never leak backend errors
             rule_counts.append(0)
             continue
+        finally:
+            if tenant_store is not None and tenant_store is not root_store:
+                close = getattr(tenant_store, "close", None)
+                if callable(close):
+                    close()
         rules = agent.rule_engine.list_rules()
         rule_counts.append(len(rules))
         if any(rule.get("enabled", True) for rule in rules):
@@ -155,7 +167,7 @@ def _build_readiness(root_store: Any, tenant_ids: tuple[str, ...]) -> ReadinessR
     return ReadinessResponse(
         status="ok" if overall_ok else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and any(
                 settings.llm_policy_for_tenant(tenant_id) == "allow_raw"
                 for tenant_id in tenant_ids
@@ -198,7 +210,7 @@ def health(
     return HealthResponse(
         status="ok" if rules_ready else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and settings.llm_policy_for_tenant("default") == "allow_raw"
         ),
         auth_enabled=bool(
@@ -231,7 +243,7 @@ def tenant_status(
     return HealthResponse(
         status="ok" if rules_ready else "degraded",
         llm_enabled=(
-            bool(settings.deepseek_api_key)
+            bool(settings.effective_llm_api_key)
             and settings.llm_policy_for_tenant(actor.tenant_id) == "allow_raw"
         ),
         auth_enabled=bool(
@@ -295,6 +307,6 @@ def list_audit_logs(
     store: Any = Depends(get_tenant_store),
 ) -> list[AuditLogEntry]:
     """查看最近审计日志。"""
-    if not hasattr(store, "list_audit_logs"):
+    if not hasattr(store.views.audit, "list_audit_logs"):
         return []
-    return store.list_audit_logs(limit=limit)
+    return store.views.audit.list_audit_logs(limit=limit)

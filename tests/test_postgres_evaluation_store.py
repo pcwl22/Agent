@@ -23,7 +23,7 @@ def store():
 
 def test_postgres_real_sample_crud(store):
     sample_id = "real-postgres-crud"
-    store.delete_real_sample(sample_id)
+    store.views.samples.delete_real_sample(sample_id)
     created = {
         "sample_id": sample_id,
         "name": "初始样本",
@@ -33,14 +33,14 @@ def test_postgres_real_sample_crud(store):
         "must_not_hit": [],
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    store.create_real_sample(created)
+    store.views.samples.create_real_sample(created)
 
-    updated = store.update_real_sample(sample_id, {"name": "更新样本"})
+    updated = store.views.samples.update_real_sample(sample_id, {"name": "更新样本"})
     assert updated is not None
     assert updated["name"] == "更新样本"
     assert updated["redacted_text"] == created["redacted_text"]
-    assert any(item["sample_id"] == sample_id for item in store.list_real_samples())
-    assert store.delete_real_sample(sample_id) is True
+    assert any(item["sample_id"] == sample_id for item in store.views.samples.list_real_samples())
+    assert store.views.samples.delete_real_sample(sample_id) is True
 
 
 def test_postgres_real_sample_create_rolls_back_when_atomic_audit_fails(
@@ -49,7 +49,7 @@ def test_postgres_real_sample_create_rolls_back_when_atomic_audit_fails(
     from app.postgres_store import AuditWriteError
 
     sample_id = "real-postgres-audit-rollback"
-    store.delete_real_sample(sample_id)
+    store.views.samples.delete_real_sample(sample_id)
     monkeypatch.setattr(
         store._evaluation_repository,
         "_append_audit",
@@ -59,7 +59,7 @@ def test_postgres_real_sample_create_rolls_back_when_atomic_audit_fails(
     )
 
     with pytest.raises(AuditWriteError, match="injected audit failure"):
-        store.create_real_sample_with_audit(
+        store.views.samples.create_real_sample_with_audit(
             {
                 "sample_id": sample_id,
                 "name": "must rollback",
@@ -77,15 +77,15 @@ def test_postgres_real_sample_create_rolls_back_when_atomic_audit_fails(
             },
         )
 
-    assert all(item["sample_id"] != sample_id for item in store.list_real_samples())
+    assert all(item["sample_id"] != sample_id for item in store.views.samples.list_real_samples())
 
 
 def test_postgres_real_sample_label_fingerprint_compare_and_set(store):
     sample_id = "real-postgres-label-cas"
     original_fingerprint = "1" * 64
-    store.delete_real_sample(sample_id)
+    store.views.samples.delete_real_sample(sample_id)
     try:
-        store.create_real_sample(
+        store.views.samples.create_real_sample(
             {
                 "sample_id": sample_id,
                 "name": "并发前名称",
@@ -101,14 +101,14 @@ def test_postgres_real_sample_label_fingerprint_compare_and_set(store):
             }
         )
 
-        stale = store.update_real_sample_if_label_fingerprint(
+        stale = store.views.samples.update_real_sample_if_label_fingerprint(
             sample_id,
             "0" * 64,
             {"split": "validation"},
         )
         assert stale is None
 
-        updated = store.update_real_sample_if_label_fingerprint(
+        updated = store.views.samples.update_real_sample_if_label_fingerprint(
             sample_id,
             original_fingerprint,
             {
@@ -124,13 +124,13 @@ def test_postgres_real_sample_label_fingerprint_compare_and_set(store):
         assert updated["name"] == "并发前名称"
         assert updated["label_provenance"]["status"] == "verified"
     finally:
-        store.delete_real_sample(sample_id)
+        store.views.samples.delete_real_sample(sample_id)
 
 
 def test_postgres_rule_candidate_compare_and_set(store):
     candidate_id = "cand-postgres-cas"
-    store.delete_rule_candidate(candidate_id)
-    store.create_rule_candidate(
+    store.views.rules.delete_rule_candidate(candidate_id)
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-ONE",
@@ -144,8 +144,8 @@ def test_postgres_rule_candidate_compare_and_set(store):
         }
     )
 
-    accepted = store.transition_rule_candidate(candidate_id, "open", "accepted")
-    rejected = store.transition_rule_candidate(candidate_id, "open", "rejected")
+    accepted = store.views.rules.transition_rule_candidate(candidate_id, "open", "accepted")
+    rejected = store.views.rules.transition_rule_candidate(candidate_id, "open", "rejected")
 
     assert accepted is not None
     assert accepted["status"] == "accepted"
@@ -156,8 +156,8 @@ def test_postgres_rule_candidate_cursor_page_is_stable_for_equal_timestamps(stor
     created_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     candidate_ids = ["cand-page-a", "cand-page-b"]
     for candidate_id in candidate_ids:
-        store.delete_rule_candidate(candidate_id)
-        store.create_rule_candidate(
+        store.views.rules.delete_rule_candidate(candidate_id)
+        store.views.rules.create_rule_candidate(
             {
                 "candidate_id": candidate_id,
                 "rule_id": "R-PAGE",
@@ -171,9 +171,9 @@ def test_postgres_rule_candidate_cursor_page_is_stable_for_equal_timestamps(stor
             }
         )
     try:
-        first = store.list_rule_candidates_page("pagination-test", limit=1)
+        first = store.views.rules.list_rule_candidates_page("pagination-test", limit=1)
         assert first["has_more"] is True
-        second = store.list_rule_candidates_page(
+        second = store.views.rules.list_rule_candidates_page(
             "pagination-test",
             limit=200,
             cursor=first["next_cursor"],
@@ -186,12 +186,12 @@ def test_postgres_rule_candidate_cursor_page_is_stable_for_equal_timestamps(stor
         assert seen == set(candidate_ids)
     finally:
         for candidate_id in candidate_ids:
-            store.delete_rule_candidate(candidate_id)
+            store.views.rules.delete_rule_candidate(candidate_id)
 
 
 def test_postgres_rule_candidate_create_cannot_reopen_terminal_candidate(store):
     candidate_id = "cand-postgres-terminal-create"
-    store.delete_rule_candidate(candidate_id)
+    store.views.rules.delete_rule_candidate(candidate_id)
     original = {
         "candidate_id": candidate_id,
         "rule_id": "R-TERMINAL",
@@ -203,23 +203,23 @@ def test_postgres_rule_candidate_create_cannot_reopen_terminal_candidate(store):
         "status": "open",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    store.create_rule_candidate(original)
-    assert store.transition_rule_candidate(candidate_id, "open", "rejected") is not None
+    store.views.rules.create_rule_candidate(original)
+    assert store.views.rules.transition_rule_candidate(candidate_id, "open", "rejected") is not None
 
-    replayed = store.create_rule_candidate(
+    replayed = store.views.rules.create_rule_candidate(
         {**original, "title": "不应覆盖", "status": "open"}
     )
 
     assert replayed["status"] == "rejected"
     assert replayed["title"] == "原始候选"
-    store.delete_rule_candidate(candidate_id)
+    store.views.rules.delete_rule_candidate(candidate_id)
 
 
 def test_postgres_rule_candidate_create_rolls_back_when_audit_fails(store, monkeypatch):
     from app.postgres_store import AuditWriteError
 
     candidate_id = "cand-postgres-audit-create-rollback"
-    store.delete_rule_candidate(candidate_id)
+    store.views.rules.delete_rule_candidate(candidate_id)
     monkeypatch.setattr(
         store._evaluation_repository,
         "_append_audit",
@@ -229,7 +229,7 @@ def test_postgres_rule_candidate_create_rolls_back_when_audit_fails(store, monke
     )
 
     with pytest.raises(AuditWriteError, match="injected candidate"):
-        store.create_rule_candidate_with_audit(
+        store.views.rules.create_rule_candidate_with_audit(
             {
                 "candidate_id": candidate_id,
                 "rule_id": "R-ONE",
@@ -251,7 +251,7 @@ def test_postgres_rule_candidate_create_rolls_back_when_audit_fails(store, monke
 
     assert all(
         item["candidate_id"] != candidate_id
-        for item in store.list_rule_candidates("all")
+        for item in store.views.rules.list_rule_candidates("all")
     )
 
 
@@ -261,8 +261,8 @@ def test_postgres_rule_candidate_transition_rolls_back_when_audit_fails(
     from app.postgres_store import AuditWriteError
 
     candidate_id = "cand-postgres-audit-transition-rollback"
-    store.delete_rule_candidate(candidate_id)
-    store.create_rule_candidate(
+    store.views.rules.delete_rule_candidate(candidate_id)
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-ONE",
@@ -284,7 +284,7 @@ def test_postgres_rule_candidate_transition_rolls_back_when_audit_fails(
     )
 
     with pytest.raises(AuditWriteError, match="injected transition"):
-        store.transition_rule_candidate_with_audit(
+        store.views.rules.transition_rule_candidate_with_audit(
             candidate_id,
             "open",
             "rejected",
@@ -298,16 +298,16 @@ def test_postgres_rule_candidate_transition_rolls_back_when_audit_fails(
 
     persisted = next(
         item
-        for item in store.list_rule_candidates("all")
+        for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == candidate_id
     )
     assert persisted["status"] == "open"
-    store.delete_rule_candidate(candidate_id)
+    store.views.rules.delete_rule_candidate(candidate_id)
 
 
 def test_postgres_evaluation_run_trend_and_reset(store):
-    store.reset_evaluation_runs()
-    store.record_evaluation_run(
+    store.views.evaluation.reset_evaluation_runs()
+    store.views.evaluation.record_evaluation_run(
         {
             "created_at": datetime.now(timezone.utc).isoformat(),
             "cases": 2,
@@ -320,17 +320,17 @@ def test_postgres_evaluation_run_trend_and_reset(store):
         }
     )
 
-    trend = store.list_evaluation_runs(limit=12)
+    trend = store.views.evaluation.list_evaluation_runs(limit=12)
     assert len(trend) == 1
     assert trend[0]["cases"] == 2
-    store.reset_evaluation_runs()
-    assert store.list_evaluation_runs(limit=12) == []
+    store.views.evaluation.reset_evaluation_runs()
+    assert store.views.evaluation.list_evaluation_runs(limit=12) == []
 
 
 def test_postgres_rule_runtime_state_uses_revision_cas(store):
-    current = store.get_rule_runtime_state()
+    current = store.views.rules.get_rule_runtime_state()
     expected_revision = current["revision"] if current else 0
-    saved = store.save_rule_runtime_state(
+    saved = store.views.rules.save_rule_runtime_state(
         {
             "version": "runtime-test",
             "contract_type": "general_commercial",
@@ -341,14 +341,14 @@ def test_postgres_rule_runtime_state_uses_revision_cas(store):
     )
     assert saved is not None
     assert saved["revision"] == expected_revision + 1
-    assert store.save_rule_runtime_state(
+    assert store.views.rules.save_rule_runtime_state(
         {"version": "stale", "contract_type": "general_commercial", "aliases": {}, "rules": []},
         expected_revision=expected_revision,
     ) is None
 
 
 def test_rule_version_activation_rolls_back_on_stale_runtime_revision(store):
-    current = store.get_rule_runtime_state()
+    current = store.views.rules.get_rule_runtime_state()
     expected_revision = current["revision"] if current else 0
     version_id = f"rules-postgres-{expected_revision + 1}"
     stale_version_id = f"rules-postgres-stale-{expected_revision + 1}"
@@ -366,7 +366,7 @@ def test_rule_version_activation_rolls_back_on_stale_runtime_revision(store):
         "snapshot": snapshot,
     }
 
-    activated = store.save_rule_version_and_activate(
+    activated = store.views.rules.save_rule_version_and_activate(
         version,
         snapshot,
         expected_revision=expected_revision,
@@ -377,18 +377,18 @@ def test_rule_version_activation_rolls_back_on_stale_runtime_revision(store):
     stale_version = dict(version)
     stale_version["version_id"] = stale_version_id
     stale_version["snapshot"] = dict(snapshot, version=stale_version_id)
-    assert store.save_rule_version_and_activate(
+    assert store.views.rules.save_rule_version_and_activate(
         stale_version,
         stale_version["snapshot"],
         expected_revision=expected_revision,
     ) is None
-    assert store.get_rule_version_record(stale_version_id) is None
+    assert store.views.rules.get_rule_version_record(stale_version_id) is None
 
 
 def test_candidate_acceptance_and_rule_activation_are_atomic(store):
     candidate_id = "cand-postgres-atomic-accept"
-    store.delete_rule_candidate(candidate_id)
-    store.create_rule_candidate(
+    store.views.rules.delete_rule_candidate(candidate_id)
+    store.views.rules.create_rule_candidate(
         {
             "candidate_id": candidate_id,
             "rule_id": "R-ONE",
@@ -401,7 +401,7 @@ def test_candidate_acceptance_and_rule_activation_are_atomic(store):
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
     )
-    current = store.get_rule_runtime_state()
+    current = store.views.rules.get_rule_runtime_state()
     expected_revision = current["revision"] if current else 0
     version_id = f"rules-candidate-{expected_revision + 1}"
     snapshot = {
@@ -418,7 +418,7 @@ def test_candidate_acceptance_and_rule_activation_are_atomic(store):
         "snapshot": snapshot,
     }
 
-    result = store.accept_rule_candidate_and_activate(
+    result = store.views.rules.accept_rule_candidate_and_activate(
         candidate_id,
         version,
         snapshot,
@@ -426,22 +426,22 @@ def test_candidate_acceptance_and_rule_activation_are_atomic(store):
     )
     assert result is not None
     assert result["candidate"]["status"] == "accepted"
-    assert store.get_rule_version_record(version_id) is not None
+    assert store.views.rules.get_rule_version_record(version_id) is not None
 
     stale_candidate_id = candidate_id + "-stale"
     stale_version_id = version_id + "-stale"
-    store.create_rule_candidate(dict(result["candidate"], candidate_id=stale_candidate_id, status="open"))
+    store.views.rules.create_rule_candidate(dict(result["candidate"], candidate_id=stale_candidate_id, status="open"))
     stale_version = dict(version, version_id=stale_version_id)
     stale_version["snapshot"] = dict(snapshot, version=stale_version_id)
-    assert store.accept_rule_candidate_and_activate(
+    assert store.views.rules.accept_rule_candidate_and_activate(
         stale_candidate_id,
         stale_version,
         stale_version["snapshot"],
         expected_revision=expected_revision,
     ) is None
     stale = next(
-        item for item in store.list_rule_candidates("all")
+        item for item in store.views.rules.list_rule_candidates("all")
         if item["candidate_id"] == stale_candidate_id
     )
     assert stale["status"] == "open"
-    assert store.get_rule_version_record(stale_version_id) is None
+    assert store.views.rules.get_rule_version_record(stale_version_id) is None

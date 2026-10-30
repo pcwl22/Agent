@@ -74,6 +74,7 @@ def test_parse_chinese_numbers():
     assert parse_cn_number("九十") == 90
     assert parse_cn_number("一百二十") == 120
     assert parse_cn_number("零点五") == 0.5
+    assert parse_cn_number("零点零五") == 0.05
 
 
 def test_parse_rate_percent_covers_chinese_fraction_forms():

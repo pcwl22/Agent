@@ -1,0 +1,462 @@
+{
+  "protocol_sha256": "39d5c561421e0c11de806f720036804be028ed05d9078c28407a43d988a7e799",
+  "summary_sha256": "b4234db264431c310f966af56cb2a685f456df1ea2944d3b0a520563550a4f2c",
+  "table": {
+    "initial-v4": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 98.56,
+        "response_models": {
+          "ministral-14b-latest": 17
+        },
+        "case_latency_p50_ms": 12383.0,
+        "case_latency_p95_ms": 29359.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 17,
+          "known_usage_attempts": 17,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 50584,
+          "reported_completion_tokens": 678
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      }
+    },
+    "initial-v5": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 68.88,
+        "response_models": {
+          "ministral-14b-latest": 12
+        },
+        "case_latency_p50_ms": 11774.0,
+        "case_latency_p95_ms": 13609.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 41714,
+          "reported_completion_tokens": 1069
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      }
+    },
+    "v4-self": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 68.45,
+        "response_models": {
+          "ministral-14b-latest": 12
+        },
+        "case_latency_p50_ms": 11945.0,
+        "case_latency_p95_ms": 12828.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 51580,
+          "reported_completion_tokens": 1113
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 4,
+          "initial_incorrect_or_no_decision": 2,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 4,
+          "remained_incorrect_or_no_decision": 2,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    },
+    "v4-reviewer": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 72.8,
+        "response_models": {
+          "ministral-14b-latest": 12
+        },
+        "case_latency_p50_ms": 11992.0,
+        "case_latency_p95_ms": 16125.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 42235,
+          "reported_completion_tokens": 1266
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 4,
+          "initial_incorrect_or_no_decision": 2,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 4,
+          "remained_incorrect_or_no_decision": 2,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    },
+    "v5-self": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 68.17,
+        "response_models": {
+          "ministral-14b-latest": 12
+        },
+        "case_latency_p50_ms": 11930.0,
+        "case_latency_p95_ms": 12484.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 52296,
+          "reported_completion_tokens": 1321
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 4,
+          "initial_incorrect_or_no_decision": 2,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 4,
+          "remained_incorrect_or_no_decision": 2,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    },
+    "v5-reviewer": {
+      "label_correct": 4,
+      "joint_correct": 3,
+      "macro_f1": 0.5555555555555555,
+      "statuses": {
+        "completed": 6
+      },
+      "evidence": {
+        "eligible_cases": 4,
+        "unit": "official_span_id",
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "exact_match": 0.75
+      },
+      "runtime": {
+        "wall_seconds": 69.11,
+        "response_models": {
+          "ministral-14b-latest": 12
+        },
+        "case_latency_p50_ms": 11570.0,
+        "case_latency_p95_ms": 13344.0,
+        "latency_scope": "case execution including retries, excludes executor queue time",
+        "usage": {
+          "attempts": 12,
+          "known_usage_attempts": 12,
+          "unknown_usage_attempts": 0,
+          "reported_prompt_tokens": 45760,
+          "reported_completion_tokens": 1365
+        },
+        "cost": null,
+        "cost_note": "No pricing snapshot supplied; not inferred from unverified rates"
+      },
+      "revision": {
+        "cases": 6,
+        "counts": {
+          "initial_correct": 4,
+          "initial_incorrect_or_no_decision": 2,
+          "regressed_to_wrong_label": 0,
+          "regressed_to_no_decision": 0,
+          "corrected_wrong_label": 0,
+          "recovered_no_decision": 0,
+          "no_decision_to_wrong_label": 0,
+          "retained_correct": 4,
+          "remained_incorrect_or_no_decision": 2,
+          "joint_gained": 0,
+          "joint_lost": 0
+        },
+        "initial_correct_lost_rate": 0.0,
+        "wrong_label_introduced_rate": 0.0,
+        "denominator_note": "Rates divide by initially correct cases; loss includes failure/review, wrong-label rate requires a completed wrong final label. Zero denominator is null.",
+        "transitions": [
+          {
+            "case_id": "synthetic-binding-v1:1",
+            "document_id": "201",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:2",
+            "document_id": "202",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:3",
+            "document_id": "203",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:4",
+            "document_id": "204",
+            "gold_label": "NotMentioned",
+            "label_transition": "remained_incorrect_or_no_decision"
+          },
+          {
+            "case_id": "synthetic-binding-v1:5",
+            "document_id": "205",
+            "gold_label": "Entailment",
+            "label_transition": "retained_correct"
+          },
+          {
+            "case_id": "synthetic-binding-v1:6",
+            "document_id": "206",
+            "gold_label": "Contradiction",
+            "label_transition": "retained_correct"
+          }
+        ]
+      },
+      "attributed_calls": 24
+    }
+  },
+  "transport_errors": [],
+  "controlled_stops": []
+}

@@ -17,6 +17,7 @@ from app.services.rule_baseline_repair import (
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="atomically activate the signed baseline")
+    parser.add_argument("--if-needed", action="store_true", help="accept an already verified baseline without changing it")
     parser.add_argument("--expected-rule-count", type=int, default=40)
     parser.add_argument("--message", default="生产规则库初始化基线")
     args = parser.parse_args()
@@ -43,6 +44,16 @@ def main() -> int:
         )
         if not args.apply:
             print(json.dumps(plan.public_summary(), ensure_ascii=False, indent=2))
+            return 0
+        if args.if_needed and not plan.repair_required:
+            chain = store.views.audit.verify_audit_chain()
+            if not chain.get("valid"):
+                raise RuleBaselineRepairError("existing baseline audit chain verification failed")
+            print(json.dumps({"mode": "already-initialized", "revision": plan.current_revision,
+                              "active_version_id": plan.current_active_version_id,
+                              "artifact_status": plan.current_artifact_status,
+                              "rule_count": plan.current_rule_count, "audit_chain_valid": True},
+                             ensure_ascii=False, indent=2))
             return 0
         result = repair_rule_baseline(plan, store, config=settings)
         print(json.dumps(result.public_summary(), ensure_ascii=False, indent=2))

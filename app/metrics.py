@@ -95,6 +95,30 @@ job_retries_total = Counter(
     "Total job retries",
     ["tenant_id"],
 )
+job_admission_rejections_total = Counter(
+    "job_admission_rejections_total", "Async jobs rejected by tenant admission capacity",
+    ["tenant_id", "operation"],
+)
+
+job_first_queue_duration_seconds = Histogram(
+    "job_first_queue_duration_seconds", "Enqueue to first claim in a timing cycle",
+    ["tenant_id"], buckets=(0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 3600),
+)
+job_cycle_duration_seconds = Histogram(
+    "job_cycle_duration_seconds", "Enqueue to committed terminal transition in a timing cycle",
+    ["tenant_id", "status"], buckets=(1, 5, 10, 30, 60, 300, 900, 3600),
+)
+job_queue_eligible = Gauge("job_queue_eligible", "Claimable jobs including expired leases", ["tenant_id"])
+job_queue_deferred = Gauge("job_queue_deferred", "Queued jobs waiting for retry eligibility", ["tenant_id"])
+job_queue_active_running = Gauge("job_queue_active_running", "Running jobs with unexpired leases", ["tenant_id"])
+job_queue_expired_running = Gauge("job_queue_expired_running", "Running jobs with missing or expired leases", ["tenant_id"])
+job_queue_oldest_eligible_age_seconds = Gauge("job_queue_oldest_eligible_age_seconds", "Age since oldest claimable job became eligible", ["tenant_id"])
+job_queue_snapshot_timestamp_seconds = Gauge("job_queue_snapshot_timestamp_seconds", "Database timestamp of last successful queue census", ["tenant_id"])
+job_queue_snapshot_errors_total = Counter("job_queue_snapshot_errors_total", "Failed queue census attempts", ["tenant_id"])
+worker_last_poll_timestamp_seconds = Gauge("worker_last_poll_timestamp_seconds", "Last successful queue claim query in this process", ["tenant_id"])
+worker_inflight_jobs = Gauge("worker_inflight_jobs", "Jobs executing in this process", ["tenant_id"])
+worker_lease_heartbeat_timestamp_seconds = Gauge("worker_lease_heartbeat_timestamp_seconds", "Last confirmed claim or lease renewal in this process", ["tenant_id"])
+worker_lease_heartbeat_failures_total = Counter("worker_lease_heartbeat_failures_total", "Lease renewal failures", ["tenant_id", "reason"])
 
 # 数据库连接池指标
 db_pool_connections_total = Gauge(
@@ -127,6 +151,17 @@ rule_engine_duration_seconds = Histogram(
     "Rule engine execution duration",
     ["tenant_id"],
     buckets=(0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0),
+)
+
+# 同步审查准入（背压）指标
+review_inflight = Gauge(
+    "review_inflight",
+    "Synchronous reviews currently executing in this process",
+)
+
+review_admission_rejections_total = Counter(
+    "review_admission_rejections_total",
+    "Synchronous reviews rejected because the concurrency budget was full",
 )
 
 # 认证指标

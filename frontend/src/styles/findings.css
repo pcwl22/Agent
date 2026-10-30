@@ -1,0 +1,445 @@
+/*
+ * frontend/src/styles/findings.css
+ * Findings pane, finding cards, manual finding form and empty states.
+ */
+
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 16px 6px;
+}
+
+.filter-hint {
+  border-bottom: 1px solid #e7e7e7;
+  color: #86909c;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 0 16px 10px;
+}
+
+.manual-finding-panel {
+  border-bottom: 1px solid #e7e7e7;
+  background: #fbfcfd;
+  min-height: 0;
+}
+
+.manual-finding-panel summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  color: #1f2329;
+  font-size: 13px;
+  font-weight: 800;
+  min-height: 42px;
+  padding: 8px 16px;
+}
+
+.manual-finding-panel summary small {
+  color: #86909c;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.manual-finding-form {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 14px;
+}
+
+.manual-finding-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.manual-finding-form input,
+.manual-finding-form select,
+.manual-finding-form textarea {
+  width: 100%;
+}
+
+.manual-finding-form textarea {
+  resize: vertical;
+}
+
+.form-grid.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.finding-card {
+  border-bottom: 1px solid #eef0f3;
+  cursor: pointer;
+}
+
+.finding-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 78px;
+  padding: 13px 16px;
+  list-style: none;
+}
+
+.finding-summary::-webkit-details-marker {
+  display: none;
+}
+
+.finding-toggle-label::after {
+  content: "展开";
+  color: #0052d9;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.finding-card[open] .finding-toggle-label::after {
+  content: "收起";
+}
+
+.finding-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 15px 38px;
+}
+
+.finding-card:hover,
+.finding-card.active {
+  background: #edf4ff;
+}
+
+.finding-card.active {
+  box-shadow: inset 3px 0 0 #0052d9;
+}
+
+.finding-title {
+  display: grid;
+  grid-template-columns: 12px 1fr;
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+
+.finding-title > div {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.finding-title-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.finding-title strong {
+  display: block;
+  overflow: hidden;
+  color: #1f2329;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.finding-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.finding-meta-line span,
+.status-chip,
+.risk-chip {
+  border: 1px solid #e5e6eb;
+  border-radius: 999px;
+  background: #f8f9fb;
+  color: #4e5969;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 3px 8px;
+}
+
+.status-chip {
+  flex: 0 0 auto;
+}
+
+.status-chip.pending {
+  border-color: #d7e4ff;
+  background: #edf4ff;
+  color: #0052d9;
+}
+
+.status-chip.confirmed {
+  border-color: #bcebdc;
+  background: #f0fbf7;
+  color: #008858;
+}
+
+.status-chip.dismissed {
+  border-color: #f5c6cb;
+  background: #fff2f0;
+  color: #c9353f;
+}
+
+.status-chip.resolved {
+  border-color: #e5e6eb;
+  background: #f2f3f5;
+  color: #4e5969;
+}
+
+.risk-chip.high {
+  border-color: #f5c6cb;
+  background: #fff2f0;
+  color: #c9353f;
+}
+
+.risk-chip.medium {
+  border-color: #ffe3bd;
+  background: #fff7e8;
+  color: #ad6800;
+}
+
+.risk-chip.low {
+  border-color: #bcebdc;
+  background: #f0fbf7;
+  color: #008858;
+}
+
+.risk-chip.info {
+  border-color: #d7e4ff;
+  background: #edf4ff;
+  color: #0052d9;
+}
+
+.risk-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-top: 6px;
+}
+
+.finding-section {
+  display: grid;
+  gap: 5px;
+  border: 1px solid #eef0f3;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 9px 10px;
+}
+
+.finding-section strong {
+  color: #4e5969;
+  font-size: 12px;
+}
+
+.finding-section p {
+  color: #1f2329;
+  line-height: 1.55;
+}
+
+.suggestion-section {
+  border-color: #bcebdc;
+  background: #f0fbf7;
+}
+
+.suggestion-section p {
+  color: #006c45;
+}
+
+.rewrite-panel {
+  margin-top: 10px;
+  border: 1px solid #bed7ff;
+  border-radius: 5px;
+  background: #f4f8ff;
+  padding: 10px 12px;
+}
+
+.rewrite-panel strong {
+  display: block;
+  color: #0052d9;
+  font-size: 13px;
+}
+
+.rewrite-panel p {
+  color: #1f2329;
+  line-height: 1.55;
+}
+
+.aggregated-panel {
+  margin-top: 10px;
+  border: 1px solid #e5e6eb;
+  border-radius: 5px;
+  background: #fbfcfd;
+  padding: 8px 10px;
+}
+
+.aggregated-panel summary {
+  cursor: pointer;
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.aggregated-item {
+  border-top: 1px solid #e5e6eb;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+.aggregated-item strong {
+  color: #1f2329;
+  font-size: 13px;
+}
+
+.aggregated-item small {
+  display: block;
+  color: #0052d9;
+  line-height: 1.45;
+}
+
+.clause-edit-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  border: 1px solid #f5c2bd;
+  border-radius: 5px;
+  background: #fff8f7;
+  padding: 10px;
+}
+
+.clause-edit-panel label {
+  display: grid;
+  gap: 6px;
+  color: #4e5969;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.clause-edit-panel textarea {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+}
+
+.span-quality-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.span-quality-panel span {
+  overflow: hidden;
+  border: 1px solid #e7e7e7;
+  border-radius: 4px;
+  background: #fbfcfd;
+  color: #4e5969;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+blockquote {
+  border-left: 3px solid #c9cdd4;
+  margin: 0;
+  background: #f8f9fb;
+  color: #4e5969;
+  padding: 8px 10px;
+}
+
+.evidence-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #86909c;
+  font-size: 12px;
+}
+
+.evidence-line span {
+  border: 1px solid #e5e6eb;
+  border-radius: 999px;
+  background: #fbfcfd;
+  padding: 3px 8px;
+}
+
+.review-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.review-actions button {
+  min-width: 0;
+  border: 1px solid #dcdfe6;
+  background: #ffffff;
+  color: #1f2329;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.empty-results {
+  padding: 22px 16px;
+  color: #86909c;
+}
+
+.trace {
+  padding: 12px 14px;
+}
+
+.trace summary {
+  cursor: pointer;
+  color: #1f2329;
+  font-weight: 700;
+}
+
+.trace div {
+  display: grid;
+  grid-template-columns: 130px 1fr 76px;
+  gap: 10px;
+  border-top: 1px solid #eef0f3;
+  padding: 8px 0;
+}
+
+.trace span,
+.trace small {
+  color: #86909c;
+}
+
+.empty-state {
+  display: grid;
+  min-height: 430px;
+  place-items: center;
+  text-align: center;
+}
+
+.empty-state > div {
+  max-width: 480px;
+}
+
+.empty-state h2 {
+  margin: 6px 0;
+  color: #1f2329;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.empty-state p:last-child {
+  color: #86909c;
+}

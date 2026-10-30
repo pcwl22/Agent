@@ -48,7 +48,7 @@ def test_each_tenant_has_an_independent_continuous_hash_chain(audit_tenant_store
     _database_url, tenant_a, tenant_b = audit_tenant_stores
     suffix = uuid.uuid4().hex
 
-    first_a = tenant_a.append_audit(
+    first_a = tenant_a.views.audit.append_audit(
         "audit.test",
         "chain",
         f"a-1-{suffix}",
@@ -59,10 +59,10 @@ def test_each_tenant_has_an_independent_continuous_hash_chain(audit_tenant_store
         request_method="POST",
         request_path="/audit-test",
     )
-    second_a = tenant_a.add_audit(
+    second_a = tenant_a.views.audit.add_audit(
         "audit.test", "chain", f"a-2-{suffix}", {"value": 2}
     )
-    first_b = tenant_b.add_audit(
+    first_b = tenant_b.views.audit.add_audit(
         "audit.test", "chain", f"b-1-{suffix}", {"value": 1}
     )
 
@@ -77,14 +77,14 @@ def test_each_tenant_has_an_independent_continuous_hash_chain(audit_tenant_store
     assert first_a.request_id == f"request-a-{suffix}"
     assert first_a.request_method == "POST"
     assert first_a.request_path == "/audit-test"
-    assert tenant_a.verify_audit_chain()["valid"] is True
-    assert tenant_b.verify_audit_chain()["valid"] is True
+    assert tenant_a.views.audit.verify_audit_chain()["valid"] is True
+    assert tenant_b.views.audit.verify_audit_chain()["valid"] is True
 
 
 def test_exhausted_job_sweep_appends_audit_in_same_transaction(audit_tenant_stores):
     _database_url, tenant_a, _tenant_b = audit_tenant_stores
     job_id = f"job-exhausted-{uuid.uuid4().hex}"
-    tenant_a.save_job(
+    tenant_a.views.jobs.save_job(
         ReviewJob(
             job_id=job_id,
             status=JobStatus.RUNNING,
@@ -96,10 +96,10 @@ def test_exhausted_job_sweep_appends_audit_in_same_transaction(audit_tenant_stor
         )
     )
 
-    assert tenant_a.sweep_exhausted_jobs() >= 1
-    job = tenant_a.get_job(job_id)
+    assert tenant_a.views.jobs.sweep_exhausted_jobs() >= 1
+    job = tenant_a.views.jobs.get_job(job_id)
     assert job is not None and job.status == JobStatus.DEAD_LETTER
-    audit = next(item for item in tenant_a.list_audit_logs(100) if item.resource_id == job_id)
+    audit = next(item for item in tenant_a.views.audit.list_audit_logs(100) if item.resource_id == job_id)
     assert audit.action == "job.dead_letter"
     assert audit.actor_id == "system:worker"
 
@@ -109,7 +109,7 @@ def test_concurrent_appends_are_serialized_without_sequence_gaps(audit_tenant_st
     suffix = uuid.uuid4().hex
 
     def append(index: int):
-        return tenant_a.add_audit(
+        return tenant_a.views.audit.add_audit(
             "audit.concurrent",
             "chain",
             f"{suffix}-{index}",
@@ -122,7 +122,7 @@ def test_concurrent_appends_are_serialized_without_sequence_gaps(audit_tenant_st
     sequences = sorted(entry.tenant_sequence for entry in entries)
     assert sequences == list(range(sequences[0], sequences[0] + 16))
     assert len({entry.event_hash for entry in entries}) == 16
-    assert tenant_a.verify_audit_chain()["valid"] is True
+    assert tenant_a.views.audit.verify_audit_chain()["valid"] is True
 
 
 def test_database_rejects_direct_audit_mutation_and_runtime_insert(
@@ -131,7 +131,7 @@ def test_database_rejects_direct_audit_mutation_and_runtime_insert(
     database_url, tenant_a, _tenant_b = audit_tenant_stores
     import psycopg
 
-    entry = tenant_a.add_audit(
+    entry = tenant_a.views.audit.add_audit(
         "audit.immutable", "chain", uuid.uuid4().hex, {"immutable": True}
     )
 
@@ -159,7 +159,7 @@ def test_database_rejects_direct_audit_mutation_and_runtime_insert(
                     "'forbidden', '{}'::jsonb, now())"
                 )
 
-    assert tenant_a.verify_audit_chain()["valid"] is True
+    assert tenant_a.views.audit.verify_audit_chain()["valid"] is True
 
 
 def test_report_review_mutation_rolls_back_when_audit_append_fails(
@@ -197,7 +197,7 @@ def test_report_review_mutation_rolls_back_when_audit_append_fails(
             )
         ],
     )
-    tenant_a.save_report(report)
+    tenant_a.views.reports.save_report(report)
     try:
         monkeypatch.setattr(
             tenant_a,
@@ -215,12 +215,12 @@ def test_report_review_mutation_rolls_back_when_audit_append_fails(
                 tenant_a,
             )
 
-        persisted = tenant_a.get_report(report_id)
+        persisted = tenant_a.views.reports.get_report(report_id)
         assert persisted is not None
         assert persisted.revision == report.revision
         assert persisted.findings[0].review_status == ReviewStatus.PENDING
     finally:
-        tenant_a.delete_report(report_id)
+        tenant_a.views.reports.delete_report(report_id)
 
 
 def test_report_creation_rolls_back_when_audit_append_fails(
@@ -241,7 +241,7 @@ def test_report_creation_rolls_back_when_audit_append_fails(
     )
 
     with pytest.raises(AuditWriteError, match="injected create"):
-        tenant_a.save_report_with_audit(
+        tenant_a.views.reports.save_report_with_audit(
             ReviewReport(
                 report_id=report_id,
                 contract_name="rollback.txt",
@@ -255,4 +255,4 @@ def test_report_creation_rolls_back_when_audit_append_fails(
             },
         )
 
-    assert tenant_a.get_report(report_id) is None
+    assert tenant_a.views.reports.get_report(report_id) is None

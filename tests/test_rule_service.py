@@ -28,7 +28,7 @@ def test_rule_service_tests_runtime_rules_and_audits():
     )
 
     assert any(finding.evidence.rule_id == "R-PATTERN-PAYMENT-CYCLE" for finding in findings)
-    assert store.list_audit_logs()[0].action == "rule.test"
+    assert store.views.audit.list_audit_logs()[0].action == "rule.test"
 
 
 def test_rule_service_rejects_unknown_contract_type():

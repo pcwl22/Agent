@@ -3,11 +3,14 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
 # Env
 .env
+/.env.direct
+/.env.direct.actions
 .venv/
 venv/
 
@@ -24,6 +27,7 @@ data/real_eval_samples.json
 data/diagnose_*.json
 data/rule_versions/
 data/secrets/
+/artifacts/
 *.log
 logs/
 backups/
@@ -33,6 +37,17 @@ backups/
 /pytest-review-temp/
 /work/
 /FIXES_APPLIED.md
+# One-off agent/pytest run directories (od21/nc21/w21/rc/rp/repopilot prefixes).
+# Keep the pattern list here so `git status` stays quiet after local experiments.
+/od21*/
+/nc21*/
+/w21*/
+/ot21*/
+/rc-*/
+/rp-*/
+/repopilot-*/
+/outputs/
+/output/playwright/
 
 # IDE
 .claude/

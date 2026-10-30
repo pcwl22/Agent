@@ -1,6 +1,8 @@
 """TDD tests for production platform upgrade."""
 from __future__ import annotations
 
+from app.ports.views import attach_aggregate_views
+
 import os
 import json
 import uuid
@@ -94,6 +96,9 @@ class _MemoryStore:
     def list_audit_logs(self, limit=50):
         return list(reversed(self.logs[-limit:]))
 
+    def __post_init__(self):
+        attach_aggregate_views(self)
+
 
 def test_postgres_store_roundtrip_when_database_url_available():
     database_url = os.getenv("TEST_DATABASE_URL")
@@ -106,12 +111,12 @@ def test_postgres_store_roundtrip_when_database_url_available():
 
     store = PostgresStore(database_url)
     report = _report(f"rpt-postgres-{uuid.uuid4().hex}")
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
-    loaded = store.get_report(report.report_id)
+    loaded = store.views.reports.get_report(report.report_id)
     assert loaded is not None
     assert loaded.report_id == report.report_id
-    assert any(r.report_id == report.report_id for r in store.list_reports())
+    assert any(r.report_id == report.report_id for r in store.views.reports.list_reports())
 
 
 def test_postgres_store_updates_finding_status_when_database_url_available():
@@ -125,11 +130,11 @@ def test_postgres_store_updates_finding_status_when_database_url_available():
 
     store = PostgresStore(database_url)
     report = _report(f"rpt-status-{uuid.uuid4().hex}")
-    store.save_report(report)
+    store.views.reports.save_report(report)
     report.findings[0].review_status = ReviewStatus.CONFIRMED
-    assert store.save_report_if_revision(report, expected_revision=report.revision)
+    assert store.views.reports.save_report_if_revision(report, expected_revision=report.revision)
 
-    loaded = store.get_report(report.report_id)
+    loaded = store.views.reports.get_report(report.report_id)
     assert loaded is not None
     assert loaded.findings[0].review_status == ReviewStatus.CONFIRMED
 
@@ -145,12 +150,12 @@ def test_postgres_new_report_conflict_never_overwrites_existing_payload():
     report_id = f"rpt-conflict-{uuid.uuid4().hex}"
     original = _report(report_id)
     replacement = original.model_copy(update={"contract_name": "replacement.txt"})
-    store.save_report(original)
+    store.views.reports.save_report(original)
 
     with pytest.raises(ConflictError):
-        store.save_report(replacement)
+        store.views.reports.save_report(replacement)
 
-    assert store.get_report(report_id).contract_name == original.contract_name
+    assert store.views.reports.get_report(report_id).contract_name == original.contract_name
 
 
 def test_postgres_expired_job_owner_cannot_heartbeat_or_complete():
@@ -164,21 +169,21 @@ def test_postgres_expired_job_owner_cannot_heartbeat_or_complete():
 
     store = PostgresStore(database_url)
     job_id = "job-postgres-expired-owner"
-    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="lease.txt"))
-    claimed = store.claim_job(job_id, "worker-a", lease_seconds=30)
+    store.views.jobs.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="lease.txt"))
+    claimed = store.views.jobs.claim_job(job_id, "worker-a", lease_seconds=30)
     assert claimed is not None
 
-    expired = store.get_job(job_id)
+    expired = store.views.jobs.get_job(job_id)
     assert expired is not None
     expired.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    store.save_job(expired)
+    store.views.jobs.save_job(expired)
 
-    assert store.heartbeat_job(job_id, "worker-a", lease_seconds=60) is False
+    assert store.views.jobs.heartbeat_job(job_id, "worker-a", lease_seconds=60) is False
     claimed.status = JobStatus.SUCCEEDED
     claimed.report_id = "rpt-postgres-expired-owner"
     claimed.lease_owner = None
     claimed.lease_expires_at = None
-    assert store.update_job_if_owner(claimed, "worker-a") is False
+    assert store.views.jobs.update_job_if_owner(claimed, "worker-a") is False
 
 
 def test_postgres_completes_job_and_report_in_one_transaction():
@@ -193,18 +198,18 @@ def test_postgres_completes_job_and_report_in_one_transaction():
     store = PostgresStore(database_url)
     job_id = "job-postgres-atomic-success"
     report = _report("rpt-postgres-atomic-success")
-    store.delete_report(report.report_id)
-    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="atomic.txt"))
-    claimed = store.claim_job(job_id, "worker-atomic", lease_seconds=30)
+    store.views.reports.delete_report(report.report_id)
+    store.views.jobs.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="atomic.txt"))
+    claimed = store.views.jobs.claim_job(job_id, "worker-atomic", lease_seconds=30)
     assert claimed is not None
     claimed.status = JobStatus.SUCCEEDED
     claimed.report_id = report.report_id
     claimed.lease_owner = None
     claimed.lease_expires_at = None
 
-    assert store.complete_job_with_report(claimed, report, "worker-atomic") is True
-    assert store.get_report(report.report_id) is not None
-    finished = store.get_job(job_id)
+    assert store.views.reports.complete_job_with_report(claimed, report, "worker-atomic") is True
+    assert store.views.reports.get_report(report.report_id) is not None
+    finished = store.views.jobs.get_job(job_id)
     assert finished is not None
     assert finished.status == JobStatus.SUCCEEDED
     assert finished.report_id == report.report_id
@@ -228,9 +233,9 @@ def test_postgres_job_completion_rolls_back_report_and_status_on_error():
     store = FailingReportStore(database_url)
     job_id = "job-postgres-atomic-rollback"
     report = _report("rpt-postgres-atomic-rollback")
-    store.delete_report(report.report_id)
-    store.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="rollback.txt"))
-    claimed = store.claim_job(job_id, "worker-rollback", lease_seconds=30)
+    store.views.reports.delete_report(report.report_id)
+    store.views.jobs.save_job(ReviewJob(job_id=job_id, status=JobStatus.QUEUED, filename="rollback.txt"))
+    claimed = store.views.jobs.claim_job(job_id, "worker-rollback", lease_seconds=30)
     assert claimed is not None
     claimed.status = JobStatus.SUCCEEDED
     claimed.report_id = report.report_id
@@ -238,10 +243,10 @@ def test_postgres_job_completion_rolls_back_report_and_status_on_error():
     claimed.lease_expires_at = None
 
     with pytest.raises(RuntimeError, match="injected report write failure"):
-        store.complete_job_with_report(claimed, report, "worker-rollback")
+        store.views.reports.complete_job_with_report(claimed, report, "worker-rollback")
 
-    assert store.get_report(report.report_id) is None
-    current = store.get_job(job_id)
+    assert store.views.reports.get_report(report.report_id) is None
+    current = store.views.jobs.get_job(job_id)
     assert current is not None
     assert current.status == JobStatus.RUNNING
     assert current.report_id is None
@@ -251,8 +256,8 @@ def test_api_uses_store_for_report_recovery(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    store.save_report(_report("rpt-from-postgres"))
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(_report("rpt-from-postgres"))
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.get("/report/rpt-from-postgres")
@@ -266,10 +271,10 @@ def test_api_deletes_archived_report(monkeypatch):
 
     store = _MemoryStore()
     report = _report("rpt-delete")
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
     client = TestClient(api.app)
     resp = client.delete("/report/rpt-delete")
@@ -277,7 +282,7 @@ def test_api_deletes_archived_report(monkeypatch):
     assert resp.status_code == 200
     assert resp.json()["status"] == "deleted"
     assert client.get("/report/rpt-delete").status_code == 404
-    assert store.get_report("rpt-delete") is None
+    assert store.views.reports.get_report("rpt-delete") is None
     assert store.logs[-1].action == "report.delete"
 
 
@@ -285,7 +290,7 @@ def test_api_ignores_process_cache_without_store_record(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -315,8 +320,8 @@ def test_api_updates_clause_text_and_marks_finding_resolved(monkeypatch):
         )
     ]
     report.findings[0].clause_id = "c-001"
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
@@ -349,8 +354,8 @@ def test_api_appends_clause_for_missing_clause_finding(monkeypatch):
     ]
     report.findings[0].finding_type = FindingType.MISSING_CLAUSE
     report.findings[0].clause_id = None
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
     resp = client.patch(
@@ -379,8 +384,8 @@ def test_api_adds_manual_finding_and_updates_summary(monkeypatch):
             char_end=10,
         )
     ]
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     client = TestClient(api.app)
 
@@ -420,8 +425,8 @@ def test_existing_finding_status_update_remains_available_at_manual_quota(monkey
 
     store = _MemoryStore()
     report = _report("rpt-manual-quota")
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "max_manual_findings_per_report", 1)
     client = TestClient(api.app)
@@ -458,7 +463,7 @@ def test_review_job_success(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -493,7 +498,7 @@ def test_review_job_failure(monkeypatch):
     import app.api as api
 
     store = _MemoryStore()
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -525,7 +530,7 @@ def test_review_job_failure(monkeypatch):
 def test_new_endpoints_require_api_key(monkeypatch):
     import app.api as api
 
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "secret")
     api_state.JOBS.clear()
 
@@ -539,7 +544,7 @@ def test_review_endpoint_passes_span_extraction_choice(monkeypatch):
     import app.api as api
 
     captured = {}
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
 
     def fake_review(
@@ -572,7 +577,7 @@ def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
 
     store = _MemoryStore()
     captured = {}
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(settings, "job_run_inline", True)
     api_state.JOBS.clear()
@@ -602,7 +607,7 @@ def test_review_job_perspective_is_persisted_and_passed_to_agent(monkeypatch):
     job = client.get(f"/review-jobs/{resp.json()['job_id']}").json()
     assert job["review_perspective"] == "party_a"
     assert captured["review_perspective"] == "party_a"
-    assert store.get_report("rpt-party-a").review_perspective == "party_a"
+    assert store.views.reports.get_report("rpt-party-a").review_perspective == "party_a"
 
 
 def test_agent_infers_dedicated_contract_types():
@@ -1018,8 +1023,8 @@ def test_real_samples_and_feedback_summary(monkeypatch, tmp_path: Path):
     store = _MemoryStore()
     report = _report("rpt-feedback")
     report.findings[0].review_status = ReviewStatus.CONFIRMED
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
     maker = ActorContext(
@@ -1131,8 +1136,8 @@ def test_feedback_summary_counts_rule_linked_hybrid_findings(monkeypatch):
         ),
     ]
     report.summary = RiskSummary.from_findings(report.findings)
-    store.save_report(report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -1212,9 +1217,9 @@ def test_rule_improvements_rank_actionable_feedback(monkeypatch):
         ),
     ]
     effective_report.summary = RiskSummary.from_findings(effective_report.findings)
-    store.save_report(noisy_report)
-    store.save_report(effective_report)
-    monkeypatch.setattr(_deps, "_store_override", store)
+    store.views.reports.save_report(noisy_report)
+    store.views.reports.save_report(effective_report)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
 
     client = TestClient(api.app)
@@ -1304,9 +1309,9 @@ def test_rule_feedback_converts_to_real_sample_and_candidate(monkeypatch, tmp_pa
         ),
     ]
     report.summary = RiskSummary.from_findings(report.findings)
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: tmp_path / "rule_candidates.json")
@@ -1342,9 +1347,9 @@ def test_rule_feedback_real_sample_requires_actionable_examples(monkeypatch, tmp
     report = _report("rpt-feedback-pending")
     report.findings[0].evidence.rule_id = "R-FEEDBACK-PENDING"
     report.findings[0].review_status = ReviewStatus.PENDING
-    store.save_report(report)
+    store.views.reports.save_report(report)
 
-    monkeypatch.setattr(_deps, "_store_override", store)
+    _deps.set_store_override(store)
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "real_samples_path", lambda: tmp_path / "real_samples.json")
 
@@ -1467,8 +1472,8 @@ rules:
     )
 
     engine = RuleEngine(rules_dir)
-    monkeypatch.setattr(_deps, "_agent_override", SimpleNamespace(rule_engine=engine))
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_agent_override(SimpleNamespace(rule_engine=engine))
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
@@ -1495,7 +1500,7 @@ def test_rule_candidate_accept_is_fail_closed_for_unknown_candidate(monkeypatch,
     candidates_path = tmp_path / "rule_candidates.json"
     candidates_path.write_text("[]", encoding="utf-8")
 
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
@@ -1529,7 +1534,7 @@ def test_rule_candidate_reject_marks_candidate(monkeypatch, tmp_path: Path):
 """,
         encoding="utf-8",
     )
-    monkeypatch.setattr(_deps, "_store_override", _MemoryStore())
+    _deps.set_store_override(_MemoryStore())
     monkeypatch.setattr(settings, "app_api_key", "")
     monkeypatch.setattr(eval_module, "rule_candidates_path", lambda: candidates_path)
 
