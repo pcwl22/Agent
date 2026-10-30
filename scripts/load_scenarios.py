@@ -358,7 +358,7 @@ print(json.dumps(result))
                 container=container,
                 task_id=ready["job_id"],
                 paused_at=datetime.now(timezone.utc).isoformat(),
-                monotonic=now,
+                monotonic=time.monotonic(),
                 phase="paused",
             )
             return False

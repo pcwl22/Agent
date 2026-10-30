@@ -250,6 +250,45 @@ def test_sender_delay_is_reported_instead_of_assuming_offered_rate(
     assert record["dispatched_offset_seconds"] >= 1.999
 
 
+def test_database_pause_duration_excludes_fault_preparation(tmp_path, monkeypatch):
+    args = parser().parse_args(
+        [
+            "--output-dir",
+            str(tmp_path),
+            "--fault",
+            "database-outage",
+            "--processing-delay",
+            "3",
+        ]
+    )
+    run = RepresentativeLoadVerification(args)
+    clock = [0.0]
+    commands = []
+    monkeypatch.setattr("scripts.load_scenarios.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr(run, "api", lambda *args: {"status": "running", "attempts": 1})
+    monkeypatch.setattr(run, "compose", lambda *args, **kwargs: b"isolated-container")
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "pause":
+            clock[0] += 2
+        return b"true"
+
+    monkeypatch.setattr(run, "command", command)
+    case = {"jobs": [{"task_id": "a", "tenant_id": "tenant"}], "fault": {}}
+    events = [
+        {"phase": "review_ready", "attempt": 1, "job_id": "a", "worker": "worker"}
+    ]
+    assert not run.fault_tick(case, events)
+    assert case["fault"]["monotonic"] == 2
+    clock[0] = 4.9
+    assert not run.fault_tick(case, events)
+    assert not any(c[1] == "unpause" for c in commands)
+    clock[0] = 5.1
+    assert run.fault_tick(case, events)
+    assert case["fault"]["phase"] == "completed"
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
