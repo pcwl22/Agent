@@ -65,6 +65,15 @@ def source_identity(root: Path) -> dict:
             "frontend/nginx.conf",
             "requirements*.txt",
             "mypy.ini",
+            "VERSION",
+            "alembic.ini",
+            ".dockerignore",
+            "security",
+            "frontend/.dockerignore",
+            "frontend/index.html",
+            "frontend/vite.config.ts",
+            "frontend/tsconfig*.json",
+            "frontend/public",
         ],
         cwd=root,
         capture_output=True,
@@ -608,6 +617,15 @@ else:
             .strip()
             for image in (self.backend_image, self.frontend_image)
         }
+        self.result["build_verified"] = not self.args.skip_build
+        if getattr(self.args, "build_receipt", None) is not None:
+            from scripts.build_images import validate_receipt
+
+            require(self.args.skip_build, "--build-receipt requires --skip-build")
+            self.result["build_receipt"] = validate_receipt(
+                self.args.build_receipt, self.result["source"], self.result["images"],
+            )
+            self.result["build_verified"] = True
         self.configure_network()
         self.compose("config", "--quiet")
         existing = self.command(
@@ -767,6 +785,7 @@ def parser(*, include_queries: bool = True) -> argparse.ArgumentParser:
     )
     result.add_argument("--backend-image")
     result.add_argument("--frontend-image")
+    result.add_argument("--build-receipt", type=Path, help="Validate a prior real build against source and loaded image IDs")
     result.add_argument(
         "--skip-build",
         action="store_true",

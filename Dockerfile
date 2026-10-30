@@ -8,7 +8,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt requirements.lock.txt ./
-COPY VERSION ./VERSION
 COPY security ./security
 COPY scripts/apply_nltk_patch.py ./scripts/apply_nltk_patch.py
 RUN python -m pip install --no-cache-dir "pip==$PIP_VERSION" \
@@ -17,6 +16,7 @@ RUN python -m pip install --no-cache-dir "pip==$PIP_VERSION" \
     && python -m unittest security.nltk_backport.regression -q \
     && python -m pip check
 
+COPY VERSION ./VERSION
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app

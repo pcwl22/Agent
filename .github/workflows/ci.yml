@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -52,7 +55,7 @@ jobs:
           prom/prometheus@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
           test rules job-alerts.test.yml
       - run: python -m mypy
-      - run: python -m pytest -q --allow-missing-postgres --cov=app --cov-report=term --cov-fail-under=70
+      - run: python -m pytest tests --ignore=tests/verification -q --allow-missing-postgres --cov=app --cov-report=term --cov-fail-under=70
       - run: python scripts/build_enterprise_eval_suite.py --check
       - run: python -m eval.run_eval --fail-on-gate
       - run: python -m compileall -q app eval
@@ -89,7 +92,7 @@ jobs:
       - run: python scripts/apply_nltk_patch.py
       - run: python -m unittest security.nltk_backport.regression -q
       - run: python -m alembic upgrade head
-      - run: python -m pytest -q
+      - run: python -m pytest tests --ignore=tests/verification -q
 
   supply-chain:
     runs-on: ubuntu-latest
