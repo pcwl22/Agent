@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+from pathlib import Path
 
 import pytest
 import yaml
@@ -10,6 +11,7 @@ from scripts.build_images import (
     dependency_fingerprint,
     dependency_vertices,
     parse_vertices,
+    promote_caches,
     validate_receipt,
 )
 from scripts.verify_delivery import (
@@ -238,6 +240,10 @@ def test_ci_keeps_verification_isolated_and_pr_caches_read_only():
     steps = release["jobs"]["public-quality"]["steps"]
     saves = [s for s in steps if s.get("uses", "").startswith("actions/cache/save@")]
     assert len(saves) == 2
+    restores = [
+        s for s in steps if s.get("uses", "").startswith("actions/cache/restore@")
+    ]
+    assert {s["with"]["path"] for s in saves} == {s["with"]["path"] for s in restores}
     assert all(
         "github.event_name != 'pull_request'" in s["if"]
         and "refs/heads/main" in s["if"]
@@ -250,4 +256,36 @@ def test_ci_keeps_verification_isolated_and_pr_caches_read_only():
     assert any(
         "--build-receipt" in s.get("run", "") and "scripts.verify_admission" in s["run"]
         for s in steps
+    )
+
+
+def test_cache_publication_uses_restore_path_and_keeps_previous_cache(tmp_path):
+    for component in ("backend", "frontend"):
+        old, new = tmp_path / component / "input", tmp_path / component / "output"
+        old.mkdir(parents=True)
+        new.mkdir()
+        (old / "index.json").write_text('"old"')
+        (new / "index.json").write_text('"new"')
+    promoted = promote_caches(tmp_path)
+    for row in promoted:
+        assert (
+            tmp_path / row["component"] / "input" / "index.json"
+        ).read_text() == '"new"'
+        assert (tmp_path / row["component"] / "output").exists() is False
+        assert (Path(row["previous"]) / "index.json").read_text() == '"old"'
+
+
+def test_missing_cache_output_does_not_move_either_existing_cache(tmp_path):
+    for component in ("backend", "frontend"):
+        incoming = tmp_path / component / "input"
+        incoming.mkdir(parents=True)
+        (incoming / "index.json").write_text('"old"')
+    output = tmp_path / "backend" / "output"
+    output.mkdir()
+    (output / "index.json").write_text('"new"')
+    with pytest.raises(RuntimeError, match="Missing new cache"):
+        promote_caches(tmp_path)
+    assert all(
+        (tmp_path / component / "input" / "index.json").read_text() == '"old"'
+        for component in ("backend", "frontend")
     )

@@ -79,6 +79,43 @@ def dependency_vertices(vertices: list[dict]) -> list[dict]:
     ]
 
 
+def promote_caches(root: Path) -> list[dict]:
+    """Publish at the restore path, keeping the previous input as a backup."""
+    root = root.resolve()
+    moves = []
+    for component in ("backend", "frontend"):
+        incoming = root / component / "input"
+        outgoing = root / component / "output"
+        backup = root / component / ("previous-" + uuid.uuid4().hex[:12])
+        require(
+            all(p.resolve().is_relative_to(root) for p in (incoming, outgoing, backup)),
+            "Cache promotion path escapes the selected cache root",
+        )
+        require(
+            (outgoing / "index.json").is_file() and not backup.exists(),
+            "Missing new cache output",
+        )
+        moves.append((component, incoming, outgoing, backup))
+    results = []
+    for component, incoming, outgoing, backup in moves:
+        if incoming.exists():
+            incoming.rename(backup)
+        try:
+            outgoing.rename(incoming)
+        except Exception:
+            if backup.exists():
+                backup.rename(incoming)
+            raise
+        results.append(
+            {
+                "component": component,
+                "published": str(incoming),
+                "previous": str(backup) if backup.exists() else None,
+            }
+        )
+    return results
+
+
 def validate_receipt(path: Path, source: dict, images: dict[str, str]) -> dict:
     receipt = json.loads(path.read_text(encoding="utf-8"))
     require(
@@ -139,6 +176,7 @@ class ImageBuild:
             "platform": args.platform,
             "builder": args.builder,
             "cold": args.cold,
+            "cache_read_only": args.cache_read_only,
         }
 
     def command(self, args, label, timeout=1800):
@@ -229,14 +267,19 @@ print('Runtime identity, backport, dependencies and packaging verified')
             cache = self.args.cache_root.resolve() / component
             require("," not in str(cache), "Cache path cannot contain a comma")
             incoming, outgoing = cache / "input", cache / "output"
-            require(
-                not outgoing.exists(),
-                "Cache export directory must be new; keep input and output separate",
-            )
+            if not self.args.cache_read_only:
+                require(
+                    not outgoing.exists(),
+                    "Cache export directory must be new; keep input and output separate",
+                )
             if not self.args.cold and (incoming / "index.json").is_file():
                 imported = True
                 command += ["--cache-from", "type=local,src=" + str(incoming)]
-            command += ["--cache-to", "type=local,dest=" + str(outgoing) + ",mode=max"]
+            if not self.args.cache_read_only:
+                command += [
+                    "--cache-to",
+                    "type=local,dest=" + str(outgoing) + ",mode=max",
+                ]
         command.append(context)
         print(
             "Building " + component + (" (no layer cache)" if self.args.cold else ""),
@@ -263,6 +306,8 @@ print('Runtime identity, backport, dependencies and packaging verified')
             "validation_seconds": time.perf_counter() - began,
             "runtime_validated": True,
             "cache_import_attempted": imported,
+            "cache_exported": self.args.cache_root is not None
+            and not self.args.cache_read_only,
             "dependency_fingerprint": dependency_fingerprint(
                 REPOSITORY, component, self.args.platform
             ),
@@ -309,6 +354,12 @@ def main():
         "--platform", choices=("linux/amd64", "linux/arm64"), default="linux/amd64"
     )
     cli.add_argument("--cache-root", type=Path)
+    cli.add_argument("--cache-read-only", action="store_true")
+    cli.add_argument(
+        "--promote-cache",
+        action="store_true",
+        help="Promote validated exports to the stable restore path",
+    )
     cli.add_argument("--cold", action="store_true")
     cli.add_argument("--require-dependency-cache", action="store_true")
     cli.add_argument(
@@ -317,6 +368,13 @@ def main():
         help="Print dependency keys without running Docker",
     )
     args = cli.parse_args()
+    if args.promote_cache:
+        if args.cache_root is None or args.cache_read_only:
+            cli.error("cache promotion requires a writable --cache-root")
+        print(json.dumps(promote_caches(args.cache_root)))
+        return 0
+    if args.cache_read_only and args.cache_root is None:
+        cli.error("--cache-read-only requires --cache-root")
     if args.cache_keys:
         for component in ("backend", "frontend"):
             print(

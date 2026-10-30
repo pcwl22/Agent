@@ -109,6 +109,7 @@ jobs:
         run: >-
           python -m scripts.build_images --builder "${{ steps.buildx.outputs.name }}"
           --cache-root "${{ runner.temp }}/build-cache"
+          ${{ github.event_name == 'pull_request' && '--cache-read-only' || '' }}
           --backend-image contract-agent-backend:delivery-ci
           --frontend-image contract-agent-frontend:delivery-ci
           --receipt artifacts/build-ci.json
@@ -123,19 +124,22 @@ jobs:
           --backend-image contract-agent-backend:delivery-ci
           --frontend-image contract-agent-frontend:delivery-ci
       # Only reviewed default-branch code publishes caches. PRs restore/build locally.
+      - name: Prepare verified caches for publication
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: python -m scripts.build_images --promote-cache --cache-root "${{ runner.temp }}/build-cache"
       - name: Save backend build cache
         continue-on-error: true
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.backend-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ runner.temp }}/build-cache/backend/output
+          path: ${{ runner.temp }}/build-cache/backend/input
           key: buildkit-v1-${{ runner.os }}-linux-amd64-backend-${{ steps.build-inputs.outputs.backend }}-${{ github.sha }}
       - name: Save frontend build cache
         continue-on-error: true
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.frontend-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: ${{ runner.temp }}/build-cache/frontend/output
+          path: ${{ runner.temp }}/build-cache/frontend/input
           key: buildkit-v1-${{ runner.os }}-linux-amd64-frontend-${{ steps.build-inputs.outputs.frontend }}-${{ github.sha }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

@@ -592,6 +592,8 @@ else:
         )
 
     def start_stack(self) -> None:
+        require(getattr(self.args, "build_receipt", None) is None or self.args.skip_build,
+                "--build-receipt requires --skip-build")
         print("Checking Docker and recording source identity", flush=True)
         self.command("docker", "version", "--format", "{{.Server.Version}}")
         self.result["source"] = source_identity(REPOSITORY)
