@@ -95,6 +95,10 @@ job_retries_total = Counter(
     "Total job retries",
     ["tenant_id"],
 )
+job_admission_rejections_total = Counter(
+    "job_admission_rejections_total", "Async jobs rejected by tenant admission capacity",
+    ["tenant_id", "operation"],
+)
 
 job_first_queue_duration_seconds = Histogram(
     "job_first_queue_duration_seconds", "Enqueue to first claim in a timing cycle",

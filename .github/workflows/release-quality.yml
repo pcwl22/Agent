@@ -84,7 +84,23 @@ jobs:
         working-directory: frontend
       - run: docker compose config --quiet
       - name: Verify isolated images and paired recovery
-        run: python -m scripts.verify_delivery
+        run: >-
+          python -m scripts.verify_delivery
+          --backend-image contract-agent-backend:delivery-ci
+          --frontend-image contract-agent-frontend:delivery-ci
+      - name: Verify tenant queue admission with the built images
+        run: >-
+          python -m scripts.verify_admission --skip-build
+          --backend-image contract-agent-backend:delivery-ci
+          --frontend-image contract-agent-frontend:delivery-ci
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: admission-verification
+          if-no-files-found: ignore
+          path: |
+            artifacts/admission/**/result.json
+            artifacts/admission/**/command-*.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

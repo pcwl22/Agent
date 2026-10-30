@@ -27,11 +27,12 @@ from app.repositories.local.common import (
     _queue_snapshot,
     _PayloadCleanup,
 )
+from app.repositories.local.job_admission import LocalJobAdmission
 
 logger = get_logger(__name__)
 
 
-class InMemoryStore:
+class InMemoryStore(LocalJobAdmission):
     """全内存 store,实现与 PostgresStore 相同的接口(reports + jobs + audit)。
 
     用途:

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
@@ -20,7 +20,8 @@ from app.schemas import CursorPage
 from app.services.job_execution import run_review_job
 from app.services.review_jobs import persist_review_job
 from app.services import reports as report_service
-from app.services.exceptions import NotFoundError
+from app.services.exceptions import ConflictError, NotFoundError, ValidationError
+from app.ports.errors import AuditWriteError
 from app.upload_utils import UploadedContract, read_contract_upload, save_contract_payload
 
 
@@ -78,6 +79,7 @@ async def review_uploaded_contract(
     contract_id: str,
     background_tasks: BackgroundTasks,
     review_perspective: ReviewPerspective = ReviewPerspective.NEUTRAL,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     actor: ActorContext = Depends(require_api_key),
     agent: Any = Depends(get_tenant_agent),
     store: Any = Depends(get_tenant_store),
@@ -95,11 +97,18 @@ async def review_uploaded_contract(
     upload = UploadedContract(
         filename=contract.filename, data=payload, ext=path.suffix.lower()
     )
-    job, _created = await run_in_threadpool(
-        persist_review_job, upload, False, review_perspective, None, store, actor
-    )
-    await run_in_threadpool(store.views.contracts.link_contract_task, contract_id, job.job_id)
-    if settings.job_run_inline:
+    try:
+        job, created = await run_in_threadpool(
+            persist_review_job, upload, False, review_perspective, idempotency_key, store, actor,
+            contract_id=contract_id,
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except AuditWriteError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if created and settings.job_run_inline:
         background_tasks.add_task(
             run_review_job, job.job_id, None, contract.filename,
             False, review_perspective, store, agent,

@@ -43,3 +43,11 @@ class CapacityError(ServiceError):
     ) -> None:
         super().__init__(message)
         self.retry_after_seconds = retry_after_seconds
+
+
+class JobCapacityError(CapacityError):
+    """The tenant async queue cannot accept another active job."""
+
+
+class JobAdmissionUnavailableError(ServiceError):
+    """Configured admission cannot be enforced by this storage adapter."""

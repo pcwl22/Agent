@@ -31,11 +31,12 @@ from app.repositories.local.common import (
     _preserve_job_timing,
     _queue_snapshot,
 )
+from app.repositories.local.job_admission import LocalJobAdmission
 
 logger = get_logger(__name__)
 
 
-class JsonReportStore:
+class JsonReportStore(LocalJobAdmission):
     """Single-tenant file-backed store for local development."""
 
     def __init__(self, root: str | Path) -> None:

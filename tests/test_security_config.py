@@ -428,6 +428,15 @@ def test_dead_letter_retention_must_be_positive():
         Settings(job_dead_letter_retention_days=0).validate_security()
 
 
+@pytest.mark.parametrize("options, name", [
+    ({"job_tenant_max_inflight": -1}, "JOB_TENANT_MAX_INFLIGHT"),
+    ({"job_admission_retry_after_seconds": 0}, "JOB_ADMISSION_RETRY_AFTER_SECONDS"),
+])
+def test_async_admission_configuration_is_validated(options, name):
+    with pytest.raises(RuntimeError, match=name):
+        Settings(**options).validate_security()
+
+
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [

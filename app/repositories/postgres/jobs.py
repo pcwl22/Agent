@@ -6,12 +6,90 @@ from datetime import datetime
 from typing import Any
 
 from app.models import ReviewJob
+from app.ports.errors import JobQueueFull
 from app.ports.jobs import JobQueueSnapshot
 from app.repositories.postgres.rows import _job_from_row
 
 
+_ADMISSION_FIELDS = (
+    "job_id", "status", "filename", "payload_path", "use_span_extraction", "review_perspective",
+    "report_id", "error", "attempts", "max_attempts", "next_run_at", "last_error_code", "last_error_at",
+    "dead_lettered_at", "lease_owner", "lease_expires_at", "heartbeat_at", "created_at", "updated_at",
+    "enqueued_at", "first_started_at", "completed_at", "cycle_attempts",
+)
+_ADMISSION_COLUMNS = ", ".join(_ADMISSION_FIELDS)
+
+
 class JobMixin:
     """Async job queue: claims, leases, retries, dead letters and payload cleanup."""
+
+    def _lock_job_admission(self, cur: Any) -> None:
+        # Shared by new admission and manual requeue, across all API processes.
+        # RLS still scopes the following reads and writes to this bound tenant.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    ("review-job-admission:" + self.tenant_id,))
+
+    def _check_job_capacity(self, cur: Any, limit: int) -> None:
+        if limit > 0:
+            cur.execute("SELECT count(*) FROM review_jobs WHERE status IN ('queued', 'running')")
+            if cur.fetchone()[0] >= limit:
+                raise JobQueueFull("tenant async queue is full")
+
+    def _admit_job_with_audit(
+        self, job: ReviewJob, audit: dict[str, Any], limit: int, *,
+        key_hash: str | None = None, fingerprint: str | None = None, contract_id: str | None = None,
+    ) -> tuple[ReviewJob, bool]:
+        scope = "contract:" + contract_id if contract_id is not None else "global"
+        with self._connect() as conn, conn.cursor() as cur:
+            self._lock_job_admission(cur)
+            if key_hash is not None:
+                cur.execute(
+                    f"SELECT request_fingerprint, {_ADMISSION_COLUMNS} FROM review_jobs "
+                    "WHERE idempotency_scope = %s AND idempotency_key_hash = %s",
+                    (scope, key_hash),
+                )
+                row = cur.fetchone()
+                if row is not None:
+                    if row[0] != fingerprint:
+                        raise ValueError("idempotency key conflicts with another request")
+                    return _job_from_row(row[1:]), False
+            self._check_job_capacity(cur, limit)
+            payload = job.model_dump()
+            payload["status"] = job.status.value
+            payload["review_perspective"] = job.review_perspective.value
+            values = tuple(payload[field] for field in _ADMISSION_FIELDS) + (scope, key_hash, fingerprint)
+            cur.execute(
+                f"INSERT INTO review_jobs ({_ADMISSION_COLUMNS}, idempotency_scope, idempotency_key_hash, request_fingerprint) "
+                f"VALUES ({', '.join(['%s'] * len(values))})", values,
+            )
+            if contract_id is not None:
+                cur.execute("INSERT INTO contract_task_links (task_id, tenant_id, contract_id) VALUES (%s, %s, %s)",
+                            (job.job_id, self.tenant_id, contract_id))
+            self._append_audit_record_with_cursor(cur, audit)
+        return job, True
+
+    def _requeue_job_with_admission(
+        self, job_id: str, additional_attempts: int, audit: dict[str, Any], limit: int,
+    ) -> ReviewJob | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            self._lock_job_admission(cur)
+            cur.execute("SELECT status FROM review_jobs WHERE job_id = %s FOR UPDATE", (job_id,))
+            row = cur.fetchone()
+            if row is None or row[0] != "dead_letter":
+                return None
+            self._check_job_capacity(cur, limit)
+            cur.execute(
+                "UPDATE review_jobs SET status = 'queued', enqueued_at = clock_timestamp(), first_started_at = NULL, "
+                "completed_at = NULL, cycle_attempts = 0, max_attempts = attempts + %s, next_run_at = now(), "
+                "error = NULL, dead_lettered_at = NULL, lease_owner = NULL, lease_expires_at = NULL, updated_at = now() "
+                f"WHERE job_id = %s AND status = 'dead_letter' RETURNING {_ADMISSION_COLUMNS}",
+                (max(1, additional_attempts), job_id),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            self._append_audit_record_with_cursor(cur, audit)
+            return _job_from_row(row)
 
     def _save_job(self, job: ReviewJob) -> None:
         with self._connect() as conn:

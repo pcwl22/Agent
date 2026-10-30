@@ -46,6 +46,8 @@ const route = useRoute();
 const router = useRouter();
 const contracts = ref<ContractItem[]>([]);
 const selectedFile = ref<File | null>(null);
+const uploadedContract = ref<ContractItem | null>(null);
+const reviewKeys = new Map<string, string>();
 const fileInput = ref<HTMLInputElement | null>(null);
 const perspective = ref<ReviewPerspective>("neutral");
 const busy = ref(false), loading = ref(false), error = ref("");
@@ -63,7 +65,10 @@ const polling = useReviewJobPolling(client, {
 });
 const { job, task, refreshJob, retryJob } = polling;
 
-function selectFile(event: Event) { selectedFile.value = (event.target as HTMLInputElement).files?.[0] ?? null; }
+function selectFile(event: Event) {
+  selectedFile.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+  uploadedContract.value = null;
+}
 function showError(err: unknown) {
   if (!(err instanceof DOMException && err.name === "AbortError")) error.value = err instanceof Error ? err.message : "操作失败，请重试";
 }
@@ -97,9 +102,14 @@ async function act(operation: (signal: AbortSignal) => Promise<void>) {
   catch (err) { if (!controller.signal.aborted) showError(err); }
   finally { if (actionAbort === controller) busy.value = false; }
 }
-async function start(contract: ContractItem, signal: AbortSignal) {
-  const result = await client.value.reviewContract(contract.contract_id, perspective.value, signal);
+async function start(contract: ContractItem, signal: AbortSignal, onAccepted?: () => void) {
+  const intent = `${contract.contract_id}:${perspective.value}`;
+  const key = reviewKeys.get(intent) ?? crypto.randomUUID();
+  reviewKeys.set(intent, key);
+  const result = await client.value.reviewContract(contract.contract_id, perspective.value, signal, key);
   if (signal.aborted) return;
+  onAccepted?.();
+  reviewKeys.delete(intent);
   await chooseTask(result.task_id);
   if (signal.aborted) return;
   await refreshContracts();
@@ -108,13 +118,16 @@ async function uploadAndReview() {
   const file = selectedFile.value;
   if (!file) return;
   await act(async (signal) => {
-    const contract = await client.value.uploadContract(file, signal);
+    const contract = uploadedContract.value ?? await client.value.uploadContract(file, signal);
     if (signal.aborted) return;
-    selectedFile.value = null;
-    if (fileInput.value) fileInput.value.value = "";
+    uploadedContract.value = contract;
     await refreshContracts();
     if (signal.aborted) return;
-    await start(contract, signal);
+    await start(contract, signal, () => {
+      selectedFile.value = null;
+      uploadedContract.value = null;
+      if (fileInput.value) fileInput.value.value = "";
+    });
   });
 }
 async function reviewExisting(contract: ContractItem) { await act((signal) => start(contract, signal)); }
@@ -129,7 +142,7 @@ watch(() => route.params.taskId, (value) => {
   else polling.resetJob();
 }, { immediate: true });
 function stop() { epoch += 1; listAbort?.abort(); actionAbort?.abort(); polling.resetJob(); busy.value = false; }
-watch(client, () => { stop(); contracts.value = []; error.value = ""; void refreshContracts(); });
+watch(client, () => { stop(); contracts.value = []; uploadedContract.value = null; reviewKeys.clear(); error.value = ""; void refreshContracts(); });
 onMounted(() => void refreshContracts());
 onBeforeUnmount(stop);
 </script>

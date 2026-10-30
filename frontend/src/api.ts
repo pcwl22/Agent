@@ -76,6 +76,7 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly requestId?: string,
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -112,8 +113,10 @@ export class ApiClient {
     return this.request("/contracts/upload", { method: "POST", body, signal, timeoutMs: UPLOAD_TIMEOUT_MS });
   }
 
-  reviewContract(contractId: string, perspective: ReviewPerspective, signal?: AbortSignal): Promise<{ task_id: string; status: string }> {
-    return this.request(`/contracts/${encodeURIComponent(contractId)}/review?review_perspective=${perspective}`, { method: "POST", signal });
+  reviewContract(contractId: string, perspective: ReviewPerspective, signal?: AbortSignal, idempotencyKey?: string): Promise<{ task_id: string; status: string }> {
+    return this.request(`/contracts/${encodeURIComponent(contractId)}/review?review_perspective=${perspective}`, {
+      method: "POST", signal, headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    });
   }
 
   getTask(taskId: string, signal?: AbortSignal): Promise<AgentTask> {
@@ -155,10 +158,15 @@ export class ApiClient {
       resp.headers?.get("x-request-id") ??
       undefined;
     const code = typeof body.code === "string" ? body.code : undefined;
-    const message = resp.status === 409
+    const retryHeader = resp.headers?.get("Retry-After");
+    const retryNumber = retryHeader && /^\d+$/.test(retryHeader) ? Number(retryHeader) : undefined;
+    const retryAfter = retryNumber !== undefined && Number.isSafeInteger(retryNumber) && retryNumber > 0 ? retryNumber : undefined;
+    const message = code === "job_queue_full" && resp.status === 429
+      ? `${detail}${retryAfter ? ` 请至少等待 ${retryAfter} 秒后手动重试。` : " 请稍后手动重试。"}`
+      : resp.status === 409
       ? `数据已被其他操作更新，请刷新后重试。${detail ? ` ${detail}` : ""}`
       : detail;
-    return new ApiError(message, resp.status, code, requestId);
+    return new ApiError(message, resp.status, code, requestId, retryAfter);
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {

@@ -14,5 +14,9 @@ class AuditWriteError(StoreError):
     """A compliance audit could not be appended to the governing transaction."""
 
 
+class JobQueueFull(StoreError):
+    """This tenant's persisted queued/running jobs have reached admission capacity."""
+
+
 class RuleStateConflict(StoreError):
     """Rule runtime state changed concurrently; the caller must reload and retry."""

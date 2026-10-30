@@ -37,6 +37,8 @@ export function useReviewJobPolling(
   let refreshInFlight = false;
   let pollFailures = 0;
   let idempotencyKey: string | null = null;
+  let keyFile: File | null = null;
+  let keyPerspective: ReviewPerspective | null = null;
 
   function stopJobPolling() {
     generation += 1;
@@ -63,13 +65,18 @@ export function useReviewJobPolling(
   }
 
   async function submitJob() {
-    if (!options.selectedFile.value) return;
+    if (!options.selectedFile.value || options.busy.value) return;
     const scopeToken = options.beginOperation();
     stopJobPolling();
     options.busy.value = true;
     options.startProgress();
     try {
       localStorage.setItem("contract-agent-review-perspective", options.reviewPerspective.value);
+      if (keyFile !== options.selectedFile.value || keyPerspective !== options.reviewPerspective.value) {
+        idempotencyKey = null;
+        keyFile = options.selectedFile.value;
+        keyPerspective = options.reviewPerspective.value;
+      }
       idempotencyKey ||= crypto.randomUUID();
       job.value = await client.value.createReviewJob(
         options.selectedFile.value,
@@ -182,6 +189,8 @@ export function useReviewJobPolling(
     job.value = null;
     task.value = null;
     idempotencyKey = null;
+    keyFile = null;
+    keyPerspective = null;
   }
 
   function watchTask(taskId: string, filename = "合同审查") {

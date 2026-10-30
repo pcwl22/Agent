@@ -126,16 +126,17 @@ def save_job_payload(
     ext = Path(filename).suffix.lower()
     safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", job_id).strip("._") or "job"
     target = root / f"{safe_id}{ext}"
-    with tempfile.NamedTemporaryFile(
-        "wb",
-        dir=root,
-        delete=False,
-        prefix=f".{target.stem}.",
-        suffix=".tmp",
-    ) as tmp:
-        tmp.write(data)
-        tmp_path = Path(tmp.name)
-    tmp_path.replace(target)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "wb", dir=root, delete=False, prefix=f".{target.stem}.", suffix=".tmp",
+        ) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(data)
+        tmp_path.replace(target)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return target
 
 

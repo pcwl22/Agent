@@ -149,6 +149,9 @@ class Settings(BaseSettings):
     worker_metrics_port: int = 0
     worker_metrics_bind: str = "127.0.0.1"
     job_max_attempts: int = 3
+    # Per-tenant persisted queued + running limit; 0 preserves unrestricted admission.
+    job_tenant_max_inflight: int = 0
+    job_admission_retry_after_seconds: int = 5
     job_retry_base_seconds: float = 5.0
     job_retry_max_seconds: float = 300.0
     job_retry_jitter_ratio: float = 0.2
@@ -270,6 +273,10 @@ class Settings(BaseSettings):
             raise RuntimeError("READINESS_CACHE_SECONDS must be >= 0")
         if self.job_max_attempts < 1:
             raise RuntimeError("JOB_MAX_ATTEMPTS must be >= 1")
+        if self.job_tenant_max_inflight < 0:
+            raise RuntimeError("JOB_TENANT_MAX_INFLIGHT must be >= 0")
+        if self.job_admission_retry_after_seconds < 1:
+            raise RuntimeError("JOB_ADMISSION_RETRY_AFTER_SECONDS must be >= 1")
         if not 0 <= self.worker_metrics_port <= 65_535:
             raise RuntimeError("WORKER_METRICS_PORT must be between 0 and 65535")
         if self.job_dead_letter_retention_days < 1:

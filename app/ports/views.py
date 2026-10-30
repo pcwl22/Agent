@@ -82,6 +82,8 @@ AGGREGATE_METHODS: dict[str, frozenset[str]] = {
             "create_job_idempotently",
             "create_job_idempotently_with_audit",
             "create_job_with_audit",
+            "admit_job_with_audit",
+            "requeue_job_with_admission",
             "delete_dead_letter_job",
             "delete_dead_letter_job_with_audit",
             "fail_job_payload_cleanup",
