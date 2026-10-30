@@ -59,3 +59,7 @@ python -m pytest tests/test_delivery_verification.py --allow-missing-postgres --
 完整 Docker 验证使用首条命令。`Release Quality / public-quality` 已使用同一入口，替代只构建镜像的步骤，
 并在成功或失败时上传 `result.json` 与命令日志为 `delivery-verification` 制品。
 该上传清单不包含数据库备份或运行时密钥；勿将生产恢复目录混入公开 CI 制品。
+
+Release Quality 在同一 job 中先实际构建固定 `delivery-ci` 镜像并执行配套恢复，再显式复用相同镜像运行
+`python -m scripts.verify_admission --skip-build`。准入证据单独上传为 `admission-verification`，
+包含两租户并发 429、幂等、重启与额度恢复。两份结果都记录镜像 ID 和源码清单，不能将复用标记成再次构建。

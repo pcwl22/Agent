@@ -570,3 +570,7 @@ LLM 限流不属于本版本交付范围。
 报告归档接口使用 `GET /reports?limit=50&cursor=<opaque>` 键集分页，返回 `items`、`next_cursor` 和 `has_more`，`limit` 范围为 1-200。迭代和 Canary 列表同样限制为 1-500，边缘代理仍应配置请求速率和最大响应时间。
 
 规则版本、真实样本和规则候选接口使用 `(created_at, id)` 键集游标分页，返回 `items`、`next_cursor` 和 `has_more`。游标是服务端生成的不透明值，客户端只能原样回传；这三类治理列表不再接受 offset 分页。规则候选主键自 Alembic `20260720_0012` 起为 `(tenant_id, candidate_id)`，同一候选 ID 可在不同租户内独立存在。
+
+异步准入可通过 `JOB_TENANT_MAX_INFLIGHT` 显式开启，默认 0 保持兼容。启用前统一所有 API 实例的版本和参数，
+以目标环境容量及排队目标选择值；退避/过期租约持续占额，终态释放，死信重新入队再次检查。
+行为、429/Retry-After、幂等及定位步骤见[队列准入](job_admission.md)。无需新增迁移，沿用 schema `20261029_0020`。

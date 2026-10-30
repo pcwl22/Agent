@@ -94,6 +94,8 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 
 任务轮次时间、排队与完成指标、worker 状态以及可验证的告警示例见[运行观测说明](docs/job_observability.md)。
 
+异步队列支持可选的租户持久化准入、满额幂等重放与手动重试提示，配置和验收见[队列准入说明](docs/job_admission.md)。
+
 | 层 | 技术与职责 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vue Router、Vite；负责工作台、治理页面和能力导航 |
