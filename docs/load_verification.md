@@ -63,3 +63,57 @@
 `--tenant-quantum` 是 worker 的可选切片额度，不改变 `--limit` 的每租户每批总上限。
 同一批次中按租户轮转，额度用完或暂时无可领取任务后退出本批次，再等待轮询间隔。
 未提供此参数时继续使用原来的整批调度；正在执行的单个长任务仍不可抢占。
+
+
+## 阶段 12：格式、持续到达与多 worker
+
+当前工具输出 `contract-agent-load/v2`。默认仍是三个租户的 TXT 积压；新增参数为：
+
+| 参数 | 含义 |
+| --- | --- |
+| `--tenants 10 --workers 2` | 3–50 个新租户、1–8 个独立 worker；每个 worker 私有指标端口不映射到宿主 |
+| `--formats txt pdf docx` | 轮换生成中文文本、可抽取文本的分页 PDF 和 DOCX，经过真实上传及产品解析 |
+| `--arrival-rate 0.5 --duration-seconds 120` | 预定提交速率与时长；0 表示先入队再启动 worker |
+| `--submit-concurrency 4` | 有界发送线程；记录预定时间、实际发送偏差和请求耗时，客户端饱和不能冒充服务容量 |
+| `--processing-delay 3` | 在真实审查生成结果后注入延迟，保持续租；该时间计入完成耗时 |
+| `--pool-size 4` | 每进程池上限；报告累计服务池预算并检查数据库连接余量 |
+| `--sample-seconds 10` | 采样数据库队列、文件占用、容器 CPU/内存/I/O 和连接数的间隔 |
+| `--fault worker-restart` | 暂停一个仍持有结果的 worker，等待其他 worker 在租约过期后重领并完成，恢复旧进程、检查旧 owner 写入拒绝，再重启它 |
+| `--fault database-outage --fault-seconds 3` | 暂停新建 PostgreSQL 的短时不可用场景；恢复后检查 worker，启动已退出的进程 |
+
+故障场景要求 `--processing-delay >=3`；worker 重领要求至少两个 worker；短时数据库不可用小于租约时间的一半。
+默认租约为验证用的 12 秒，不修改生产配置。worker 探针和数据库取证脚本只读挂载，不进入生产镜像。
+暂停 worker 与直接杀死进程不同：本场景刻意保留旧进程结果以验证 fencing，不能当作所有崩溃模式的覆盖证明。
+
+```powershell
+# 三种真实格式冒烟；实际构建镜像
+.\.venv\Scripts\python.exe -m scripts.verify_load --batch-limits 10 --formats txt pdf docx --long-jobs 2 --short-jobs 2 --retry-jobs 1 --long-clauses 20
+
+# 持续到达；分别以相同参数测 1/2 worker、整批/quantum=1
+.\.venv\Scripts\python.exe -m scripts.verify_load --batch-limits 10 --tenants 10 --workers 2 --formats txt pdf docx --arrival-rate 0.5 --duration-seconds 120 --processing-delay 3 --tenant-quantum 1
+
+# 多 worker 旧 owner 恢复与重启
+.\.venv\Scripts\python.exe -m scripts.verify_load --batch-limits 10 --tenants 20 --workers 4 --formats txt pdf docx --long-jobs 1 --short-jobs 1 --retry-jobs 1 --long-clauses 20 --processing-delay 3 --fault worker-restart
+```
+
+验收分母是 HTTP 明确返回的已接收任务。每个响应独立保留；拒绝、传输错误和结果不确定分别记录，
+不会重发有可能已经提交的请求。当前正确性演练要求计划提交全部接收，任何拒绝或不确定都会使整轮失败；
+失败证据仍保留已接收 ID，不能仅按成功子集宣布通过。
+
+最终通过 runtime 角色、逐租户 RLS 视图读取持久化任务、报告与审计，核对接受 ID 集合、终态、
+尝试数/重领数、时间线、唯一报告及两类成功审计。每份报告还核对源二进制 SHA-256、抽取文本与四阶段完成状态。
+允许安全重算，明确区分 discarded 尝试与有效结果；不承诺只执行一次。
+
+v2 排队及完成分布使用数据库 `enqueued_at`、`first_started_at`、`completed_at`；处理耗时是各次探针区间总和，
+故障暂停时间也在区间内。历史 v1 的 `summarize` 函数只用于已有证据兼容，不再驱动 CLI 测量。
+吞吐窗口从最早入队到最后终态，包含启动等待/重试/故障，与 v1 的纯 drain 窗口不同，不能直接比较。
+
+输出包含每租户和每文件格式的 p50/p95/最大值、最差租户、worker 实际参与次数、队列时序、采样资源、
+连接池 `get_stats()` 和经鉴权抓取的进程指标。`db_transaction_duration_seconds` 包含连接获取与事务，不等于纯池等待；
+纯池等待使用每次尝试的 `pool_stats.requests_wait_ms` 等原始统计。重启会清空进程累计值，不能跨重启直接相减。
+文件占用是本次临时项目的累计值，多批次场景包含先前已完成上传及预期死信载荷。资源采样与解析都会增加测量开销。
+
+固定源码后顺序运行可比较的场景，禁止同时跑其他压力测试。短场景验证工具与故障路径；
+长时间稳态、OCR、真实模型和目标部署容量仍须另行执行。生产额度与默认调度不会因合成样本自动调整。
+
+本次固定参数、六组结果和证据索引见[2026-10-30 验收记录](archive/2026/representative_load_validation_20261030.md)。
