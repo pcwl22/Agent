@@ -2,6 +2,9 @@
 
 状态：已完成生产级基础骨架
 
+本文是部署配置说明；正式发布仍要求真实私有 holdout 和目标环境验收。
+在数据和环境参数尚未准备时，可先执行[本地候选工程验收](local_candidate_verification.md)，结果不替代正式发布资格。
+
 ## 1. 配置
 
 复制仓库根目录 `.env.example` 为 `.env`，生产环境至少配置：
@@ -558,7 +561,7 @@ LLM 限流不属于本版本交付范围。
 
 ## 8. 数据库前置权限
 
-生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20260817_0016`，包含共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列、租户优先的报告键集分页索引和会话撤销表。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
+生产环境必须配置 PostgreSQL，应用不再允许使用 JSON Store 启动 production 模式。当前 Alembic 迁移头为 `20261029_0020`，包含任务轮次时间字段、租户隔离 checkpoint，以及此前的共享登录失败预算表 `login_rate_limits`、租户隔离的 `job_payload_cleanups` 清理队列、租户优先的报告键集分页索引和会话撤销表。首次迁移需要数据库管理员预装 `pgcrypto` 并创建或授权 `contract_agent_runtime` 角色；受限云 PostgreSQL 应先由 DBA 执行角色/扩展 bootstrap，再由应用迁移账号运行 Alembic。迁移账号至少需要 schema DDL 权限、对运行时角色的管理授权，以及将该角色授予自身的权限。升级前应在隔离库执行 `python -m alembic upgrade head` 和迁移测试，确认权限与回滚路径。
 
 备份、隔离恢复和 RPO/RTO 约束见 `docs/backup_restore.md`。
 

@@ -89,6 +89,7 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 交付验证可执行 `python -m scripts.verify_delivery`，自动构建独立镜像并验证审查、导出和配套恢复；
 使用方式与证据说明见[一键隔离交付验证](docs/delivery_verification.md)。
 可选的 BuildKit 缓存、源码/镜像构建凭据及 CI 分工见[构建验证说明](docs/build_verification.md)。
+固定候选的长时负载、延迟故障及工程/正式发布边界见[本地候选验收](docs/local_candidate_verification.md)。
 
 多租户负载验证可执行 `python -m scripts.verify_load`，比较长短合同积压、失败重试和租户等待时间；
 `--tenant-quantum` 可启用 worker 批次内轮转，测量方式见[隔离负载验证](docs/load_verification.md)。

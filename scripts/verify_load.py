@@ -222,6 +222,10 @@ def parser():
         "--fault", choices=("none", "worker-restart", "database-outage"), default="none"
     )
     cli.add_argument("--fault-seconds", type=positive, default=3)
+    cli.add_argument(
+        "--fault-after-seconds", type=non_negative_float, default=0,
+        help="Wait this many seconds after sustained arrivals start before injecting a fault",
+    )
     return cli
 
 
@@ -252,6 +256,11 @@ def validate_args(cli, args):
         cli.error("backlog sample must contain <=20000 jobs")
     if args.fault != "none" and args.processing_delay < 3:
         cli.error("faults require --processing-delay >=3 to observe an active review")
+    if args.fault_after_seconds and (
+        args.fault == "none" or not args.arrival_rate
+        or args.fault_after_seconds >= args.duration_seconds
+    ):
+        cli.error("delayed faults require sustained arrivals and a delay shorter than their duration")
     if args.fault == "worker-restart" and args.workers < 2:
         cli.error("worker restart fault requires at least two workers")
     if args.fault == "database-outage" and args.fault_seconds * 2 >= args.lease_seconds:

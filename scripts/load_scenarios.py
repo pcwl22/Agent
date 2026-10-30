@@ -14,6 +14,8 @@ import time
 from urllib.error import HTTPError
 import uuid
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 import yaml
 
 from scripts.load_documents import MIME_TYPES, document_bytes
@@ -83,6 +85,7 @@ class RepresentativeLoadVerification(LoadVerification):
             processing_delay=args.processing_delay,
             fault=args.fault,
             fault_seconds=args.fault_seconds,
+            fault_after_seconds=args.fault_after_seconds,
             lease_seconds=args.lease_seconds,
             pool_size_per_process=args.pool_size,
             service_pool_connection_ceiling=(args.workers + 1) * args.pool_size,
@@ -321,6 +324,16 @@ print(json.dumps(result))
         )
         return names
 
+    def poll_fault(self, case, names, elapsed):
+        if self.args.fault == "none" or case["fault"].get("phase") == "completed":
+            return True
+        if elapsed < self.args.fault_after_seconds:
+            return False
+        completed = self.fault_tick(case, self.events(names))
+        if "paused_at" in case["fault"]:
+            case["fault"].setdefault("trigger_elapsed_seconds", elapsed)
+        return completed
+
     def fault_tick(self, case, events):
         if self.args.fault == "none":
             return True
@@ -499,6 +512,7 @@ print(json.dumps(result))
                     config=self.active_config,
                 )
                 begun = time.monotonic()
+                case["arrivals_started_at"] = datetime.now(timezone.utc).isoformat()
                 for index, spec in enumerate(specs):
                     offset = index / self.args.arrival_rate
                     futures[pool.submit(self.scheduled_submit, spec, begun, offset)] = (
@@ -554,9 +568,8 @@ print(json.dumps(result))
                 for job in case["jobs"]:
                     if job["task_id"] not in verified:
                         pending[job["task_id"]] = job
-                events = self.events(names)
                 if not fault_done:
-                    fault_done = self.fault_tick(case, events)
+                    fault_done = self.poll_fault(case, names, now - begun)
                 paused_database = (
                     case["fault"].get("target") == "postgres"
                     and case["fault"].get("phase") == "paused"
@@ -724,6 +737,16 @@ print(json.dumps(result))
                 "SHOW max_connections",
             )
         )
+        revision = self.command(
+            "docker", "exec", postgres, "psql", "-U", "contract_agent",
+            "-d", "contract_agent_test", "-Atc",
+            "SELECT version_num FROM alembic_version",
+        ).decode().strip()
+        expected_revision = ScriptDirectory.from_config(
+            Config(str(REPOSITORY / "alembic.ini"))
+        ).get_current_head()
+        self.result["database_revision"] = revision
+        require(revision == expected_revision, "Load database schema differs from source head")
         require(
             (self.args.workers + 1) * self.args.pool_size + 5
             < self.result["database_max_connections"],
@@ -732,8 +755,7 @@ print(json.dumps(result))
         for limit, tenants in self.cases.items():
             self.scenario(limit, tenants)
         self.result["source_unchanged"] = (
-            source_identity(REPOSITORY)["manifest_sha256"]
-            == self.result["source"]["manifest_sha256"]
+            source_identity(REPOSITORY) == self.result["source"]
         )
         require(
             self.result["source_unchanged"], "Source changed during load verification"

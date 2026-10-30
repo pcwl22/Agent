@@ -289,6 +289,79 @@ def test_database_pause_duration_excludes_fault_preparation(tmp_path, monkeypatc
     assert case["fault"]["phase"] == "completed"
 
 
+def test_delayed_fault_reads_events_only_while_injection_needs_them(tmp_path, monkeypatch):
+    args = parser().parse_args([
+        "--output-dir", str(tmp_path), "--fault", "worker-restart",
+        "--workers", "2", "--processing-delay", "3", "--arrival-rate", "0.5",
+        "--duration-seconds", "120", "--fault-after-seconds", "60",
+    ])
+    validate_args(parser(), args)
+    run = RepresentativeLoadVerification(args)
+    reads = []
+    monkeypatch.setattr(run, "events", lambda names: reads.append(names) or [])
+
+    def tick(case, events):
+        if case["fault"]:
+            case["fault"]["phase"] = "completed"
+            return True
+        case["fault"].update(phase="paused", paused_at="timestamp")
+        return False
+
+    monkeypatch.setattr(run, "fault_tick", tick)
+    case = {"fault": {}}
+    for elapsed in range(60):
+        assert not run.poll_fault(case, ["events"], elapsed)
+    assert not reads
+    assert not run.poll_fault(case, ["events"], 60)
+    assert run.poll_fault(case, ["events"], 61)
+    assert case["fault"]["trigger_elapsed_seconds"] == 60
+    for elapsed in range(62, 3600):
+        assert run.poll_fault(case, ["events"], elapsed)
+    assert len(reads) == 2
+    run.args.fault = "none"
+    assert run.poll_fault({"fault": {}}, ["events"], 60)
+    assert len(reads) == 2
+
+
+@pytest.mark.parametrize("drift", ["none", "head", "manifest", "revision"])
+def test_load_candidate_checks_schema_and_entire_source_identity(tmp_path, monkeypatch, drift):
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from scripts.verify_delivery import REPOSITORY
+
+    run = RepresentativeLoadVerification(parser().parse_args(["--output-dir", str(tmp_path)]))
+    before = {"head": "frozen", "manifest_sha256": "original", "files": {}}
+    run.result["source"] = before
+    after = {**before}
+    if drift == "head":
+        after["head"] = "different commit with identical files"
+    elif drift == "manifest":
+        after["manifest_sha256"] = "changed"
+    expected = ScriptDirectory.from_config(Config(str(REPOSITORY / "alembic.ini"))).get_current_head()
+    monkeypatch.setattr(run, "start_stack", lambda: None)
+    monkeypatch.setattr(run, "compose", lambda *args, **kwargs: b"isolated-postgres")
+    monkeypatch.setattr(run, "scenario", lambda *args: None)
+    monkeypatch.setattr("scripts.load_scenarios.source_identity", lambda root: after)
+
+    def command(*args, **kwargs):
+        if args[:2] == ("docker", "info"):
+            return b"{}"
+        if args[-1] == "SHOW max_connections":
+            return b"100"
+        if args[-1] == "SELECT version_num FROM alembic_version":
+            return ("outdated" if drift == "revision" else expected).encode()
+        return b""
+
+    monkeypatch.setattr(run, "command", command)
+    if drift == "none":
+        run.verify()
+        assert run.result["source_unchanged"]
+        assert run.result["database_revision"] == expected
+    else:
+        with pytest.raises(RuntimeError, match="schema differs|Source changed"):
+            run.verify()
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
@@ -308,6 +381,12 @@ def test_database_pause_duration_excludes_fault_preparation(tmp_path, monkeypatc
         ],
         ["--arrival-rate", "0.01"],
         ["--formats", "pdf", "pdf"],
+        ["--fault-after-seconds", "nan"],
+        ["--fault-after-seconds", "inf"],
+        ["--fault-after-seconds", "-1"],
+        ["--fault-after-seconds", "10", "--arrival-rate", "0.5"],
+        ["--fault", "worker-restart", "--workers", "2", "--processing-delay", "3", "--fault-after-seconds", "10"],
+        ["--fault", "worker-restart", "--workers", "2", "--processing-delay", "3", "--fault-after-seconds", "60", "--arrival-rate", "0.5", "--duration-seconds", "60"],
     ],
 )
 def test_cli_rejects_unmeasurable_or_unsafe_scenarios(arguments):
