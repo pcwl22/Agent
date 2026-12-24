@@ -349,3 +349,68 @@ def test_llm_cache_is_lru_bounded(monkeypatch):
 
     assert len(reviewer._cache) == 2
     assert reviewer._cache_key(clauses[0], "neutral") not in reviewer._cache
+
+
+def test_penalty_rewrite_template_avoids_vague_time_self_conflict():
+    from pathlib import Path
+    from app.models import ReviewPerspective
+
+    agent = _agent_without_llm()
+    raw = (Path(__file__).resolve().parent.parent / "samples" / "payment_penalty_contract.txt").read_bytes()
+    before = agent.review(raw, "payment_penalty_contract.txt", review_perspective=ReviewPerspective.PARTY_B)
+    penalty = next(f for f in before.findings if f.evidence.rule_id == "R-PATTERN-PENALTY-RATE-TOTAL")
+    rewrite = penalty.metadata.get("rewrite_suggestion", "")
+    assert rewrite and "必要时" not in rewrite
+
+    clause = next(c for c in before.clauses if c.id == penalty.clause_id)
+    revised_text = before.full_text.replace(clause.text, rewrite, 1)
+    after = agent.review(revised_text.encode("utf-8"), "payment_penalty_contract.txt", review_perspective=ReviewPerspective.PARTY_B)
+    after_ids = {f.evidence.rule_id for f in after.findings}
+    assert "R-PATTERN-PENALTY-RATE-TOTAL" not in after_ids
+    assert "R-PATTERN-VAGUE-TIME" not in after_ids
+
+
+def test_cross_source_aggregation_merges_unilateral_explanation_right_hit():
+    rule = _finding("单方变更/解释权条款", risk=RiskLevel.HIGH, rule_id="R-PATTERN-UNILATERAL-CHANGE")
+    llm = _finding(
+        "约定甲方享有条款最终解释权",
+        risk=RiskLevel.HIGH,
+        source=SourceType.LLM,
+        finding_type=FindingType.UNFAVORABLE,
+        rule_id=None,
+    )
+    merged = ContractReviewAgent._merge_findings([rule], [], [llm])
+    assert len(merged) == 1
+    assert merged[0].metadata["aggregated_findings"][0]["title"] == llm.title
+
+
+def test_clause_agent_skips_llm_classification_when_disabled(monkeypatch):
+    from app.agents.clause_agent import ClauseAgent
+    from app.models import Clause as ReviewClause
+
+    monkeypatch.setattr("app.agents.clause_agent.settings.clause_llm_classify_enabled", False)
+    called = []
+    monkeypatch.setattr(
+        "app.agents.clause_agent.classify_clauses_with_llm",
+        lambda *_a, **_kw: called.append(True) or ([], 0, 0),
+    )
+    agent = _agent_without_llm()
+    state = {
+        "full_text": "第一条 付款\n甲方应在30日内付款。",
+        "filename": "test.txt",
+        "trace": [],
+        "clauses": [ReviewClause(id="c-001", index=0, heading="第一条 付款", text="甲方应在30日内付款。")],
+    }
+    res = ClauseAgent(agent).run(state)
+    assert called == []
+    assert res["clause_categories"][0]["category"] == "付款"
+
+
+def test_infer_contract_type_keeps_loan_with_guarantee_clauses_in_loan():
+    from app.contract_taxonomy import infer_contract_type
+
+    code, _ = infer_contract_type(
+        "借款担保合同-样本6.txt",
+        "关于供应链周转借款担保的确认书。担保合同范围包含抵押权与保证责任，定金与担保人承担担保责任。",
+    )
+    assert code == "loan"

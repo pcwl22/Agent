@@ -105,10 +105,11 @@ class Settings(BaseSettings):
     max_modification_history_entries: int = 500
     max_report_serialized_bytes: int = 20 * 1024 * 1024
     llm_max_retries: int = 2
-    llm_timeout: int = 60
-    llm_max_output_tokens: int = 1200
+    llm_timeout: int = 90
+    llm_max_output_tokens: int = 4096
+    clause_llm_classify_enabled: bool = False
     llm_transport_retries: int = 2  # SDK 层瞬态重试(连接/408/429/5xx),与 JSON 校验重试独立
-    llm_max_concurrency: int = 8  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
+    llm_max_concurrency: int = 4  # LLM 逐条款审查的并发上限(I/O 密集,线程池)
     llm_global_max_concurrency: int = 16  # 单进程内所有租户共享的 LLM 调用上限
     llm_tenant_max_concurrency: int = 8  # 单进程内同一租户的 LLM 调用上限
     llm_max_review_clauses: int = 200

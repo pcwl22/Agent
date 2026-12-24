@@ -24,7 +24,7 @@ CONTRACT_TYPE_DEFINITIONS: tuple[ContractTypeDefinition, ...] = (
     ContractTypeDefinition("labor", "劳动合同", ("劳动合同", "用人单位", "劳动者", "试用期", "劳动报酬", "社会保险", "竞业限制")),
     ContractTypeDefinition("sales", "买卖合同", ("买卖合同", "销售合同", "出卖人", "买受人", "标的物", "货物所有权", "销售")),
     ContractTypeDefinition("purchase", "采购合同", ("采购合同", "采购", "供应商", "采购订单", "验收入库", "供货", "交货期")),
-    ContractTypeDefinition("loan", "借款合同", ("借款合同", "借款", "贷款", "借款人", "出借人", "本金", "利息", "还款")),
+    ContractTypeDefinition("loan", "借款合同", ("借款合同", "借款担保合同", "借款担保", "借款", "贷款", "借款人", "出借人", "本金", "利息", "还款")),
     ContractTypeDefinition("guarantee", "担保合同", ("担保合同", "抵押", "质押", "抵押权", "质权", "保证人", "保证责任", "担保范围", "定金")),
     ContractTypeDefinition("factoring", "保理合同", ("保理", "应收账款", "追索权", "保理商", "债权转让")),
     ContractTypeDefinition("nda", "保密协议", ("保密协议", "保密合同", "不披露协议", "披露方", "接收方", "相互保密", "单方保密")),

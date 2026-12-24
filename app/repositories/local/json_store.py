@@ -188,6 +188,9 @@ class JsonReportStore(LocalJobAdmission):
                 return []
             reports: builtins.list[ReviewReport] = []
             for path in sorted(self.root.glob("*.json")):
+                # Queue metadata shares this directory with legacy report files.
+                if path.name == "job_idempotency.json":
+                    continue
                 try:
                     reports.append(
                         ReviewReport.model_validate_json(

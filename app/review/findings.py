@@ -122,6 +122,16 @@ def _rewrite_template(finding: Finding, role: ReviewRoleProfile | None = None) -
         return "建议条款：双方各自保留其背景知识产权。项目成果知识产权归属应按双方贡献和付款范围约定；乙方至少保留为履行、维护和复用通用技术所需的非排他使用权。"
     if rule_id == "R-PATTERN-EXCLUSIVE":
         return "建议条款：如需排他合作，应明确排他地域、业务范围、期限和最低采购/业绩条件；未满足条件时，受限方有权恢复与第三方合作。"
+    if rule_id == "R-PATTERN-PENALTY-RATE-TOTAL":
+        if role.perspective == ReviewPerspective.PARTY_A:
+            return "建议条款：乙方违约或逾期交付的，每逾期一日按合同总金额的万分之三支付违约金，累计违约金总额不超过合同总金额的20%，且不影响守约方要求赔偿直接损失的权利。"
+        if role.perspective == ReviewPerspective.PARTY_B:
+            return "建议条款：任一方逾期付款或违约的，经守约方书面催告满5个工作日仍未纠正的，按违约部分对应价款的每日万分之三支付违约金，累计违约金总额不超过合同总金额的20%。"
+        return "建议条款：任一方违约导致对方损失的，应当承担与实际直接损失相匹配的违约责任；双方明确约定违约金累计上限不超过合同总金额的20%，并设5个工作日书面催告宽限期。"
+    if rule_id == "R-PATTERN-PENALTY-RATE-DAILY":
+        return "建议条款：任一方逾期履行的，自逾期满5个工作日起，按逾期未付金额或未交付对应价款的每日万分之三支付违约金，累计违约金上限不超过合同总金额的20%。"
+    if rule_id == "R-PATTERN-PAYMENT-CYCLE":
+        return "建议条款：甲方应在收到乙方合规发票及对应交付验收凭证后30日内支付相应款项；逾期支付超过5个工作日的，按应付未付款项的每日万分之三支付逾期利息。"
     if rule_id == "R-PRESENCE-INSURANCE":
         return "建议条款：乙方应根据服务风险维持商业责任保险或双方约定的其他保险，并在甲方合理要求时提供有效保单或保险凭证。"
     if rule_id == "R-PRESENCE-AUDIT":
@@ -171,6 +181,14 @@ def _same_topic(a: Finding, b: Finding) -> bool:
         "保密",
         "付款",
         "许可",
+        "变更",
+        "解释权",
+        "排他",
+        "独家",
+        "责任",
+        "赔偿",
+        "税费",
+        "转嫁",
     )
 
     def title_topics(finding: Finding) -> set[str]:
@@ -180,7 +198,9 @@ def _same_topic(a: Finding, b: Finding) -> bool:
     # independently authored titles are stable enough to decide aggregation.
     a_topics = title_topics(a)
     b_topics = title_topics(b)
-    return bool(a_topics) and a_topics == b_topics
+    if not a_topics or not b_topics:
+        return False
+    return a_topics == b_topics or a_topics.issubset(b_topics) or b_topics.issubset(a_topics)
 
 
 def _related_finding_payload(finding: Finding) -> dict:

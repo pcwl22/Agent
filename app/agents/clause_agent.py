@@ -128,14 +128,17 @@ class ClauseAgent(BaseAgent):
     def run(self, state: ContractState) -> ContractState:
         split = self.review_agent._stage_split(state)
         classified = self.review_agent._stage_classify(split)
-        categories, model_count, failed_batches = classify_clauses_with_llm(
-            classified["clauses"], tenant_id=state.get("tenant_id", self.review_agent.tenant_id)
-        )
-        if model_count or failed_batches:
-            classified["trace"].append(TraceStep(
-                step="clause_classification",
-                detail=f"模型分类 {model_count} 条；失败批次 {failed_batches}，其余使用关键词分类",
-                status="degraded" if failed_batches else "success",
-                error_code="LLM_CLASSIFICATION_FAILED" if failed_batches else None,
-            ))
+        if settings.clause_llm_classify_enabled:
+            categories, model_count, failed_batches = classify_clauses_with_llm(
+                classified["clauses"], tenant_id=state.get("tenant_id", self.review_agent.tenant_id)
+            )
+            if model_count or failed_batches:
+                classified["trace"].append(TraceStep(
+                    step="clause_classification",
+                    detail=f"模型分类 {model_count} 条；失败批次 {failed_batches}，其余使用关键词分类",
+                    status="degraded" if failed_batches else "success",
+                    error_code="LLM_CLASSIFICATION_FAILED" if failed_batches else None,
+                ))
+        else:
+            categories = classify_clauses(classified["clauses"])
         return {**classified, "clause_categories": categories}

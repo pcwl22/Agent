@@ -175,25 +175,33 @@ def test_frontend_runtime_upload_limit_and_rule_page_errors_are_wired():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
     nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
-    # The rules page is split into section components and composables; the page
-    # owns the bindings, the composables own the load-more implementations.
-    page = (ROOT / "frontend" / "src" / "components" / "RulesModelPage.vue").read_text(
+    # Governance views delegate state and pagination actions to the Pinia store.
+    library_tab = (ROOT / "frontend" / "src" / "components" / "governance" / "RuleLibraryTab.vue").read_text(
         encoding="utf-8"
     )
-    composables = "\n".join(
-        (ROOT / "frontend" / "src" / "components" / "rules" / name).read_text(encoding="utf-8")
-        for name in ("useRuleLibrary.ts", "useRuleCandidates.ts", "useRealSamples.ts")
+    candidates_tab = (
+        ROOT / "frontend" / "src" / "components" / "governance" / "RuleCandidatesTab.vue"
+    ).read_text(encoding="utf-8")
+    samples_tab = (ROOT / "frontend" / "src" / "components" / "governance" / "RealSamplesTab.vue").read_text(
+        encoding="utf-8"
+    )
+    governance_store = (ROOT / "frontend" / "src" / "stores" / "governance.ts").read_text(
+        encoding="utf-8"
     )
 
     assert "MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}" in compose
     assert "/etc/nginx/templates/default.conf.template" in dockerfile
     assert "client_max_body_size ${MAX_UPLOAD_MB}m;" in nginx
-    assert '@load-more-versions="loadMoreRuleVersionsFromUi"' in page
-    assert '@load-more="loadMoreRuleCandidatesFromUi"' in page
-    assert '@load-more="loadMoreRealSamplesFromUi"' in page
-    assert "function loadMoreRuleVersionsFromUi" in composables
-    assert "function loadMoreRuleCandidatesFromUi" in composables
-    assert "function loadMoreRealSamplesFromUi" in composables
+    assert '@click="gov.loadRuleVersions(true)"' in library_tab
+    assert 'v-if="gov.ruleVersionError"' in library_tab
+    assert 'v-if="gov.ruleEditError"' in library_tab
+    assert '@click="gov.loadRuleCandidates(true)"' in candidates_tab
+    assert 'v-if="gov.candidateError"' in candidates_tab
+    assert '@click="gov.loadRealSamples(true)"' in samples_tab
+    assert 'v-if="gov.realSampleError"' in samples_tab
+    assert "async function loadRuleVersions" in governance_store
+    assert "async function loadRuleCandidates" in governance_store
+    assert "async function loadRealSamples" in governance_store
 
 
 def test_production_requires_user_or_api_credential():

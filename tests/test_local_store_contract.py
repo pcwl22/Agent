@@ -77,3 +77,32 @@ def test_json_records_remain_readable_after_recreating_the_adapter(tmp_path):
     )
     assert restored.views.jobs.get_job(job.job_id).model_dump() == job.model_dump()
     assert restored.views.audit.list_audit_logs()[0].resource_id == report.report_id
+
+
+def test_report_listing_skips_queue_index_and_preserves_idempotent_replay(tmp_path, caplog):
+    root = tmp_path / "reports"
+    store = JsonReportStore(root)
+    # Report IDs from older callers need not use the current rpt- prefix.
+    report = ReviewReport(report_id="legacy-custom-id", contract_name="contract.txt", full_text="正文")
+    store.views.reports.save_report(report)
+    job = ReviewJob(job_id="job-index", filename="contract.txt", status=JobStatus.QUEUED)
+    store.views.jobs.create_job_idempotently(job, "request-key", "fingerprint")
+    index = root / "job_idempotency.json"
+    original_index = index.read_bytes()
+
+    caplog.clear()
+    with caplog.at_level("ERROR"):
+        assert [item.report_id for item in store.views.reports.list_reports()] == [report.report_id]
+    assert not caplog.records
+    assert index.read_bytes() == original_index
+    restored = JsonReportStore(root)
+    replay, created = restored.views.jobs.create_job_idempotently(job, "request-key", "fingerprint")
+    assert not created
+    assert replay.job_id == job.job_id
+
+    # Genuine report corruption must still be surfaced, rather than hidden.
+    (root / "broken-report.json").write_text("{broken", encoding="utf-8")
+    with caplog.at_level("ERROR"):
+        assert len(store.views.reports.list_reports()) == 1
+    assert "broken-report.json" in caplog.text
+    assert "job_idempotency.json" not in caplog.text
