@@ -8,6 +8,8 @@
 
 项目当前以 **中文确定性规则库** 为主线，Vue 是唯一前端。CUAD、英文规则库和外部英文合同数据集均已退出运行链路。
 
+求职作品集入口见[简历展示与演示指南](docs/project_showcase.md)：包含简历文案、五分钟演示脚本、已有工程证据和展示完成清单。
+
 ## 当前版本
 
 本分支开发版本为 **0.2.0**，完成四个 Agent 的编排、LlamaIndex/Milvus 检索、合同任务界面和报告导出。
@@ -162,6 +164,20 @@ Vue 工作台按登录主体的后端能力动态展示导航：
 Windows 命令示例默认使用 PowerShell 7（`pwsh`）。
 
 ## 本地开发
+
+仅演示规则审查、无需启动 PostgreSQL/Redis 时，可在已有依赖和登录账号的环境中打开两个终端：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.run_local_demo
+```
+
+```powershell
+npm.cmd run dev --prefix frontend
+```
+
+访问 `http://127.0.0.1:5173/`，API 地址保留默认 `/api`。该入口只监听本机，显式使用 development、内联任务和独立的 `data/outputs/local-demo/reports` 文件存储，关闭外部模型、RAG、Redis 与 OCR，保留 `.env` 中已有的登录身份和会话密钥；不会改写 `.env` 或覆盖生产报告。它只支持单租户演示，不用于生产部署或持久 worker 验收。首次使用仍需按下方步骤安装依赖、配置 `.env` 并创建登录账号。前端改用其他端口时，通过 `--frontend-port` 同步设置允许来源。
+
+完整数据库开发环境按以下步骤启动：
 
 1. 创建环境并安装依赖：
 

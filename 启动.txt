@@ -1,5 +1,13 @@
-conda activate contract-agent
-python -m uvicorn app.api:app --host 127.0.0.1 --port 18081
+本机规则演示（保留已有登录账号，不修改 .env；无需数据库）：
 
-cd frontend
-npm run dev
+终端一：
+.\.venv\Scripts\python.exe -m scripts.run_local_demo
+
+终端二：
+npm.cmd run dev --prefix frontend
+
+浏览器：http://127.0.0.1:5173/
+系统设置中的 API 地址：/api
+报告保存到 data/outputs/local-demo/reports。
+这是单租户 development 演示环境，不用于生产部署。
+完整 PostgreSQL/worker 部署见 README.md 与 docs/production.md。

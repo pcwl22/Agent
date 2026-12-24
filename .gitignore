@@ -47,7 +47,7 @@ backups/
 /rp-*/
 /repopilot-*/
 /outputs/
-/output/playwright/
+/output/
 
 # IDE
 .claude/

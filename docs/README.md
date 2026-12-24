@@ -6,6 +6,7 @@
 
 | 文档 | 说明 |
 | --- | --- |
+| [project_showcase.md](project_showcase.md) | 当前求职展示范围、简历文案、五分钟演示与证据清单 |
 | [optimization_execution_20261028.md](optimization_execution_20261028.md) | 当前分阶段优化任务、验收条件与执行状态 |
 | [optimization_delivery_validation_20261028.md](archive/2026/optimization_delivery_validation_20261028.md) | 本轮源码与镜像身份、PG/Milvus/前端验证、恢复演练和本机性能结果 |
 | [optimization_plan_20261026.md](optimization_plan_20261026.md) | 历史结构盘点及 10 月 26–27 日的优化执行记录 |
