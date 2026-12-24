@@ -531,10 +531,13 @@ export async function installVisualApi(page: Page, state: VisualApiState = creat
 
     if (path === "/tenant-status" || path === "/health") return json(route, 200, state.health);
     if (path === "/auth/me") return json(route, 200, state.identity);
+    if (path === "/auth/login" && method === "POST") return json(route, 200, state.identity);
+    if (path === "/auth/logout" && method === "POST") return json(route, 200, { ok: true });
     if (path === "/security/policy") return json(route, 200, visualSecurityPolicy);
     if (path === "/contract-types") return json(route, 200, visualContractTypes);
     if (path === "/reports") return json(route, 200, pageOf([]));
     if (path === "/contracts") return json(route, 200, pageOf([]));
+    if (path === "/evaluation/summary") return json(route, 200, state.sampleSummary);
 
     if (path === "/rules" && method === "GET") return json(route, 200, state.rules);
     if (path.startsWith("/rules/versions")) {
@@ -777,16 +780,16 @@ export async function prepareVisualPage(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
 }
 
-/** Waits for the app shell, fonts and the route-specific ready selector. */
+/** Waits for the app shell (or login view), fonts and the route-specific ready selector. */
 export async function waitForSettledPage(page: Page, readySelector: string) {
-  await page.locator(".app-shell").waitFor();
+  await page.locator(".app-shell-layout, .login-page").first().waitFor();
   await page.locator(readySelector).first().waitFor();
   await page.evaluate(async () => {
     await document.fonts.ready;
     window.scrollTo(0, 0);
   });
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(200);
 }
 
 export function expectNoUnhandledApiRequests(state: VisualApiState) {

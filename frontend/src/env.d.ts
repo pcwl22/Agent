@@ -1,7 +1,9 @@
 ﻿/*
  * frontend/src/env.d.ts
- * Module purpose: TypeScript source for the contract review frontend. Keep exports typed and side effects explicit.
+ * Type declarations for Vite environment variables and Vue SFC modules.
  */
+
+/// <reference types="vite/client" />
 
 declare module "*.vue" {
   import type { DefineComponent } from "vue";

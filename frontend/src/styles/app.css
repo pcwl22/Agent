@@ -1,0 +1,108 @@
+/*
+ * Global application styles complementing TDesign Vue Next.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+  font-family: var(--app-font-sans);
+  background-color: var(--td-bg-color-page);
+  color: var(--td-text-color-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono-code {
+  font-family: var(--app-font-mono);
+  font-size: 12px;
+}
+
+.page-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.page-header-card {
+  border-radius: var(--td-radius-medium);
+}
+
+.clause-focus-pulse {
+  animation: clause-pulse 1.8s cubic-bezier(0.4, 0, 0.2, 1) 2;
+}
+
+@keyframes clause-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--clause-active-ring);
+  }
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.span-highlight {
+  background-color: var(--highlight-bg);
+  color: var(--highlight-ink);
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+.diff-added {
+  background-color: var(--diff-add-bg);
+  color: var(--diff-add-color);
+  padding: 1px 2px;
+  border-radius: 3px;
+  text-decoration: none;
+}
+
+.diff-removed {
+  background-color: var(--diff-del-bg);
+  color: var(--diff-del-color);
+  padding: 1px 2px;
+  border-radius: 3px;
+  text-decoration: line-through;
+}
+
+:root[theme-mode="dark"] .t-button--variant-outline.t-button--theme-danger {
+  color: var(--td-error-color-8);
+  border-color: var(--td-error-color-7);
+  background-color: rgba(222, 102, 112, 0.1);
+}
+
+:root[theme-mode="dark"] .t-button--variant-outline.t-button--theme-danger:hover {
+  color: var(--td-error-color-9);
+  border-color: var(--td-error-color-8);
+  background-color: rgba(222, 102, 112, 0.18);
+}
+
+:root[theme-mode="dark"] .t-tag--light.t-tag--success {
+  color: var(--td-success-color-8);
+}
+
+:root[theme-mode="dark"] .t-tag--light.t-tag--danger {
+  color: var(--td-error-color-8);
+}
+
+:root[theme-mode="dark"] .t-tag--light.t-tag--warning {
+  color: var(--td-warning-color-8);
+}
+
+@media (max-width: 768px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+}

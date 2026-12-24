@@ -1,16 +1,30 @@
 /*
- * frontend/src/main.ts
- * Module purpose: TypeScript source for the contract review frontend. Keep exports typed and side effects explicit.
+ * Application bootstrap: Pinia, TDesign Vue Next, Router, and initial theme application.
  */
 
 import { createApp } from "vue";
+import { createPinia } from "pinia";
+import TDesign from "tdesign-vue-next";
+import "tdesign-vue-next/es/style/index.css";
+
 import App from "./App.vue";
 import { createAppRouter } from "./router";
-import "./styles.css";
+import { useSettingsStore } from "./stores/settings";
+import "./styles/tokens.css";
+import "./styles/app.css";
+
+const pinia = createPinia();
+const app = createApp(App);
+
+app.use(pinia);
+app.use(TDesign);
+
+const settings = useSettingsStore(pinia);
+settings.applyTheme();
 
 const router = createAppRouter();
-const app = createApp(App);
 app.use(router);
-// Wait for the initial navigation so deep links (e.g. #/rules/library) render
-// the target page directly instead of flashing the workbench first.
-void router.isReady().then(() => app.mount("#app"));
+
+void router.isReady().then(() => {
+  app.mount("#app");
+});
